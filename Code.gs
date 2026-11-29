@@ -47,7 +47,7 @@
    script the copy I last pasted? Both apps print it beside their own.
 
    Reported by "Is everything working?" and stamped on every reply. */
-var SCRIPT_VERSION = "v1.155.0";
+var SCRIPT_VERSION = "v1.156.0";
 
 var TOKEN = "minibusapp";                   // must match config.js
 
@@ -307,6 +307,10 @@ function senderName() {
 function sendMail(o) {
   var m = {};
   for (var k in o) if (Object.prototype.hasOwnProperty.call(o, k)) m[k] = o[k];
+  /* buzz (v1.156.0): its line on the Alerts list wakes the coordinators'
+     phones too. Not a MailApp option, so kept off the email. */
+  var buzz = m.buzz === true;
+  delete m.buzz;
   var name = senderName();
   if (name && !m.name) m.name = name;
   if (COORDINATOR_EMAIL && !m.replyTo) m.replyTo = COORDINATOR_EMAIL;
@@ -331,7 +335,7 @@ function sendMail(o) {
     }
     if (rest.length) out = MailApp.sendEmail(withoutSheetLinks(m, link, rest.join(",")));
   }
-  noteSentMail(m);
+  noteSentMail(m, buzz);
   return out;
 }
 
@@ -379,7 +383,7 @@ function withoutSheetLinks(m, link, to) {
    trail). The duty emails go there as one batch instead (dutyReminders),
    which is what MAIL_TRAIL_HELD is for. */
 var MAIL_TRAIL_HELD = false;
-function noteSentMail(m) {
+function noteSentMail(m, buzz) {
   try {
     if (!WORKER_URL || !m || !m.subject) return;
     var byMail = {};
@@ -404,8 +408,10 @@ function noteSentMail(m) {
         if (to.indexOf(who) === -1) to.push(who);
       });
     });
-    workerCall("sentMail", { mail: { subject: String(m.subject).substring(0, 140), to: to,
-                                     outward: outward && !MAIL_TRAIL_HELD } });
+    var mail = { subject: String(m.subject).substring(0, 140), to: to,
+                 outward: outward && !MAIL_TRAIL_HELD };
+    if (buzz === true) mail.buzz = true;
+    workerCall("sentMail", { mail: mail });
   } catch (err) {}
 }
 
@@ -6226,10 +6232,10 @@ function runReport(nowMs) {
   });
   if (due.length) runLocLines(due);
   due.forEach(function (r) {
-    sendMail({ to: to, subject: r.route + " run, " + ukDay(key), body: runReportText(r, key) });
-    /* A line in the Coordinator App too, from v1.145.0. */
-    tellCoordinatorPhones({ id: "runreport|" + key + "|" + r.route, kind: "report",
-      title: r.route + " run report, " + ukDay(key), body: "Sent by email." });
+    /* One alert, from v1.156.0 (Asim, 29 Nov 2026): the email's own line on
+       the Alerts list buzzes the phone. The separate "run report, Sent by
+       email." alert is gone. */
+    sendMail({ to: to, subject: r.route + " run, " + ukDay(key), body: runReportText(r, key), buzz: true });
     done.routes.push(r.route);
     props.setProperty("runReportSent", JSON.stringify(done));
     sent.push(r.route);
