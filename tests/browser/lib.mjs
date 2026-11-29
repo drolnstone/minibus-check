@@ -178,6 +178,11 @@ export async function phone(opts = {}) {
               else cur.ended = 0;
             } else delete cur.served[ev.stopId];
           }
+          /* Skipped and Go to Church (v1.196.0), as the Worker's tripState. */
+          else if (ev.event === "skip" || ev.event === "tochurch") {
+            const k = (cur.skipped = cur.skipped || {})[ev.stopId] || (cur.skipped[ev.stopId] = { at: ev.at, gone: 0 });
+            if (ev.event === "skip") k.at = ev.at; else k.gone = ev.at;
+          }
           else if (ev.stopId) { cur.served[ev.stopId] = { at: ev.at, event: ev.event };
             cur.lastStop = (stops.find(s => s.id === ev.stopId) || {}).stop || ""; cur.lastAt = ev.at; }
         }
