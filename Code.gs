@@ -47,7 +47,7 @@
    script the copy I last pasted? Both apps print it beside their own.
 
    Reported by "Is everything working?" and stamped on every reply. */
-var SCRIPT_VERSION = "v1.156.0";
+var SCRIPT_VERSION = "v1.157.0";
 
 var TOKEN = "minibusapp";                   // must match config.js
 
@@ -6021,7 +6021,7 @@ function runReports(ss, key, plan) {
     if (!at) return;
     var route = String(at1(r, c.route) || "").trim();
     var id = String(at1(r, c.trip) || "").trim() || route;
-    var t = trips[id] = trips[id] || { id: id, route: route, start: null, end: null, stops: {}, drivers: [], reg: "" };
+    var t = trips[id] = trips[id] || { id: id, route: route, start: null, end: null, stops: {}, skips: {}, drivers: [], reg: "" };
     var drv = String(at1(r, c.driver) || "").trim();
     if (drv && t.drivers.indexOf(drv) === -1) t.drivers.push(drv);
     t.reg = String(at1(r, c.reg) || "").trim() || t.reg;
@@ -6032,6 +6032,14 @@ function runReports(ss, key, plan) {
     if (ev === "end") {
       t.end = { at: at, status: String(at1(r, c.status) || "").toLowerCase(),
                 by: String(at1(r, c.endedBy) || "").trim() };
+      return;
+    }
+    /* Skipped, and Go to Church after it (v1.157.0, server w2.116.0). */
+    if (ev === "skip" || ev === "tochurch") {
+      var ks = String(at1(r, c.stopId) || "").trim();
+      if (!ks) return;
+      var k = t.skips[ks] = t.skips[ks] || { at: at, church: false, name: String(at1(r, c.stop) || "").trim() };
+      if (ev === "skip") k.at = at; else k.church = true;
       return;
     }
     if (["pickup", "picked", "empty", "none"].indexOf(ev) === -1) return;
@@ -6084,11 +6092,11 @@ function runReports(ss, key, plan) {
          w2.103.0) is reported where it was picked up, not "not marked" here. */
       if (!got && Object.keys(byRoute).some(function (r2) { return r2 !== route && markedOn(r2, s.id); })) return;
       seen[s.id] = true;
-      list.push({ name: (got && got.name) || s.stop, booked: n, got: got || null });
+      list.push({ name: (got && got.name) || s.stop, booked: n, got: got || null, skip: t.skips[s.id] || null });
     });
     Object.keys(t.stops).forEach(function (sid) {
       if (seen[sid]) return;
-      list.push({ name: t.stops[sid].name || sid, booked: booked[sid] || 0, got: t.stops[sid] });
+      list.push({ name: t.stops[sid].name || sid, booked: booked[sid] || 0, got: t.stops[sid], skip: t.skips[sid] || null });
     });
     var back = "";
     if (t.end) {
@@ -6102,9 +6110,11 @@ function runReports(ss, key, plan) {
                    (runLateWords(t.start.off) ? ", " + runLateWords(t.start.off) : "") + ".",
              stops: list.map(function (x) {
                var b = x.booked ? " (" + x.booked + " booked)" : "";
-               if (!x.got) return x.name + ": not marked" + b + ".";
+               /* Skipped (v1.157.0): "Skipped 10:20." first, then what followed. */
+               var sk = x.skip ? "Skipped " + hhmm(x.skip.at) + ". " : "";
+               if (!x.got) return x.name + ": " + (x.skip ? sk + (x.skip.church ? "Went to Church" : "Not picked up") : "not marked") + b + ".";
                var lw = runLateWords(x.got.off);
-               return x.name + ": " + hhmm(x.got.at) + (lw ? ", " + lw : "") + ". " +
+               return x.name + ": " + sk + hhmm(x.got.at) + (lw ? ", " + lw : "") + ". " +
                       (x.got.empty ? "Nobody there" : "Picked up") + b + ".";
              }),
              back: back };
@@ -9304,6 +9314,8 @@ function tripState(ss, key, route) {
         return;
       }
       if (ev === "end")   { state.ended   = at; return; }
+      /* A skipped stop (v1.157.0) is not a stop the bus has been to. */
+      if (ev === "skip" || ev === "tochurch") return;
 
       var id = String(at1(r, c.stopId) || "").trim();
       if (id) state.served[id] = { at: at, event: ev };
@@ -9890,7 +9902,7 @@ function tappingReport() {
       if (status.indexOf("unchecked") >= 0) runs[id].unchecked = true;
     }
     else if (ev === "end") runs[id].ended = at;
-    else runs[id].taps++;
+    else if (ev !== "skip" && ev !== "tochurch") runs[id].taps++;
     var nm = String(at1(r, c.driver) || "").trim();
     if (nm) runs[id].driver = nm;
   });
@@ -15864,7 +15876,7 @@ function pdfRuns(trips) {
     if (t.reg) r.reg = t.reg;
     if (t.event === "start") r.left = t.at;
     else if (t.event === "end") { r.ended = t.at; r.endedBy = t.endedBy; }
-    else r.stops.push(t);
+    else if (t.event !== "skip" && t.event !== "tochurch") r.stops.push(t);
   });
   return Object.keys(runs).sort().map(function (k) { return runs[k]; });
 }

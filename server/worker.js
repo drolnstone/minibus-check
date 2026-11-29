@@ -24,7 +24,7 @@
    which backend served a page without opening anything.
    ========================================================================== */
 
-const SCRIPT_VERSION = "w2.115.0";
+const SCRIPT_VERSION = "w2.116.0";
 
 /* THE SHEET'S OWN VERSION, so both apps can print all three numbers on one
    line and nobody has to open the spreadsheet to find the third.
@@ -1395,7 +1395,8 @@ async function liveEtaMap(env, key, route, all, state, booked, set) {
   if (!state || !state.trip || !state.started || state.ended) return null;
   const live = await liveGet(env, state.trip);
   if (!live) return null;
-  return liveEtaMapFrom(key, stopsOnRoute(all, route), state.lastStopId, booked, set, live, Date.now());
+  return liveEtaMapFrom(key, stopsOnRoute(all, route), state.lastStopId,
+                        bookedLessSkips(booked, state), set, live, Date.now());
 }
 
 /* ONE STOP'S ESTIMATE, in ms: from where the bus is when that can be used,
@@ -1405,6 +1406,61 @@ async function stopEtaMs(env, key, route, all, state, stopId, booked, set, liveM
   const ordered = stopsOnRoute(all, route);
   const stop = ordered.find((x) => String(x.id) === String(stopId));
   if (!stop) return null;
+  /* SKIPPED STOPS (w2.116.0): off the ordinary walk, and the ones still to
+     come are driven to after the last booked stop, then Church. */
+  const plain = bookedLessSkips(booked, state);
+  const pending = skipsPending(state, ordered);
+  if ((pending.length || backFromSkip(state)) && (stop.arrival || pending.indexOf(stop) !== -1)) {
+    const chain = await skipChainMs(env, key, route, all, state, plain, set, liveMap, ordered, pending);
+    if (chain && chain[stop.id] !== undefined) return chain[stop.id];
+  }
+  return stopEtaPlain(env, key, route, all, state, stop, plain, set, liveMap, ordered);
+}
+
+/* The skipped stops still to come, and Church after them, id to ms. From the
+   last booked stop still ahead (its estimate and its stand), else from now
+   at the last stop marked; each one the drive from the one before (pins,
+   else the timetable gap) and its stand. */
+async function skipChainMs(env, key, route, all, state, plain, set, liveMap, ordered, pending) {
+  const sv = state.served || {};
+  const fromIdx = liveFrom(ordered, state.lastStopId);
+  let last = null;
+  for (let i = fromIdx + 1; i < ordered.length; i++) {
+    const s = ordered[i];
+    if (String(s.kind || "pickup") === "pickup" && !s.arrival && !s.depart &&
+        plain.has(String(s.id)) && !sv[s.id]) last = s;
+  }
+  const now = Date.now();
+  let at, from;
+  if (last) {
+    const e = await stopEtaPlain(env, key, route, all, state, last, plain, set, liveMap, ordered);
+    if (e === null || e === undefined || !isFinite(e)) return null;
+    at = Math.max(now, e) + dwellAt(set, last) * 1000;
+    from = last;
+  } else {
+    at = now;
+    from = ordered.find((s) => String(s.id) === String(state.lastStopId)) ||
+           ordered.find((s) => s.depart) || null;
+  }
+  const leg = (a, b) => {
+    if (a && hasPin(a) && hasPin(b)) return driveMinutes(a, b, set) * 60000;
+    if (!a) return 0;
+    const ma = londonMoment(key, a.time), mb = londonMoment(key, b.time);
+    return (ma && mb) ? Math.abs(mb.getTime() - ma.getTime()) : 0;
+  };
+  const out = {};
+  for (const p of pending) {
+    at += leg(from, p);
+    out[p.id] = at;
+    at += dwellAt(set, p) * 1000;
+    from = p;
+  }
+  const arr = ordered.find((s) => s.arrival);
+  if (arr) out[arr.id] = at + leg(from, arr);
+  return out;
+}
+
+async function stopEtaPlain(env, key, route, all, state, stop, booked, set, liveMap, ordered) {
   const map = liveMap !== undefined ? liveMap : await liveEtaMap(env, key, route, all, state, booked, set);
   if (map && map[stop.id] !== undefined) return map[stop.id];
   const sched = londonMoment(key, stop.time);
@@ -1423,6 +1479,7 @@ async function liveRoute(env, key, route, all, state, booked, set, now) {
   if (!live || now - Number(live.fix_at) > LIVE_FRESH_MS) return false;
   const ordered = stopsOnRoute(all, route);
   const from = liveFrom(ordered, state.lastStopId);
+  booked = bookedLessSkips(booked, state);
   const called = liveCalled(ordered, from, booked);
   if (!called.length) return false;
   const N = ordered[called[0]];
@@ -1708,6 +1765,36 @@ const TAP_EMPTY = ["empty", "none"];
 const TAP_KINDS = TAP_PICKED.concat(TAP_EMPTY);
 const isStopTap = (kind) => TAP_KINDS.indexOf(String(kind || "").trim().toLowerCase()) !== -1;
 const TAP_SQL = "('" + TAP_KINDS.join("','") + "')";
+/* A skipped stop (w2.116.0): "skip" sends it to the end of the run, and
+   "tochurch" is Go to Church when it is the last one left. Never stop taps. */
+const SKIP_EVENTS = ["skip", "tochurch"];
+
+/* The skipped stops still to come: skipped, not answered since, and no Go to
+   Church. In run order. */
+function skipsPending(state, ordered) {
+  const sk = (state && state.skipped) || {}, sv = (state && state.served) || {};
+  return ordered.filter((s) => sk[s.id] && !sk[s.id].gone && !sv[s.id]);
+}
+/* Every skipped stop not answered since, Go to Church or not: off the run's
+   ordinary order. */
+function skipsOpen(state) {
+  const sk = (state && state.skipped) || {}, sv = (state && state.served) || {};
+  return Object.keys(sk).filter((id) => !sv[id]);
+}
+/* booked without the skipped stops, for the ordinary walk. Once a stop has
+   been skipped, without the stops already answered too: after going back for
+   a skipped stop, the ones answered beyond it are not called at again. */
+function bookedLessSkips(booked, state) {
+  const sk = (state && state.skipped) || {};
+  if (!booked || !Object.keys(sk).length) return booked;
+  const off = skipsOpen(state), sv = (state && state.served) || {};
+  return new Set([...booked].filter((id) => off.indexOf(String(id)) === -1 && !sv[id]));
+}
+/* The last stop marked was a skipped one: the bus went back for it. */
+function backFromSkip(state) {
+  const id = state && state.lastStopId;
+  return !!(id && state.skipped && state.skipped[id] && state.served && state.served[id]);
+}
 
 /* A STOP IS ITS NUMBER. The coordinator keeps a fixed range of numbers and
    edits the place behind one when the passengers change, so N05 can be one
@@ -2055,7 +2142,7 @@ async function tripState(env, key, routeIn, which) {
 
   const state = { trip: "", driver: "", reg: "", started: 0, ended: 0,
                   lastAt: 0, lastStop: "", lastStopId: "",
-                  offset: null, served: {}, endAuto: false, leg: legNow };
+                  offset: null, served: {}, skipped: {}, endAuto: false, leg: legNow };
 
   for (const r of live) {
     if (none) break;
@@ -2092,6 +2179,17 @@ async function tripState(env, key, routeIn, which) {
       continue;
     }
 
+    /* SKIPPED, from w2.116.0 (Asim, 29 Nov 2026: Fountains Road phoned the
+       driver to say skip us). The stop goes to the end of the run, before
+       Church, and "tochurch" is the driver's Go to Church at the end. Not a
+       place the bus has been, so neither moves lastStop or the offset. */
+    if (SKIP_EVENTS.indexOf(ev) !== -1) {
+      if (r.stop_id) {
+        const k = state.skipped[r.stop_id] || (state.skipped[r.stop_id] = { at, gone: 0 });
+        if (ev === "skip") k.at = at; else k.gone = at;
+      }
+      continue;
+    }
     if (r.stop_id) state.served[r.stop_id] = { at, event: ev,
       late: String(r.fix_note || "").indexOf(CHURCH_LATE_NOTE) !== -1 };
 
@@ -2285,7 +2383,8 @@ async function churchDueMs(env, key, route, all, state) {
 async function churchUnanswered(env, key, route, all, state) {
   const booked = await bookedStopIds(env, key, route);
   return stopsOnRoute(all, route).filter((s) =>
-    !s.arrival && !s.depart && booked.has(String(s.id)) && !state.served[s.id]);
+    !s.arrival && !s.depart && booked.has(String(s.id)) && !state.served[s.id] &&
+    !(state.skipped && state.skipped[s.id] && state.skipped[s.id].gone));
 }
 
 async function wakeChurchAsk(env) {
@@ -2662,6 +2761,12 @@ async function tripPayload(env, ref, want, askedStop, pid) {
   /* Already collected. Said plainly and before anything else, because a
      projected time for a stop the bus has left is nonsense. */
   const servedHere = state.served[myStop.id];
+  /* Skipped, then Go to Church (w2.116.0): "The bus is on its way to Church." */
+  const skipHere = !servedHere && state.skipped && state.skipped[myStop.id];
+  if (skipHere && skipHere.gone) {
+    out.mine = "church";
+    return out;
+  }
   if (servedHere) {
     out.mine = "served";
     /* No time for a stop answered at Church (w2.75.0): that was not when. */
@@ -2683,7 +2788,8 @@ async function tripPayload(env, ref, want, askedStop, pid) {
      so a late out-of-order tap corrects this screen on the next poll. */
   const mineOrder = stops.filter((s) => s.route === myStop.route);
   const at = mineOrder.findIndex((s) => s.id === myStop.id);
-  if (at >= 0) {
+  /* Not for a skipped stop: the bus comes back to it (w2.116.0). */
+  if (at >= 0 && !skipHere) {
     for (let i = at + 1; i < mineOrder.length; i++) {
       const beyond = state.served[mineOrder[i].id];
       if (!beyond) continue;
@@ -2771,7 +2877,7 @@ async function tripDriverPayload(env, route) {
     started: state.started || 0, ended: state.ended || 0,
     lastAt: state.lastAt || 0, lastStop: state.lastStop,
     lastStopId: state.lastStopId || "",
-    offset: state.offset, served: state.served,
+    offset: state.offset, served: state.served, skipped: state.skipped || {},
     departWords: d ? d.time : "",
     handed: state.handed ? { from: state.handed.from, to: state.handed.to, at: state.handed.at } : null
   };
@@ -3306,9 +3412,13 @@ async function boardPayload(env, route, phone, driver, fix, ctx, keyIn) {
          empty stop before it reaches the next one. Booked stops are never
          changed by this, so the passenger's estimate stays the same. */
       let next = null;
+      /* A skipped stop is driven to after the others (w2.116.0): not held
+         under the stop after it in the timetable. */
+      const later = {};
+      for (const p of skipsPending(st, ordered)) later[p.id] = 1;
       for (let i = ordered.length - 1; i >= 0; i--) {
         const id = ordered[i].id;
-        if (!(id in etas)) continue;
+        if (!(id in etas) || later[id]) continue;
         if (next !== null && etas[id] > next) etas[id] = next;
         next = etas[id];
       }
@@ -3823,7 +3933,7 @@ async function handleTrip(env, payload) {
     /* On a split day the stop's route is "North~1" or "North~2" (w2.109.0,
        audit 22 Nov 2026): a Trip 1 tap that reaches here after Trip 1 has
        ended, from a phone that had no signal, is still recorded. */
-    if (isStopTap(kind) && stop && baseRoute(stop.route) !== route) { offRoute++; continue; }
+    if ((isStopTap(kind) || SKIP_EVENTS.indexOf(kind) !== -1) && stop && baseRoute(stop.route) !== route) { offRoute++; continue; }
     /* Leaving church is a timing point like any other. Filled in here rather
        than asked of the phone, so a handset on an older build still lands a
        proper departure row and the times come from the tab the coordinator
@@ -4000,6 +4110,11 @@ async function handleTrip(env, payload) {
         /* Only a tap still on the record (w2.57.0): one taken back in the
            same send, by a phone that was out of signal, tells nobody. */
         await wakeAfterTap(env, key, route, all, stops, stopId, marked, kind);
+      } else if (kind === "tochurch" && stopId) {
+        /* Go to Church on a skipped stop (w2.116.0): its people are told
+           "The bus is on its way to Church." A Skip tells nobody. */
+        await wake(env, await subsAtStop(env, key, stopId), "tochurch|" + key + "|" + stopId,
+                   { route, stop: (byId[stopId] || {}).stop || "" });
       }
     }
     if (fixes.length) await wakeAfterUndo(env, key, route, fixes, undoAt);
@@ -6620,6 +6735,8 @@ async function wakeAfterTap(env, key, route, all, stops, stopId, marked, kind) {
   }
 
   for (let i = at + 1; i < line.length; i++) {
+    /* Answered already: the bus went back for a skipped stop (w2.116.0). */
+    if (marked[line[i].id]) continue;
     const subs = await subsAtStop(env, key, line[i].id);
     if (!subs.length) continue;
 
@@ -6648,6 +6765,34 @@ async function wakeAfterTap(env, key, route, all, stops, stopId, marked, kind) {
       n += sent;
     }
   }
+
+  /* SKIPPED STOPS STILL TO COME (w2.116.0): driven to after the last booked
+     stop, so their people hear as the bus gets nearer, the same rule as
+     above. Always once no other booked stop is left before them. */
+  try {
+    const pending = state ? skipsPending(state, line).filter((s) => s.id !== stopId) : [];
+    if (pending.length) {
+      const bk = await bookedStopIds(env, key, route);
+      const sk = state.skipped || {}, sv = state.served || {};
+      const ahead = line.some((s) => bk.has(String(s.id)) && !sv[s.id] && !sk[s.id]);
+      for (const p of pending) {
+        const subs = await subsAtStop(env, key, p.id);
+        if (!subs.length) continue;
+        const mins = await minutesToStop(env, key, route, all, state, p.id);
+        for (const sub of subs) {
+          if (ahead && mins !== null && sub.last_eta !== null && sub.last_eta !== undefined &&
+              Math.abs(mins - Number(sub.last_eta)) <= rules.resendMinutes) continue;
+          n += await wake(env, [sub], "next|" + key + "|" + p.id + "|" + at, { route, stop: p.stop });
+          if (mins !== null) {
+            try {
+              await env.DB.prepare("UPDATE push_subs SET last_eta=? WHERE id=?")
+                .bind(Math.round(mins), sub.id).run();
+            } catch (e) {}
+          }
+        }
+      }
+    }
+  } catch (e) { /* the taps' own messages still go */ }
 
   let bookedHere = null;
   for (let i = 0; i < at; i++) {
@@ -6696,6 +6841,8 @@ function stopVerdicts(state, stops, route) {
       out[line[i].id] = TAP_EMPTY.indexOf(String(hit.event || "").toLowerCase()) !== -1 ? "empty" : "picked";
       continue;
     }
+    const sk = state && state.skipped && state.skipped[line[i].id];
+    if (sk) { out[line[i].id] = sk.gone ? "church" : "skipped"; continue; }
     out[line[i].id] = line.slice(i + 1).some((x) => served[x.id]) ? "passed" : "open";
   }
   return out;
@@ -8304,6 +8451,11 @@ async function pushWhat(env, endpoint, opts) {
 
   const stop = String(p.stop || "your stop");
 
+  /* Skipped, and the driver chose Go to Church (w2.116.0). */
+  if (p.mine === "church") {
+    return { ok: true, tag: "bus", url: "./",
+             title: "The bus is on its way to Church", body: stop + "." };
+  }
   if (p.mine === "passed") {
     return { ok: true, tag: "bus", url: "./",
              title: "The bus has gone past",
@@ -12546,6 +12698,7 @@ async function coordBookings(env, me, sundayIn) {
                passed: !!(run && run.served && run.served[s.id]),
                /* What the driver tapped there, in the driver app's own
                   words (Asim, 8 Nov 2026: not "Passed"). */
+               skipped: !!(run && !(run.served && run.served[s.id]) && run.skipped && run.skipped[s.id]),
                mark: !(run && run.served && run.served[s.id]) ? ""
                  : TAP_EMPTY.indexOf(String(run.served[s.id].event || "").toLowerCase()) !== -1 ? "Nobody here" : "Picked up",
                seats: here.reduce((n, b) => n + (Number(b.seats) || 0), 0),
@@ -12636,7 +12789,11 @@ async function coordRuns(env, me, sundayIn) {
              the one the passenger was given, before today's timetable. */
           const time = (tap && /^\d{1,2}:\d{2}$/.test(String(tap.scheduled || "")) && tap.scheduled) ||
                        (leg === 2 ? (split.times || {})[s.id] : promised[s.id]) || s.time;
+          /* Skipped (w2.116.0), and whether Go to Church followed. */
+          const sk = tr.find((r) => r.event === "skip" && r.stop_id === s.id) || null;
+          const gone = tr.find((r) => r.event === "tochurch" && r.stop_id === s.id) || null;
           return { id: s.id, stop: s.stop, time: time, ev: ev(tap),
+                   skip: sk ? { at: Number(sk.happened) || 0, church: !!gone } : undefined,
                    booked: bk ? bk.seats : 0,
                    then: then && !sameStopName(then, s.stop) ? then : "" };
         })

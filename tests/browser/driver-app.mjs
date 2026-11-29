@@ -1786,6 +1786,80 @@ if (want("T61")) {
   await me.ctx.close();
 }
 
+/* T62 — Skip (v1.196.0, Asim, 29 Nov 2026). The next stop's line carries a
+   Skip button; Skip asks first, then sends the stop to the end, before
+   Church. Once every other booked stop is answered: Continue to it, or Go to
+   Church. Go to Church sends "tochurch"; then the Church pop-up, and back
+   inside the fence it counts down "Trip ending in" to the run's own end. */
+async function skipWorld() {
+  const etas = { North: {}, South: {} };
+  const world = { checks: okCheck(), etas, counts: { North: { N01: 2, N03: 1, N05: 2 }, South: {} } };
+  const me = await phone({ clock: "2026-09-27T10:03:00+01:00", world });
+  await startRun(me);
+  await me.jump(11); await tap(me, "pickup", "N01"); await me.wait(3500);
+  const order = () => me.pg.evaluate(() => [...document.querySelectorAll("#stopsBody .stop-row")].map((r) =>
+    ((r.querySelector(".stop-name") || {}).textContent || "").split(/[ ,]/)[0] +
+    (r.classList.contains("trip-next") ? "*" : "") + (r.classList.contains("trip-skipped") ? "~" : "")));
+  const ask = () => me.pg.evaluate(() => {
+    const m = document.getElementById("churchModal");
+    return { up: m.classList.contains("is-on"), title: (document.getElementById("churchTitle") || {}).textContent || "",
+             go: !!m.querySelector("[data-skipgo]"), church: !!m.querySelector("[data-skipchurch]"),
+             goText: ((m.querySelector("[data-skipgo]") || {}).textContent || "").trim(),
+             keep: ((m.querySelector(".church-keep") || {}).textContent || "").trim() };
+  });
+  return { me, etas, order, ask };
+}
+const sent = (me, kind) => me.posted.map(p => p.trip && (p.trip.events || []).find(e => e.event === kind)).filter(Boolean);
+if (want("T62")) {
+  const { me, etas, order, ask } = await skipWorld();
+  const btn = await me.pg.evaluate(() => { const b = document.querySelector('[data-tripskip="N03"]'); return b ? b.textContent.trim() : ""; });
+  await me.pg.evaluate(() => document.querySelector('[data-tripskip="N03"]').click()); await me.wait(300);
+  const confirm = await me.text("#undoTitle");
+  await me.shot("T62-skip-confirm");
+  await me.pg.evaluate(() => document.getElementById("undoYes").click()); await me.wait(3500);
+  const skip = sent(me, "skip")[0] || {};
+  const after = await order();
+  await me.shot("T62-skipped");
+  await me.jump(22); await tap(me, "pickup", "N05"); await me.wait(3500);
+  const a1 = await ask();
+  await me.shot("T62-continue-or-church");
+  await me.pg.evaluate(() => document.querySelector("[data-skipchurch]").click()); await me.wait(3500);
+  const tc = sent(me, "tochurch")[0] || {};
+  etas.North.N09 = T("10:58");
+  await me.clickId("stopsBack"); await me.toStops(); await me.close(); await me.wait(1500);
+  const church = await ask();
+  await me.jump(1); await me.emit(AWAY); await me.wait(500);
+  await me.jump(1); await me.emit(CHURCH); await me.wait(2500);
+  const count = await ask();
+  await me.shot("T62-countdown");
+  check("T62", "Skip on the next stop's line, asked first; the stop waits before Church; then Continue or Go to Church; Go to Church sent; countdown inside the fence",
+        btn === "Skip" && confirm === "Skip Little Kings & Queens Nursery, Litherland Road?" &&
+        skip.stopId === "N03" && after[0] === "Westminster*" && after[1] === "Little~" && after[2] === "Church" &&
+        a1.up && a1.go && a1.church && /^Continue to /.test(a1.goText) &&
+        tc.stopId === "N03" && church.up && /Church about/.test(church.title) &&
+        count.up && /^Trip ending in 0:\d\d$/.test(count.title) && !me.errs.length,
+        JSON.stringify({ btn, confirm, skip, after, a1, tc, church, count, errs: me.errs }));
+  await me.ctx.close();
+}
+
+/* T63 — Skip, then Continue: the skipped stop is the next stop again, and
+   Picked up marks it. */
+if (want("T63")) {
+  const { me, order, ask } = await skipWorld();
+  await me.pg.evaluate(() => document.querySelector('[data-tripskip="N03"]').click()); await me.wait(300);
+  await me.pg.evaluate(() => document.getElementById("undoYes").click()); await me.wait(3500);
+  await me.jump(22); await tap(me, "pickup", "N05"); await me.wait(3500);
+  await me.pg.evaluate(() => document.querySelector("[data-skipgo]").click()); await me.wait(800);
+  const gone = await ask();
+  const now = await order();
+  await me.jump(2); const tapped = await tap(me, "pickup", "N03"); await me.wait(3500);
+  const picks = sent(me, "pickup").map(e => e.stopId);
+  check("T63", "Continue: the skipped stop is next again, and Picked up marks it",
+        !gone.up && now[0].endsWith("*") && tapped && picks.indexOf("N03") !== -1 && !sent(me, "tochurch").length && !me.errs.length,
+        JSON.stringify({ gone, now, tapped, picks, errs: me.errs }));
+  await me.ctx.close();
+}
+
 await done();
 const bad = results.filter(r => !r.ok);
 console.log("\n  " + results.length + " checks, " + (results.length - bad.length) + " passed, " + bad.length + " failed");

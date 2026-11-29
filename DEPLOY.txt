@@ -1,18 +1,37 @@
 MINIBUS
 =======
-  pages v1.195.0 · server w2.115.0 · sheet v1.156.0
+  pages v1.196.0 · server w2.116.0 · sheet v1.157.0
 
-YOU ARE ON   app v1.194.0 · server w2.115.0 · sheet v1.156.0
-GOING TO     app v1.195.0 · server w2.115.0 · sheet v1.156.0
+YOU ARE ON   app v1.195.0 · server w2.115.0 · sheet v1.156.0
+GOING TO     app v1.196.0 · server w2.116.0 · sheet v1.157.0
 
-Pages only.
+Skip a stop, and the countdown at Church (Asim, 29 Nov 2026, after the
+North run: Fountains Road phoned the driver to say skip them, and the app
+held him at that stop).
 
-One Sunday card at a time (Asim, 29 Nov 2026): on a Sunday the Coordinator
-App's first screen shows today's card until every run has ended and its
-parked mileage is in, then next Sunday's card in its place. A parked
-reading still owed keeps today's card until midnight.
+Driver App
+- The next stop's line has a Skip button, and its pick-up pop-up has Skip
+  under Nobody here. Skip asks "Skip (stop)?" first.
+- A skipped stop moves to the end, just before Church, marked "Skipped".
+- Once every other booked stop is answered, a pop-up asks:
+  Continue to (stop) / Go to Church. Continue makes it the next stop again.
+- Inside the Church fence with every stop answered, the Church pop-up reads
+  "Trip ending in 0:59" and counts down to the run's own end.
+
+Passengers at a skipped stop
+- Nothing on Skip. Their time moves to after the last booked stop, and
+  their "Be at your stop" alerts follow it. Never "gone past".
+- Go to Church: "The bus is on its way to Church."
+
+Coordinators
+- Bookings shows "Skipped" on the stop; Run record shows "skipped 10:06"
+  (", went to Church" when that followed).
+- The run report: "Fountains Road: Skipped 10:06. 10:50 … Picked up" or
+  "Skipped 10:06. Went to Church".
 
 Merging is the whole deploy.
 
 CHECKS
-A. Coordinator App, App info: v1.195.0 · w2.115.0 · v1.156.0.
+A. Coordinator App, App info: v1.196.0 · w2.116.0 · v1.157.0.
+B. Next Sunday, Skip on a stop if a passenger asks; the stop drops to
+   just before Church.
