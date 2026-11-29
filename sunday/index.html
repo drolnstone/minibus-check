@@ -19,7 +19,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="Sunday Bus">
-<!-- BUILD v1.196.0 · keep in step with CACHE in sw.js and APP_VERSION in the
+<!-- BUILD v1.197.0 · keep in step with CACHE in sw.js and APP_VERSION in the
      driver app. Up here so a raw fetch of this file answers "which copy is
      live?" without running a line of it. -->
 <title>Sunday Bus · RCCG Dominion Assembly Liverpool</title>
@@ -758,7 +758,7 @@ h1{font-family:"Barlow Condensed",sans-serif;font-size:36px;font-weight:700;
    Bump alongside CACHE in sw.js and APP_VERSION in the driver app. All three
    are one number. It is also in a comment in the head of this file, so it can
    be read from the raw source without running anything. */
-var PAGE_VERSION = "v1.196.0";
+var PAGE_VERSION = "v1.197.0";
 
 /* THE OTHER TWO NUMBERS, so all three read at one glance and nobody has to
    open the spreadsheet to find the third.
@@ -1408,10 +1408,27 @@ function liveStart(){
   gateStop();                       /* watching answers the gate question */
   if(document.hidden) return;
   liveFetch();
+  var tick=0;
   liveTimer=setInterval(function(){
     if(document.hidden){ liveStop(); return; }
     liveFetch();
+    /* The shared facts too while watching (v1.197.0): seats, stops, a route
+       called off. Every third answer, so fifteen seconds as before 09:30. */
+    if(++tick % 3 === 0) sharedFetch();
   },LIVE_POLL);
+}
+var sharedBusy=false;
+function sharedFetch(){
+  if(sharedBusy || document.hidden || !navigator.onLine) return;
+  sharedBusy=true;
+  callFetch(ENDPOINT+"?bus=1"+idq(),{method:"GET",redirect:"follow"})
+    .then(function(r){ return r.text(); })
+    .then(function(t){
+      sharedBusy=false;
+      var out=readJson(t);
+      if(out && out.ok===true) applyShared(out);
+    })
+    .catch(function(){ sharedBusy=false; });
 }
 function liveStop(){ if(liveTimer){ clearInterval(liveTimer); liveTimer=null; } }
 
@@ -3168,13 +3185,35 @@ function verifySend(payload, done){
    reading and replacing a stop they have tapped but not confirmed. That is
    right on a fresh load and wrong sixty seconds into somebody's booking. */
 function applyShared(out){
-  var before = OFF.join(",") + "|" + JSON.stringify(COUNTS);
+  /* SEATS, STOPS AND THIS PHONE'S OWN BOOKING TOO, from v1.197.0 (Asim,
+     29 Nov 2026: a bus swapped for a bigger one left "3 seats left" on
+     screen). A seat count, a stop's time, or a seat a coordinator booked,
+     moved or gave up for this number, each redrawn on the next answer. */
+  var sig = function(){ return OFF.join(",") + "|" + JSON.stringify(COUNTS) + "|" + JSON.stringify(SEATS) +
+                               "|" + JSON.stringify(STOPS) + "|" + JSON.stringify(ARRIVALS) + "|" + JSON.stringify(booked); };
+  var before = sig();
   if(out.counts) COUNTS = out.counts;
   if(out.seats)  SEATS  = out.seats;
   OFF = (out.off && out.off.length) ? out.off : [];
+  /* Never under a thumb: only while nothing is half chosen on this page. */
+  var still = !saving && !cancelAsk &&
+              chosen === (booked ? booked.stopId : null) &&
+              seats === (booked ? booked.seats : null);
+  if(still){
+    if(out.stops && out.stops.length){ STOPS = out.stops; ARRIVALS = out.arrivals || ARRIVALS; }
+    if(out.mine !== undefined){
+      var was = booked;
+      booked = out.mine ? { stopId:out.mine.stopId, seats:seatCount(out.mine.seats) } : null;
+      if(JSON.stringify(was) !== JSON.stringify(booked)){
+        chosen = booked ? booked.stopId : null;
+        seats  = booked ? booked.seats : null;
+        STOPGONE = !!out.stopGone;
+      }
+    }
+  }
   /* Only if something a person can see actually moved. A repaint every minute
      for nothing costs a scroll position and gains no fact. */
-  if(before !== OFF.join(",") + "|" + JSON.stringify(COUNTS)) paint();
+  if(before !== sig()) paint();
 }
 
 /* Set when a booking is confirmed, changed or given up, and spent by the

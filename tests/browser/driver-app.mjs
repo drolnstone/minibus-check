@@ -1813,6 +1813,7 @@ const sent = (me, kind) => me.posted.map(p => p.trip && (p.trip.events || []).fi
 if (want("T62")) {
   const { me, etas, order, ask } = await skipWorld();
   const btn = await me.pg.evaluate(() => { const b = document.querySelector('[data-tripskip="N03"]'); return b ? b.textContent.trim() : ""; });
+  await me.shot("T62-skip-button");
   await me.pg.evaluate(() => document.querySelector('[data-tripskip="N03"]').click()); await me.wait(300);
   const confirm = await me.text("#undoTitle");
   await me.shot("T62-skip-confirm");
