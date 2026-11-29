@@ -47,7 +47,7 @@
    script the copy I last pasted? Both apps print it beside their own.
 
    Reported by "Is everything working?" and stamped on every reply. */
-var SCRIPT_VERSION = "v1.155.0";
+var SCRIPT_VERSION = "v1.156.0";
 
 var TOKEN = "minibusapp";                   // must match config.js
 
@@ -2975,7 +2975,7 @@ function parkedCompare(sh, c, chk) {
                (left ? ", left at " + milesWords(left) : ", mileage left not noted") + ".";
       var base = prev.parked !== null ? miles - prev.parked : PARKED_NO_READING;
       return { cell: base, note: uw,
-               alert: du === 0 ? null : { id: "parked|" + chk.id, kind: "mileage", reg: reg,
+               alert: du === 0 ? null : { id: "parked|" + chk.id, kind: "mileage", reg: reg, quiet: true,
                  title: reg + ": " + milesWords(Math.abs(du)) + (Math.abs(du) === 1 ? " mile " : " miles ") +
                         (du > 0 ? "since it was last used" : "lower than when it was last used"),
                  body: uw + " " + walk } };
@@ -3022,7 +3022,8 @@ function busUsedSince(sh, reg, from, to) {
 
 /* Told to the coordinators: the bus has moved since it was parked, by d. */
 function parkedAlert(id, reg, d, prev, walk) {
-  return { id: id, kind: "mileage", reg: reg,
+  /* Quiet from v1.156.0 (Asim, 29 Nov 2026): on the Alerts list only. */
+  return { id: id, kind: "mileage", reg: reg, quiet: true,
     title: reg + ": " + milesWords(Math.abs(d)) + (Math.abs(d) === 1 ? " mile " : " miles ") +
            (d > 0 ? "since it was parked" : "lower than when it was parked"),
     body: "Parked " + milesWords(prev.parked) + " after the walkaround on " + prev.date + ". " + walk };
@@ -5965,7 +5966,10 @@ function jobsReminder(nowMs) {
   if (Utilities.formatDate(now, tz, "HH:mm") < JOBS_REMIND_FROM) return null;
   var body = jobsReminderText(jobsOutstanding(SpreadsheetApp.getActiveSpreadsheet()));
   if (!body) return null;
-  var a = { id: "jobs|" + Utilities.formatDate(now, tz, "yyyy-MM-dd"), kind: "arrange",
+  /* No Coordinator App alert from v1.156.0 (Asim, 29 Nov 2026): the first
+     screen lists each job. Only the email to a coordinator with alerts on
+     no phone. */
+  var a = { id: "jobs|" + Utilities.formatDate(now, tz, "yyyy-MM-dd"), kind: "arrange", nolist: true,
             title: "Still to arrange", body: body };
   safetyAlert(a);
   return a;
@@ -6226,10 +6230,9 @@ function runReport(nowMs) {
   });
   if (due.length) runLocLines(due);
   due.forEach(function (r) {
+    /* The email only, from v1.156.0 (Asim, 29 Nov 2026): its EMAIL line on
+       What went out is the record; the "run report" alert said no more. */
     sendMail({ to: to, subject: r.route + " run, " + ukDay(key), body: runReportText(r, key) });
-    /* A line in the Coordinator App too, from v1.145.0. */
-    tellCoordinatorPhones({ id: "runreport|" + key + "|" + r.route, kind: "report",
-      title: r.route + " run report, " + ukDay(key), body: "Sent by email." });
     done.routes.push(r.route);
     props.setProperty("runReportSent", JSON.stringify(done));
     sent.push(r.route);
@@ -11575,6 +11578,7 @@ function safetyAlert(a) {
 
 function safetySend(a) {
   tellCoordinatorsOnce({ id: "safety|" + a.id, kind: a.kind || "renewal", urgent: !!a.urgent,
+                         quiet: !!a.quiet, nolist: !!a.nolist,
                          reg: a.reg || "", title: a.title, body: a.body || "" }, function (to) {
     sendMail({
       to: to,
@@ -11646,8 +11650,11 @@ function renewalAlerts(ss) {
               : x.days === 0 ? x.reg + ": " + x.label + " due today"
               : x.reg + ": " + x.label + " due in " + x.days + " days";
     var body = x.days >= 0 ? "Due " + ukDay(x.date) + "." : "";
+    /* At 60 and 30 days, from v1.156.0 (Asim, 29 Nov 2026), no Coordinator
+       App alert: the first screen's Due dates shows it. Only the email to a
+       coordinator with alerts on no phone. */
     safetyAlert({ id: "renew|" + x.reg + "|" + x.item + "|" + x.date + "|" + stage, kind: x.stop ? "stopped" : "renewal",
-                  urgent: x.stop, reg: x.reg, title: title, body: body,
+                  urgent: x.stop, nolist: stage === "60" || stage === "30", reg: x.reg, title: title, body: body,
                   colour: x.days <= 7 ? "#A8231B" : "#8A6116", tab: BUSES_SHEET });
   });
   /* A date the sheet cannot read. */
@@ -15028,6 +15035,9 @@ function checkPhoneAlert(c, outcome, defectText) {
     : { kind: "arrange", title: "To arrange: " + c.reg,
         body: (c.jobs || []).slice(0, 3).join(", ") + "." };
   a.id = "check|" + (c.id || (c.reg + "|" + c.date + "|" + c.time));
+  /* On the Alerts list, no phone woken, from v1.156.0 (Asim, 29 Nov 2026):
+     the bus can run. */
+  if (a.kind === "advisory" || a.kind === "arrange") a.quiet = true;
   a.reg = c.reg;
   a.not = [c.driver];
   return a;

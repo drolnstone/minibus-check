@@ -24,7 +24,7 @@
    which backend served a page without opening anything.
    ========================================================================== */
 
-const SCRIPT_VERSION = "w2.114.0";
+const SCRIPT_VERSION = "w2.115.0";
 
 /* THE SHEET'S OWN VERSION, so both apps can print all three numbers on one
    line and nobody has to open the spreadsheet to find the third.
@@ -7463,6 +7463,11 @@ function coordAlertOf(a) {
     body: String(a.body || "").trim().slice(0, 300),
     reg: String(a.reg || "").trim().slice(0, 20),
     urgent: a.urgent === true,
+    /* From w2.115.0 (Asim, 29 Nov 2026): quiet is on the Alerts list and
+       wakes no phone; nolist is neither, only the email to a coordinator
+       with alerts on no phone. */
+    quiet: a.quiet === true,
+    nolist: a.nolist === true,
     not: (Array.isArray(a.not) ? a.not : []).map((n) => String(n || "").slice(0, 60)).slice(0, 5),
     at: Date.now()
   };
@@ -7506,9 +7511,10 @@ async function handleCoordAlert(env, body) {
   while (seen.length > 200) seen.shift();
   await cachePut(env, COORD_SEEN_KEY, seen).run();
 
-  try { await coordLogAdd(env, msg); } catch (e) { /* the phones still go */ }
+  if (!msg.nolist) { try { await coordLogAdd(env, msg); } catch (e) { /* the phones still go */ } }
   let unalerted = [];
   try { if (msg.kind !== "test") unalerted = await coordUnalerted(env, msg.not); } catch (e) {}
+  if (msg.quiet || msg.nolist) return json({ ok: true, sent: 0, quiet: true, unalerted });
 
   if (!msg.urgent && quietNow(await passengerRules(env))) {
     const held = ((await cacheGet(env, COORD_HELD_KEY)) || []).slice(-49);
