@@ -7463,11 +7463,6 @@ function coordAlertOf(a) {
     body: String(a.body || "").trim().slice(0, 300),
     reg: String(a.reg || "").trim().slice(0, 20),
     urgent: a.urgent === true,
-    /* From w2.115.0 (Asim, 29 Nov 2026): quiet is on the Alerts list and
-       wakes no phone; nolist is neither, only the email to a coordinator
-       with alerts on no phone. */
-    quiet: a.quiet === true,
-    nolist: a.nolist === true,
     not: (Array.isArray(a.not) ? a.not : []).map((n) => String(n || "").slice(0, 60)).slice(0, 5),
     at: Date.now()
   };
@@ -7511,10 +7506,9 @@ async function handleCoordAlert(env, body) {
   while (seen.length > 200) seen.shift();
   await cachePut(env, COORD_SEEN_KEY, seen).run();
 
-  if (!msg.nolist) { try { await coordLogAdd(env, msg); } catch (e) { /* the phones still go */ } }
+  try { await coordLogAdd(env, msg); } catch (e) { /* the phones still go */ }
   let unalerted = [];
   try { if (msg.kind !== "test") unalerted = await coordUnalerted(env, msg.not); } catch (e) {}
-  if (msg.quiet || msg.nolist) return json({ ok: true, sent: 0, quiet: true, unalerted });
 
   if (!msg.urgent && quietNow(await passengerRules(env))) {
     const held = ((await cacheGet(env, COORD_HELD_KEY)) || []).slice(-49);
@@ -7562,7 +7556,9 @@ async function coordAlertsFor(env, name) {
     .filter((m) => m && m.kind !== "test" && Date.now() - (Number(m.at) || 0) < COORD_LOG_AGE_MS)
     .filter((m) => (m.not || []).map((n) => String(n || "").trim().toLowerCase()).indexOf(me) === -1)
     .reverse()
-    .map((m) => ({ id: m.id, kind: m.kind || "", title: m.title, body: m.body || "", at: m.at,
+    /* An email's own alert (w2.115.0) carries the Email tag like its line. */
+    .map((m) => ({ id: m.id, kind: m.kind === "mail" ? "sent" : (m.kind || ""), mail: m.kind === "mail",
+                   title: m.title, body: m.body || "", at: m.at,
                    urgent: !!m.urgent, unread: (Number(m.at) || 0) > read }));
   const unread = list.filter((m) => m.unread).length;
   const all = list.slice(0, 20).concat(await sentList(env))
@@ -7688,6 +7684,17 @@ async function handleSentMail(env, body) {
   const subject = String(m.subject || "").trim();
   if (!subject) return json({ ok: false, error: "no subject" });
   const to = (Array.isArray(m.to) ? m.to : []).map((x) => String(x || "").slice(0, 80));
+  /* ONE ALERT FOR AN EMAIL, from w2.115.0 (Asim, 29 Nov 2026: "let my email
+     go and my phone buzz that an email has gone"). An email the sheet marks
+     buzz (the run report) is one coordinator alert, its Email line, in place
+     of a silent line plus an alert that said only "Sent by email.". */
+  if (m.buzz === true) {
+    const body = "Email to " + (to.join(", ") || "the coordinator") + ".";
+    const r = await handleCoordAlert(env, { alert: { id: "mail|" + subject, kind: "mail", title: subject, body } });
+    let out = {};
+    try { out = await r.json(); } catch (e) {}
+    if (out && out.ok) return json({ ok: true, buzz: true });
+  }
   await sentNote(env, { g: "m|" + subject, title: subject, mail: true, who: to });
   /* To a driver, on the trail too (from w2.48.0). Code.gs says which:
      an email only to coordinator addresses is theirs already. */

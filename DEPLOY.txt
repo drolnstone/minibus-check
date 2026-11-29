@@ -7,16 +7,10 @@ GOING TO     app v1.194.0 · server w2.115.0 · sheet v1.156.0
 
 Server and sheet. Pages unchanged.
 
-What buzzes a coordinator's phone (Asim, 29 Nov 2026): only what needs
-acting on today or tomorrow, or a safeguard.
-- On the Alerts list, no buzz: an Advisory or "To arrange" from a check
-  (the bus can run); mileage since parked.
-- No Coordinator App alert at all (the first screen shows it): Still to
-  arrange (Wed/Fri); MOT, service, insurance, parking permit due in 60 or
-  30 days. A coordinator with alerts on no phone still has the email.
-- The run report: its email and its EMAIL line only, no "run report"
-  alert.
-- Everything else buzzes as before.
+One alert for an email (Asim, 29 Nov 2026): the Sunday run report's own
+Email line on the Alerts list now buzzes the coordinators' phones. The
+separate "run report, Sent by email." alert is gone. Every other alert
+and email as before.
 
 Merging is the whole deploy.
 

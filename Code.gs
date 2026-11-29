@@ -307,6 +307,10 @@ function senderName() {
 function sendMail(o) {
   var m = {};
   for (var k in o) if (Object.prototype.hasOwnProperty.call(o, k)) m[k] = o[k];
+  /* buzz (v1.156.0): its line on the Alerts list wakes the coordinators'
+     phones too. Not a MailApp option, so kept off the email. */
+  var buzz = m.buzz === true;
+  delete m.buzz;
   var name = senderName();
   if (name && !m.name) m.name = name;
   if (COORDINATOR_EMAIL && !m.replyTo) m.replyTo = COORDINATOR_EMAIL;
@@ -331,7 +335,7 @@ function sendMail(o) {
     }
     if (rest.length) out = MailApp.sendEmail(withoutSheetLinks(m, link, rest.join(",")));
   }
-  noteSentMail(m);
+  noteSentMail(m, buzz);
   return out;
 }
 
@@ -379,7 +383,7 @@ function withoutSheetLinks(m, link, to) {
    trail). The duty emails go there as one batch instead (dutyReminders),
    which is what MAIL_TRAIL_HELD is for. */
 var MAIL_TRAIL_HELD = false;
-function noteSentMail(m) {
+function noteSentMail(m, buzz) {
   try {
     if (!WORKER_URL || !m || !m.subject) return;
     var byMail = {};
@@ -404,8 +408,10 @@ function noteSentMail(m) {
         if (to.indexOf(who) === -1) to.push(who);
       });
     });
-    workerCall("sentMail", { mail: { subject: String(m.subject).substring(0, 140), to: to,
-                                     outward: outward && !MAIL_TRAIL_HELD } });
+    var mail = { subject: String(m.subject).substring(0, 140), to: to,
+                 outward: outward && !MAIL_TRAIL_HELD };
+    if (buzz === true) mail.buzz = true;
+    workerCall("sentMail", { mail: mail });
   } catch (err) {}
 }
 
@@ -2975,7 +2981,7 @@ function parkedCompare(sh, c, chk) {
                (left ? ", left at " + milesWords(left) : ", mileage left not noted") + ".";
       var base = prev.parked !== null ? miles - prev.parked : PARKED_NO_READING;
       return { cell: base, note: uw,
-               alert: du === 0 ? null : { id: "parked|" + chk.id, kind: "mileage", reg: reg, quiet: true,
+               alert: du === 0 ? null : { id: "parked|" + chk.id, kind: "mileage", reg: reg,
                  title: reg + ": " + milesWords(Math.abs(du)) + (Math.abs(du) === 1 ? " mile " : " miles ") +
                         (du > 0 ? "since it was last used" : "lower than when it was last used"),
                  body: uw + " " + walk } };
@@ -3022,8 +3028,7 @@ function busUsedSince(sh, reg, from, to) {
 
 /* Told to the coordinators: the bus has moved since it was parked, by d. */
 function parkedAlert(id, reg, d, prev, walk) {
-  /* Quiet from v1.156.0 (Asim, 29 Nov 2026): on the Alerts list only. */
-  return { id: id, kind: "mileage", reg: reg, quiet: true,
+  return { id: id, kind: "mileage", reg: reg,
     title: reg + ": " + milesWords(Math.abs(d)) + (Math.abs(d) === 1 ? " mile " : " miles ") +
            (d > 0 ? "since it was parked" : "lower than when it was parked"),
     body: "Parked " + milesWords(prev.parked) + " after the walkaround on " + prev.date + ". " + walk };
@@ -5966,10 +5971,7 @@ function jobsReminder(nowMs) {
   if (Utilities.formatDate(now, tz, "HH:mm") < JOBS_REMIND_FROM) return null;
   var body = jobsReminderText(jobsOutstanding(SpreadsheetApp.getActiveSpreadsheet()));
   if (!body) return null;
-  /* No Coordinator App alert from v1.156.0 (Asim, 29 Nov 2026): the first
-     screen lists each job. Only the email to a coordinator with alerts on
-     no phone. */
-  var a = { id: "jobs|" + Utilities.formatDate(now, tz, "yyyy-MM-dd"), kind: "arrange", nolist: true,
+  var a = { id: "jobs|" + Utilities.formatDate(now, tz, "yyyy-MM-dd"), kind: "arrange",
             title: "Still to arrange", body: body };
   safetyAlert(a);
   return a;
@@ -6230,9 +6232,10 @@ function runReport(nowMs) {
   });
   if (due.length) runLocLines(due);
   due.forEach(function (r) {
-    /* The email only, from v1.156.0 (Asim, 29 Nov 2026): its EMAIL line on
-       What went out is the record; the "run report" alert said no more. */
-    sendMail({ to: to, subject: r.route + " run, " + ukDay(key), body: runReportText(r, key) });
+    /* One alert, from v1.156.0 (Asim, 29 Nov 2026): the email's own line on
+       the Alerts list buzzes the phone. The separate "run report, Sent by
+       email." alert is gone. */
+    sendMail({ to: to, subject: r.route + " run, " + ukDay(key), body: runReportText(r, key), buzz: true });
     done.routes.push(r.route);
     props.setProperty("runReportSent", JSON.stringify(done));
     sent.push(r.route);
@@ -11578,7 +11581,6 @@ function safetyAlert(a) {
 
 function safetySend(a) {
   tellCoordinatorsOnce({ id: "safety|" + a.id, kind: a.kind || "renewal", urgent: !!a.urgent,
-                         quiet: !!a.quiet, nolist: !!a.nolist,
                          reg: a.reg || "", title: a.title, body: a.body || "" }, function (to) {
     sendMail({
       to: to,
@@ -11650,11 +11652,8 @@ function renewalAlerts(ss) {
               : x.days === 0 ? x.reg + ": " + x.label + " due today"
               : x.reg + ": " + x.label + " due in " + x.days + " days";
     var body = x.days >= 0 ? "Due " + ukDay(x.date) + "." : "";
-    /* At 60 and 30 days, from v1.156.0 (Asim, 29 Nov 2026), no Coordinator
-       App alert: the first screen's Due dates shows it. Only the email to a
-       coordinator with alerts on no phone. */
     safetyAlert({ id: "renew|" + x.reg + "|" + x.item + "|" + x.date + "|" + stage, kind: x.stop ? "stopped" : "renewal",
-                  urgent: x.stop, nolist: stage === "60" || stage === "30", reg: x.reg, title: title, body: body,
+                  urgent: x.stop, reg: x.reg, title: title, body: body,
                   colour: x.days <= 7 ? "#A8231B" : "#8A6116", tab: BUSES_SHEET });
   });
   /* A date the sheet cannot read. */
@@ -15035,9 +15034,6 @@ function checkPhoneAlert(c, outcome, defectText) {
     : { kind: "arrange", title: "To arrange: " + c.reg,
         body: (c.jobs || []).slice(0, 3).join(", ") + "." };
   a.id = "check|" + (c.id || (c.reg + "|" + c.date + "|" + c.time));
-  /* On the Alerts list, no phone woken, from v1.156.0 (Asim, 29 Nov 2026):
-     the bus can run. */
-  if (a.kind === "advisory" || a.kind === "arrange") a.quiet = true;
   a.reg = c.reg;
   a.not = [c.driver];
   return a;
