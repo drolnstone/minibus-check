@@ -1841,7 +1841,7 @@ var QKEY = "fleet.queue.v1";
    whoever is debugging off after the wrong thing entirely. If these three
    ever disagree again, the highest one is the truth and the others were
    forgotten. */
-var APP_VERSION = "v1.196.0";
+var APP_VERSION = "v1.197.0";
 
 /* THE OTHER TWO NUMBERS, so all three are on one line and nobody has to open
    the spreadsheet to find the third.
@@ -3421,6 +3421,7 @@ function show(n){
   /* A hand over push opens Stops and bookings (v1.145.0). */
   if(n==="hub" && goStopsWanted && st.driver){ goStopsWanted=false; setTimeout(rotaOpenStops, 0); }
   if(n==="hub") dutyStart(); else dutyStop();
+  rotaWatch(n==="rota");
   if(n==="hub") parkStart(); else parkStop();
   if(n==="hub") usedHubPaint();
   if(n==="used") usedPaint();
@@ -6806,14 +6807,23 @@ function dutyStart(){
   dutyPaint();
   if(st.screen !== "hub" || document.hidden) return;
   dutyFetch();
-  /* A minute while the hub is open, on a Sunday only: the rest of the week
-     the card does not change. */
-  if(new Date().getDay() === 0){
-    dutyTimer = setInterval(function(){
-      if(st.screen !== "hub" || document.hidden){ dutyStop(); return; }
-      dutyFetch();
-    }, 60000);
-  }
+  /* A minute while the hub is open, every day from v1.197.0 (Asim, 29 Nov
+     2026: what a coordinator changes shows without closing the app). */
+  dutyTimer = setInterval(function(){
+    if(st.screen !== "hub" || document.hidden){ dutyStop(); return; }
+    dutyFetch();
+  }, 60000);
+}
+/* The Rota screen reads again each minute while it is open (v1.197.0). */
+var rotaTimer = null;
+function rotaWatch(on){
+  if(rotaTimer){ clearInterval(rotaTimer); rotaTimer = null; }
+  if(!on) return;
+  rotaTimer = setInterval(function(){
+    if(st.screen !== "rota"){ rotaWatch(false); return; }
+    if(document.hidden) return;
+    rotaRender(true);
+  }, 60000);
 }
 
 /* ---- parked mileage on the hub (v1.124.0) ------------------------------

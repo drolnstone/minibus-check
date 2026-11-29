@@ -24,7 +24,7 @@
    which backend served a page without opening anything.
    ========================================================================== */
 
-const SCRIPT_VERSION = "w2.116.0";
+const SCRIPT_VERSION = "w2.117.0";
 
 /* THE SHEET'S OWN VERSION, so both apps can print all three numbers on one
    line and nobody has to open the spreadsheet to find the third.
@@ -8408,6 +8408,23 @@ async function pushWhat(env, endpoint, opts) {
     return { ok: true, tag: "end", url: "./", title: "Dominion Assembly Transport", body: "Nothing outstanding." };
   }
 
+  /* Booked for them by a coordinator (w2.117.0, Asim, 29 Nov 2026): that
+     seat, on its Sunday, said as booked for them. Once per booking. */
+  if (String(sub.last || "").split("|")[0] === "cbooked") {
+    try {
+      const bits = String(sub.last).split("|");
+      const row = await env.DB.prepare("SELECT * FROM bookings WHERE id=?").bind(Number(bits[2]) || 0).first();
+      if (row && Number(row.seats) > 0 && String(row.status || "").toLowerCase() !== "cancelled" &&
+          row.pid && row.pid === sub.pid && String(row.sunday) >= runSunday()) {
+        const st = (await getStops(env, row.sunday)).find((x) => String(x.id) === String(row.stop_id)) || null;
+        const n = Number(row.seats) || 0;
+        return { ok: true, tag: "book", url: "./", title: "A seat has been booked for you",
+                 body: shortDay(row.sunday) + ". " + ((st && st.stop) || row.stop) +
+                       (st && st.time ? ", " + st.time : "") + ". " + n + (n === 1 ? " seat." : " seats.") };
+      }
+    } catch (e) { /* the ordinary answer, below */ }
+  }
+
   let p = null;
   try { p = await tripPayload(env, sub.ref || "", "", "", sub.pid || ""); } catch (e) {}
   if (!p) return { ok: true, title: "Sunday Bus", body: "Open the app for the latest.", tag: "bus", url: "./" };
@@ -13806,6 +13823,15 @@ async function actBooking(env, me, act, actionId) {
         bid = got ? Number(got.id) : 0;
       }
       await stampBooked(env, bid, stop.time, true);
+    }
+    /* THE PASSENGER IS TOLD, from w2.117.0 (Asim, 29 Nov 2026): every phone
+       signed in to Sunday Bus with that number, alerts on, gets the booking
+       as their own booking would read. */
+    if (pid && bid) {
+      try {
+        const subs = await subsWhere(env, "role='passenger' AND pid=?", [pid]);
+        if (subs.length) await wake(env, subs, "cbooked|" + key + "|" + bid, { route: stop.route, stop: stop.stop });
+      } catch (e) { /* the seat is booked; this was only the alert */ }
     }
     const after = await liveBookings(env, key);
     const buses = await getBuses(env);
