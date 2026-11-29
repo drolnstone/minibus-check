@@ -1,18 +1,18 @@
 MINIBUS
 =======
-  pages v1.194.0 · server w2.115.0 · sheet v1.156.0
+  pages v1.195.0 · server w2.115.0 · sheet v1.156.0
 
-YOU ARE ON   app v1.194.0 · server w2.114.0 · sheet v1.155.0
-GOING TO     app v1.194.0 · server w2.115.0 · sheet v1.156.0
+YOU ARE ON   app v1.194.0 · server w2.115.0 · sheet v1.156.0
+GOING TO     app v1.195.0 · server w2.115.0 · sheet v1.156.0
 
-Server and sheet. Pages unchanged.
+Pages only.
 
-One alert for an email (Asim, 29 Nov 2026): the Sunday run report's own
-Email line on the Alerts list now buzzes the coordinators' phones. The
-separate "run report, Sent by email." alert is gone. Every other alert
-and email as before.
+One Sunday card at a time (Asim, 29 Nov 2026): on a Sunday the Coordinator
+App's first screen shows today's card until every run has ended and its
+parked mileage is in, then next Sunday's card in its place. A parked
+reading still owed keeps today's card until midnight.
 
 Merging is the whole deploy.
 
 CHECKS
-A. Coordinator App, App info: v1.194.0 · w2.115.0 · v1.156.0.
+A. Coordinator App, App info: v1.195.0 · w2.115.0 · v1.156.0.

@@ -8,7 +8,7 @@
 <meta name="apple-mobile-web-app-title" content="Coordinator App">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
-<!-- BUILD v1.194.0 · THE COORDINATOR'S APP.
+<!-- BUILD v1.195.0 · THE COORDINATOR'S APP.
 
      What the coordinator used to open the spreadsheet for, on his phone: the
      rota, rota requests, bookings, defects, each bus's dates and records (from
@@ -817,7 +817,7 @@ details.more summary{font-size:14px;font-weight:600;color:var(--muted);padding:8
 
 /* Bump with APP_VERSION in index.html, CACHE in sw.js and the passenger
    page's two. One number for every page in the release. */
-var PAGE_VERSION = "v1.194.0";
+var PAGE_VERSION = "v1.195.0";
 
 var CFG = window.CONFIG || {};
 var LIVE = String(CFG.liveEndpoint || "").replace(/\/+$/, "");
@@ -1420,6 +1420,23 @@ function sunCard(key, now, cue){
 
 /* ---- home ------------------------------------------------------------------ */
 
+/* Today is a Sunday and every run on it has ended with its parked mileage
+   in. A route called off, or South with nobody on it, is not waited for. */
+function sundayDone(){
+  if(!D || !D.today || D.today !== calToday()) return false;
+  var r = rowFor(D.today);
+  if(!r) return false;
+  var l = legs(r), any = false, done = true;
+  ["North","South"].forEach(function(rt){
+    var g = l[rt];
+    if(isOff(r.status, rt) || (!g.sched && !g.cover && rt === "South")) return;
+    var run = (D.runs || {})[rt];
+    if(!run || !run.started || !run.ended || run.parkedOwed) done = false;
+    any = true;
+  });
+  return any && done;
+}
+
 function arrivalOf(route){
   var s = ((D && D.stops) || []).filter(function(x){ return x.route === route && x.arrival; })[0];
   return s ? s.time : "";
@@ -1547,9 +1564,12 @@ function paintHome(){
   if(D.rota && D.rota.error){
     h += '<div class="need stop"><p>The rota has not reached the live server.</p></div>';
   }
-  h += sunCard(D.today, true, true) || '<div class="card"><p class="tiny">'+esc(longDay(D.today))+' is not on the live server’s rota.</p>' +
+  /* ONE SUNDAY CARD AT A TIME (v1.195.0, Asim, 29 Nov 2026): today's until
+     every run on it has ended and its parked mileage is in, then the next
+     Sunday's in its place. One still owed keeps today's until midnight. */
+  if(sundayDone() && D.open && D.open !== D.today) h += sunCard(D.open, false, true);
+  else h += sunCard(D.today, true, true) || '<div class="card"><p class="tiny">'+esc(longDay(D.today))+' is not on the live server’s rota.</p>' +
        '<button class="mini" type="button" data-go="rota">Rota</button></div>';
-  if(D.open && D.open !== D.today) h += sunCard(D.open, false, true);
 
   h += renewalsHtml();
   h += contactHtml();

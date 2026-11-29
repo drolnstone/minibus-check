@@ -1430,6 +1430,28 @@ if (want("C30f")) {
   await p.ctx.close();
 }
 
+/* C30g — one Sunday card at a time (v1.195.0, Asim, 29 Nov 2026): today's
+   until both runs have ended with their parked mileage in, then next
+   Sunday's in its place; one still owed keeps today's. */
+if (want("C30g")) {
+  const p = await page(env);
+  await p.signIn(PIN);
+  const cards = (runs) => p.pg.evaluate((o) => {
+    D.londonToday = D.today; D.open = o.next; D.runs = o.runs;
+    paintHome();
+    return Array.from(document.querySelectorAll("#homeBody button.sun")).map((b) => b.getAttribute("data-go"));
+  }, { next: NEXT, runs });
+  const ended = (owed) => ({ started: 1, ended: 1, driver: "Bro Asim", parkedOwed: owed });
+  const onRoad = await cards({ North: { started: 1, ended: 0, driver: "Bro Asim" }, South: ended(false) });
+  const owed = await cards({ North: ended(false), South: ended(true) });
+  const done = await cards({ North: ended(false), South: ended(false) });
+  await p.shot("C30g-next-sunday-card");
+  check("C30g", "one Sunday card: today's while a run is out or parked mileage is owed, then next Sunday's alone",
+        onRoad.join() === "sunday/" + TODAY && owed.join() === "sunday/" + TODAY && done.join() === "sunday/" + NEXT && !p.errs.length,
+        JSON.stringify({ onRoad, owed, done, errs: p.errs }));
+  await p.ctx.close();
+}
+
 /* C31 — a job from the walkaround, marked done */
 if (want("C31")) {
   const p = await page(env);
