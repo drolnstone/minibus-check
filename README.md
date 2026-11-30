@@ -1598,6 +1598,11 @@ Drivers get five, and **only ever one at a time**:
 | **The bus has not gone out** | ten minutes past **the departure time on the Bus Stops tab**, with nothing started. Twice, then it stops. Not the 09:30 booking cutoff: a route with no Depart row gets no nudge at all rather than a guess |
 | **You are driving today** | Sunday between 07:30 and 08:30, when nothing else is wrong |
 
+From w2.118.0, apart from these, **You are driving on Sunday** goes on Wednesday
+from 18:00 (until 21:00 if a sweep is late), once per route, to the driver on
+the rota for the coming Sunday, cover first: route, vehicle check time,
+departure time. Driver App, else an email. Not a route called off.
+
 *From v1.73.0 there is a sixth, sitting directly under the stopped bus because
 it is the same subject and it is newer:* **"<reg> is authorised to run"**, when
 the bus the rota puts on his route has been stopped and then let out again. He
@@ -1690,6 +1695,7 @@ full email already.
 | Time to set off | the departure time, from w2.27.0 | push | on the minute, not ten minutes late | yes |
 | The bus has not gone out | 10–90 min past departure, no start tap | push | forgotten, or something is wrong | yes |
 | You are driving today | Sunday morning, before departure | push | the morning, said on the morning | yes |
+| You are driving on Sunday | Wednesday from 18:00, from w2.118.0 | Driver App, else email | his route, check time and departure, four days ahead | yes |
 
 **The passengers** — push only.
 

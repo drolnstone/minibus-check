@@ -24,7 +24,7 @@
    which backend served a page without opening anything.
    ========================================================================== */
 
-const SCRIPT_VERSION = "w2.117.0";
+const SCRIPT_VERSION = "w2.118.0";
 
 /* THE SHEET'S OWN VERSION, so both apps can print all three numbers on one
    line and nobody has to open the spreadsheet to find the third.
@@ -6025,6 +6025,7 @@ async function sweeps(env) {
   try { await sweepHandBack(env); } catch (e) {}
   try { await wakeCancelled(env); } catch (e) {}
   try { await wakeDrivers(env); } catch (e) {}
+  try { await wakeWednesdayDuty(env); } catch (e) {}
   try { await closeFinishedRuns(env); } catch (e) {}
   try { await wakeRunEnded(env); } catch (e) {}
   try { await wakeChurchAsk(env); } catch (e) {}
@@ -7379,6 +7380,44 @@ async function wakeDrivers(env) {
                        body: "To " + nudge.who + ": " + trailPhones(r) + ".", not: [nudge.who] });
   }
   return n;
+}
+
+/* "YOU ARE DRIVING ON SUNDAY", from w2.118.0 (Asim, 27 Nov 2026, built 29
+   Nov). Wednesday from 18:00 London, once per route for the coming Sunday:
+   the driver on the rota (cover first) is told his route, vehicle check time
+   and departure time, the same details as Sunday's "You are driving today".
+   His Driver App, and an email from the sheet when no phone of his took it.
+   Not a route called off, not a driver who is not active. A coordinator who
+   is driving is told too. Until 21:00, so a late sweep still sends it and a
+   missed evening does not send it at night. */
+const WED_DUTY_FROM = 18 * 60;
+const WED_DUTY_TO = 21 * 60;
+async function wakeWednesdayDuty(env) {
+  const p = londonParts(new Date());
+  const mins = p.hh * 60 + p.mi;
+  if (p.dow !== 3 || mins < WED_DUTY_FROM || mins >= WED_DUTY_TO) return 0;
+  const key = runSunday();
+  const row = await getRotaRow(env, key);
+  if (!row) return 0;
+  const all = await getStops(env, key, { noSplit: true });
+  const stops = pickupsAndArrivals(all);
+  const list = [];
+  for (const route of routeNames(stops)) {
+    if (routeCancelled(row, route)) continue;
+    const who = rotaDriverFor(row, route);
+    if (!who) continue;
+    const once = await env.DB.prepare("INSERT OR IGNORE INTO settings (k, v) VALUES (?, ?)")
+      .bind("wedduty|" + key + "|" + route, JSON.stringify({ at: Date.now(), who: who })).run();
+    if (once && once.meta && typeof once.meta.changes === "number" && once.meta.changes === 0) continue;
+    let ck = null;
+    try { ck = await checkTimesFor(env, all, route, who); } catch (e) {}
+    list.push({ name: who, title: "You are driving on Sunday",
+                body: route + "." + (ck && ck.check ? " Vehicle check " + ck.check + "." : "") +
+                      (ck && ck.depart ? " Depart " + ck.depart + "." : "") });
+  }
+  if (!list.length) return 0;
+  const r = await tellDriversEach(env, { name: "" }, list, "wedduty", false, true);
+  return r.pushed.length + r.mailed.length;
 }
 
 /* WHICH ROUTE HE IS ON TODAY, asked of the record and never of the
@@ -13479,10 +13518,14 @@ async function planTellDrivers(env, me, names) {
    own sender made general for the bus change. */
 /* noMail (w2.114.0): the sheet asked (drivertell) and emails a name no phone
    took itself, in its own fuller words. */
-async function tellDriversEach(env, me, list, tag, noMail) {
+/* withLeads (w2.118.0): a coordinator on the list is told too, for the
+   Wednesday duty alert, which is about his own Sunday at the wheel. */
+async function tellDriversEach(env, me, list, tag, noMail, withLeads) {
   const q = await env.DB.prepare("SELECT name FROM drivers WHERE active=1").all();
   const on = (q.results || []).map((d) => String(d.name || "").trim().toLowerCase());
-  const who = (await changeDriverNames(env, "rota", { tell: list.map((x) => x.name) }))
+  const named = list.map((x) => String(x.name || "").trim())
+    .filter((n, i, all) => n && all.findIndex((m) => sameName(m, n)) === i);
+  const who = (withLeads ? named : await changeDriverNames(env, "rota", { tell: named }))
     .filter((n) => !sameName(n, me.name) && on.indexOf(n.toLowerCase()) !== -1);
   const pushed = [], mailed = [];
   if (!who.length) return { pushed, mailed };

@@ -1,32 +1,28 @@
 MINIBUS
 =======
-  pages v1.197.0 · server w2.117.0 · sheet v1.157.0
+  pages v1.197.0 · server w2.118.0 · sheet v1.157.0
 
-YOU ARE ON   app v1.196.0 · server w2.116.0 · sheet v1.157.0
-GOING TO     app v1.197.0 · server w2.117.0 · sheet v1.157.0
+YOU ARE ON   app v1.197.0 · server w2.117.0 · sheet v1.157.0
+GOING TO     app v1.197.0 · server w2.118.0 · sheet v1.157.0
 
-Booked for them, and the apps keep up (Asim, 29 Nov 2026: a bus swapped
-for a bigger one left "3 seats left" on Sunday Bus).
-
-Sunday Bus
-- A seat a coordinator books for a number: every phone signed in with that
-  number, alerts on, gets "A seat has been booked for you", the Sunday,
-  stop, time and seats. Once per booking; the usual alerts follow.
-- Seats left, stop times, and a seat a coordinator booked, moved or gave
-  up for this number now show while the app is open, within 15 seconds.
-  Never while a stop or seat count is half chosen.
-- After 09:30 on Sunday, while watching the bus, the same every 15 seconds.
+Wednesday duty alert (Asim, agreed 27 Nov 2026, go 29 Nov).
 
 Driver App
-- The duty card reads again every minute on any day, not only Sundays.
-- The Rota screen reads again every minute while it is open.
+- Every Wednesday from 18:00 London, each driver on the rota for the
+  coming Sunday (cover first) gets one alert: "You are driving on Sunday",
+  then "North. Vehicle check 09:32. Depart 09:52." (his own route and
+  times, the same as Sunday's "You are driving today").
+- No phone of his took it: an email to his Drivers tab address instead.
+- Once per route. Not a route called off on the Rota. A coordinator who is
+  driving is told too.
+- The emails (a week before, Friday) and the Sunday morning alert are as
+  they were.
 
-Coordinator App
-- Reads again every 15 seconds (was 30).
+Server only. Pages and sheet unchanged.
 
 Merging is the whole deploy.
 
 CHECKS
-A. Coordinator App, App info: v1.197.0 · w2.117.0 · v1.157.0.
-B. Book a seat for your own number in the Coordinator App: your Sunday Bus
-   buzzes "A seat has been booked for you".
+A. Coordinator App, App info: v1.197.0 · w2.118.0 · v1.157.0.
+B. Wednesday 2 Dec after 18:00: that Sunday's drivers have
+   "You are driving on Sunday".
