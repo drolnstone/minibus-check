@@ -900,9 +900,9 @@ if (want("T37")) {
   await me.jump(4); await me.emit(CHURCH); await me.wait(1500);
   const end = me.posted.map(p => p.trip && (p.trip.events || []).find(e => e.event === "end")).find(Boolean) || {};
   const gone = await pop();
-  check("T37", "after the last pickup the church pop-up says Do not close until Church in red and gives the time, then Due at Church; a tap leaves it up; Cancel puts it away for Undo and it is back a minute later; the end is the time back inside",
+  check("T37", "after the last pickup the church pop-up says Do not close or lock until Church in red and gives the time, then Due at Church; a tap leaves it up; Cancel puts it away for Undo and it is back a minute later; the end is the time back inside",
         !before.up && up.up && up.text === "Church about 10:58" && up.buttons === 1 &&
-        up.keep === "Do not close until Church" && up.red &&
+        up.keep === "Do not close or lock until Church" && up.red &&
         due.up && due.text === "Due at Church 10:58" && stays.up && !away.up && undo && returned.up &&
         !gone.up && Math.abs(Number(end.at) - back) < 60000 && !me.errs.length,
         JSON.stringify({ tapped, before, up, due, stays: stays.up, away: away.up, undo, returned: returned.up, gone: gone.up, endAt: end.at, back, errs: me.errs }));
@@ -1858,6 +1858,32 @@ if (want("T63")) {
   check("T63", "Continue: the skipped stop is next again, and Picked up marks it",
         !gone.up && now[0].endsWith("*") && tapped && picks.indexOf("N03") !== -1 && !sent(me, "tochurch").length && !me.errs.length,
         JSON.stringify({ gone, now, tapped, picks, errs: me.errs }));
+  await me.ctx.close();
+}
+
+/* T64 — v1.198.0 (Asim, 30 Nov 2026). Start trip shows the Church pop-up's
+   red line once, "Do not close or lock until Church", with OK. */
+if (want("T64")) {
+  const world = { checks: okCheck() };
+  const me = await phone({ clock: "2026-09-27T10:03:00+01:00", world });
+  await me.load(); await me.close(["howDone"]);
+  await me.signIn(); await me.toStops(); await me.close();
+  await me.jump(1);
+  const before = await me.sheetsUp();
+  await me.click("Start trip · NH56 FWP", "#s-stops"); await me.wait(1300);
+  await me.close(["alertAskNot", "howDone", "pinModalNot"]);
+  const up = await me.pg.evaluate(() => { const m = document.getElementById("keepModal");
+    const t = document.getElementById("keepTitle");
+    return { on: m.classList.contains("is-on"), text: t.textContent,
+             red: getComputedStyle(t).color === getComputedStyle(document.documentElement).getPropertyValue("--stop").trim() ||
+                  t.classList.contains("church-keep") }; });
+  await me.shot("T64-keep-open");
+  await me.pg.evaluate(() => document.getElementById("keepOk").click()); await me.wait(300);
+  const after = await me.sheetsUp();
+  check("T64", "Start trip: red Do not close or lock until Church, once, OK puts it away",
+        before.indexOf("keepModal") === -1 && up.on && up.text === "Do not close or lock until Church" && up.red &&
+        after.indexOf("keepModal") === -1 && !me.errs.length,
+        JSON.stringify({ before, up, after, errs: me.errs }));
   await me.ctx.close();
 }
 

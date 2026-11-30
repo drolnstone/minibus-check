@@ -24,7 +24,7 @@
    which backend served a page without opening anything.
    ========================================================================== */
 
-const SCRIPT_VERSION = "w2.118.0";
+const SCRIPT_VERSION = "w2.119.0";
 
 /* THE SHEET'S OWN VERSION, so both apps can print all three numbers on one
    line and nobody has to open the spreadsheet to find the third.
@@ -2421,6 +2421,53 @@ async function wakeChurchAsk(env) {
                        body: "To " + t.driver + ": " + trailPhones(r) + ".", not: [t.driver] });
   }
   return n;
+}
+
+/* OPEN THE DRIVER APP, from w2.119.0 (Asim, 30 Nov 2026: drivers switch to
+   WhatsApp mid-run and never come back, and live location stops with the
+   page). A run still open whose driving phone has said nothing for two
+   minutes (the board poll stops when the app is off screen or the phone is
+   locked): its driver is woken, once per run. Two minutes is when the
+   estimate stops using the bus's location (LIVE_FRESH_MS). No email: an
+   email cannot bring the app back. Not more than half an hour after the
+   phone went quiet, so a Worker that was down does not wake him later. */
+const APP_HIDDEN_MS = 2 * 60000;
+const APP_HIDDEN_LATE_MS = 30 * 60000;
+
+async function wakeAppHidden(env) {
+  const now = Date.now();
+  if (londonParts(new Date(now)).dow !== 0) return 0;
+  const key = runSunday();
+  const all = await getStops(env);
+  let n = 0;
+  for (const route of routeNames(pickupsAndArrivals(all))) {
+    let t = null;
+    try { t = await tripState(env, key, route); } catch (e) { continue; }
+    if (!t || !t.trip || !t.started || t.ended || !t.driver) continue;
+    let since = Number(t.started) || 0;
+    try {
+      await ensureRunPhones(env);
+      const row = await env.DB.prepare("SELECT seen FROM run_phones WHERE trip=?").bind(t.trip).first();
+      if (row && Number(row.seen) > since) since = Number(row.seen);
+    } catch (e) { continue; }
+    if (!since || now - since < APP_HIDDEN_MS || now - since > APP_HIDDEN_LATE_MS) continue;
+    const once = await env.DB.prepare("INSERT OR IGNORE INTO settings (k, v) VALUES (?, ?)")
+      .bind("apphidden:" + key + ":" + route + ":" + t.trip, JSON.stringify({ at: now })).run();
+    if (once && once.meta && typeof once.meta.changes === "number" && once.meta.changes === 0) continue;
+    n += await wake(env, await driverWakeSubs(env, t.driver),
+                    "hidden|" + key + "|" + route + "|" + t.trip);
+  }
+  return n;
+}
+
+/* What the driver's phone reads for that wake: null once the run has ended
+   or is not his. */
+async function appHiddenWords(env, key, route, driver) {
+  if (!route || !driver) return null;
+  const t = await tripState(env, key, route);
+  if (!t || !t.started || t.ended || !sameName(t.driver, driver)) return null;
+  return { ok: true, tag: "hidden", url: "./#stops",
+           title: route + ": Open the Driver App", body: "Live location stopped." };
 }
 
 /* What the driver's phone reads for that wake, from the record: null once
@@ -6029,6 +6076,7 @@ async function sweeps(env) {
   try { await closeFinishedRuns(env); } catch (e) {}
   try { await wakeRunEnded(env); } catch (e) {}
   try { await wakeChurchAsk(env); } catch (e) {}
+  try { await wakeAppHidden(env); } catch (e) {}
   try { await wakeHandAsks(env); } catch (e) {}
   try { await wakeMorningCover(env); } catch (e) {}
   try { await wakeParkAsk(env); } catch (e) {}
@@ -7832,6 +7880,7 @@ function sentTitle(tag, driver, where) {
     if (k === "ended") return rt + ": Trip ended";
     if (k === "parkask") return rt + ": Parked mileage not received";
     if (k === "church") return rt + ": Are you at Church?";
+    if (k === "hidden") return rt + ": Open the Driver App";
     if (k === "parkok") return rt + ": Parked mileage received";
     return "Driver alert";
   }
@@ -8290,6 +8339,12 @@ async function pushWhat(env, endpoint, opts) {
       try {
         const ask = await churchAskWords(env, key, String(sub.last || "").split("|")[2] || "", sub.driver, all);
         if (ask) return ask;
+      } catch (e) { /* the ordinary answer, below */ }
+    }
+    if (woke === "hidden") {
+      try {
+        const h = await appHiddenWords(env, key, String(sub.last || "").split("|")[2] || "", sub.driver);
+        if (h) return h;
       } catch (e) { /* the ordinary answer, below */ }
     }
     if (woke === "ended") {

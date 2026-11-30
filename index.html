@@ -1223,7 +1223,7 @@ body.no-foot .trip-actions{padding-bottom:calc(10px + var(--safe-b))}
       <div class="field" id="mileCard">
         <label for="miles">Mileage now</label>
         <input id="miles" type="number" inputmode="numeric" class="mono" placeholder="e.g. 57363">
-        <div class="hint" id="milesHint">Read it off the dashboard before you set off.</div>
+        <div class="hint" id="milesHint"></div>
         <div class="milecheck" id="mileCheck">
           <button class="confirm" id="mileConfirm" type="button" aria-pressed="false">
             <span class="box" aria-hidden="true">&#10003;</span>
@@ -1234,7 +1234,7 @@ body.no-foot .trip-actions{padding-bottom:calc(10px + var(--safe-b))}
       <div class="field" id="fuelCard" style="margin-top:16px">
         <label>Fuel showing</label>
         <div id="fuelBar"></div>
-        <div class="hint" id="fuelHint">Slide to what the gauge is reading.</div>
+        <div class="hint" id="fuelHint">Slide to the fuel gauge reading.</div>
       </div>
     </div>
     <div class="card" id="geoCard" style="display:none">
@@ -1449,7 +1449,7 @@ body.no-foot .trip-actions{padding-bottom:calc(10px + var(--safe-b))}
   <!-- 9. PENDING -->
   <section class="screen" id="s-pending">
     <!-- The bar says Waiting to send. -->
-    <p class="lede">Held on this phone. They send themselves once you have signal.</p>
+    <p class="lede">Not sent yet: no signal</p>
     <div id="pendList"></div>
     <div class="linkrow">
       <button class="btn btn-ghost btn-wide" id="flush" type="button">Send them all now</button>
@@ -1521,12 +1521,23 @@ body.no-foot .trip-actions{padding-bottom:calc(10px + var(--safe-b))}
 </div>
 
 <!-- The church pop-up, from v1.127.0 (Asim, 17 Oct 2026). Once every booked
-     stop is answered: "Do not close until Church", "Church about 10:58",
+     stop is answered: "Do not close or lock until Church", "Church about 10:58",
      kept up to date, then "Due at Church 10:58", and Cancel (v1.129.0). It
      closes when the run ends. Only Cancel puts it away, so Undo on the last
      stop stays in reach; it comes back by itself. Filled by churchSync. -->
 <div class="rota-modal pick-modal church-modal" id="churchModal" aria-hidden="true">
   <div class="rota-sheet pick-sheet" role="dialog" aria-modal="true" aria-labelledby="churchTitle" id="churchBody"></div>
+</div>
+
+<!-- Keep it open, from v1.198.0 (Asim, 30 Nov 2026: drivers switched to
+     WhatsApp mid-run and never came back, and live location stops with the
+     page). Once, straight after Start trip: the Church pop-up's own red line
+     and OK. -->
+<div class="rota-modal pick-modal church-modal" id="keepModal" aria-hidden="true">
+  <div class="rota-sheet pick-sheet" role="dialog" aria-modal="true" aria-labelledby="keepTitle">
+    <p class="church-keep" id="keepTitle">Do not close or lock until Church</p>
+    <button class="btn btn-main" type="button" id="keepOk">OK</button>
+  </div>
 </div>
 
 <!-- Bus parked, by itself, from v1.171.0 (Asim, 16 Nov 2026, after the
@@ -1841,7 +1852,7 @@ var QKEY = "fleet.queue.v1";
    whoever is debugging off after the wrong thing entirely. If these three
    ever disagree again, the highest one is the truth and the others were
    forgotten. */
-var APP_VERSION = "v1.197.0";
+var APP_VERSION = "v1.198.0";
 
 /* THE OTHER TWO NUMBERS, so all three are on one line and nobody has to open
    the spreadsheet to find the third.
@@ -2198,7 +2209,7 @@ var STAGES = [
     { id:"battery", name:"Battery", what:"Clamped down and not moving. Terminals tight and free of white powder. No cracks, no swelling, nothing weeping underneath." },
     { id:"belts", full:true, name:"Belts and hoses", what:"Look only. Cracking, fraying, or a hose that looks swollen at the clip." }
   ]},
-  { title:"Inside the saloon", lede:"Where the passengers sit. Take your time here.", items:[
+  { title:"Inside the saloon", lede:"", items:[
     { id:"belts_seat", name:"Seat belts", crit:true, what:"Pull each belt fully out, look for fraying, click it into the buckle, check it locks and releases. Every seat." },
     { id:"anchor", name:"Seats and anchorages", crit:true, what:"Push and pull each seat frame. Any movement where it meets the floor is a defect. Do not carry passengers in it. Frames sound, cushions not torn through to metal or springs, nothing sharp at head height." },
     { id:"step", name:"Step", what:"Whatever step this bus has: smooth and complete if it deploys, secure and not slippery if it is fixed. No trip edge where passengers put their feet." },
@@ -2568,7 +2579,7 @@ function paintMilesHint(){
     hint.classList.remove("is-bad");
     return;
   }
-  tell(hint, "Read it off the dashboard before you set off.");
+  tell(hint, "");
 }
 
 /* ---------------- renewal dates ---------------- */
@@ -3677,7 +3688,7 @@ function btn(label,cls,fn,dis,why,line){
         !entered ? "Mileage needed." : (prob && !st.mileOk) ? "Check the mileage." : "Fuel reading needed.");
     if(!entered) c.textContent="Enter the mileage";
     else if(prob && !st.mileOk) c.textContent="Check the mileage";
-    else if(st.fuel===null) c.textContent="Slide to the fuel gauge reading";
+    else if(st.fuel===null) c.textContent="Slide to the fuel gauge reading.";
     return;
   }
   if(st.screen==="stage"){
@@ -4226,7 +4237,7 @@ function paintFuel(){
    where Needs fuel comes on (v1.169.0); 3/8 or less is getting low. */
 function paintFuelHint(){
   var hint=$("fuelHint"); if(!hint) return;
-  if(st.fuel===null){ hint.textContent="Slide to what the gauge is reading."; hint.style.color=""; return; }
+  if(st.fuel===null){ hint.textContent="Slide to the fuel gauge reading."; hint.style.color=""; return; }
   if(st.fuel<=4){
     hint.textContent="Low.";
     hint.style.color="var(--stop)";
@@ -4791,16 +4802,16 @@ function verdictHTML(lv,defs,advs,auth,noCall){
   if(lv==="stop"){
     var ph = noCall ? "" : coordPhone();
     var call = ph ? '<a class="callbtn" href="tel:'+esc(ph)+'">Call '+esc(who)+' \u00B7 '+esc(prettyPhone())+'</a>' : "";
-    return '<div class="verdict v-stop"><h2>The bus does not run</h2><p>A safety critical item has failed. Do not carry passengers. Ring the coordinator and arrange lifts.</p>'+defsHTML(defs)+advsHTML(advs)+call+'</div>';
+    return '<div class="verdict v-stop"><h2>The bus does not run</h2><p>Do not carry passengers.</p>'+defsHTML(defs)+advsHTML(advs)+call+'</div>';
   }
   if(lv==="warn"){
     /* Three warn screens, not one, because "Safe to drive, with defects" over
        a list of advisories is the app calling something a defect that the
        driver deliberately did not. */
-    if(!defs.length) return '<div class="verdict v-warn"><h2>Safe to drive</h2><p>Nothing to fix. These are on the record to watch.</p>'+advsHTML(advs)+'</div>';
-    return '<div class="verdict v-warn"><h2>Safe to drive, with defects</h2><p>Nothing critical, but these are on the record now and need booking in.</p>'+defsHTML(defs)+advsHTML(advs)+'</div>';
+    if(!defs.length) return '<div class="verdict v-warn"><h2>Safe to drive</h2>'+advsHTML(advs)+'</div>';
+    return '<div class="verdict v-warn"><h2>Safe to drive, with defects</h2>'+defsHTML(defs)+advsHTML(advs)+'</div>';
   }
-  return '<div class="verdict v-go"><h2>No defects found</h2><p>Everything checked and clear. Sign below and the bus is good to go.</p></div>';
+  return '<div class="verdict v-go"><h2>No defects found</h2><p>Sign below.</p></div>';
 }
 function picsIn(r){
   return (r.defects||[]).concat(r.advisories||[]).reduce(function(n, d){ return n + (Number(d.photos)||0); }, 0);
@@ -4982,10 +4993,10 @@ function paintSend(state, extra){
   var box=$("sendStatus");
   if(state==="sending"){
     box.innerHTML='<div class="sendbox s-sending"><span class="ico"><span class="spin"></span></span>'+
-      '<span><b>Sending</b><p>Writing this check to the record.</p></span></div>';
+      '<span><b>Sending</b></span></div>';
   } else if(state==="ok"){
     box.innerHTML='<div class="sendbox s-ok"><span class="ico">&#10003;</span>'+
-      '<span><b>On the record</b><p>Saved to the coordinator\u2019s sheet.</p></span></div>';
+      '<span><b>Saved</b></span></div>';
   } else {
     box.innerHTML='<div class="sendbox s-hold"><span class="ico">!</span>'+
       '<span><b>Held on this phone</b><p>'+esc(extra||"Could not reach the record.")+
@@ -5111,7 +5122,7 @@ function flush(){
 function renderPending(){
   var q=loadQ(), box=$("pendList");
   if(!q.length){
-    box.innerHTML='<div class="empty"><b>Nothing waiting</b>Every check has reached the record.</div>';
+    box.innerHTML='<div class="empty"><b>Nothing waiting</b></div>';
     return;
   }
   box.innerHTML = q.map(function(r){
@@ -7059,7 +7070,7 @@ function parkFlush(){
           return;
         }
         if(e === "not yours"){ done(); say("This is "+(out.driver || "the morning driver")+"\u2019s to key.", true); return; }
-        var why = e === "closed" ? "No longer taken: a newer walkaround of "+q.reg+" came first, or the week has passed."
+        var why = e === "closed" ? "No longer taken."
           : e === "lower" ? "That is lower than the walkaround's "+Number(out.walkaround).toLocaleString("en-GB")+"."
           : e === "jump" ? "That is "+(Number(q.miles)-Number(out.walkaround)).toLocaleString("en-GB")+" miles more than the walkaround's "+
                            Number(out.walkaround).toLocaleString("en-GB")+"."
@@ -7518,7 +7529,19 @@ function tripStart(route, reg, anyway){
   tripWatchStart();
   wakeAsk();
   tripPaint();
+  keepOpen(true);
 }
+/* The Start trip pop-up (v1.198.0). Once per run: only tripStart opens it. */
+function keepOpen(on){
+  var m = $("keepModal");
+  if(!m) return;
+  m.classList.toggle("is-on", !!on);
+  m.setAttribute("aria-hidden", on ? "false" : "true");
+}
+(function(){
+  var b = $("keepOk");
+  if(b) b.onclick = function(){ keepOpen(false); };
+})();
 
 /* ---- a stop the bus cannot have reached yet ----------------------------
 
@@ -7614,11 +7637,8 @@ function tripTap(stop,kind){
     var again = tripSoonAsked.id===stop.id && (Date.now()-tripSoonAsked.at) < 12000;
     if(!again){
       tripSoonAsked = { id:stop.id, at:Date.now() };
-      var mins = Math.max(0, Math.round((tripNow()-trip.started)/60000));
       toast(soon==="only"
-        ? (mins<1 ? "You set off less than a minute ago."
-                  : "Only "+mins+" minute"+(mins===1?"":"s")+" since you set off.")+
-          " Tap again if you are really at "+stop.stop+"."
+        ? "Tap again to confirm "+stop.stop+"."
         : "Too early for "+stop.stop+", timetabled "+stop.time+". Tap again if "+
           "you are there.", true);
       return;
@@ -9425,7 +9445,7 @@ function tripHeaderHtml(route,mayTap,onThis,queued,view){
        line explaining that we could not ask is the permission sentence
        wearing a hat. The difference goes on the Trip Events row instead. */
     if(mayTap && tripUncheckedAsked){
-      if(pinGateNeeded()) pinWhy="Setting off with no check is recorded in your name.";
+      if(pinGateNeeded()) pinWhy="Key your PIN.";
       h+='<p class="trip-note"><b>No check signed for '+esc(tripUncheckedAsked)+
          ' today.</b></p>'+
          '<div class="trip-two">'+
@@ -9447,7 +9467,7 @@ function tripHeaderHtml(route,mayTap,onThis,queued,view){
          them it was below the fold and a driver met a dead Start trip with no
          idea what was holding it. Above them it was at least read. The sheet
          settles that argument by being the only thing on the screen. */
-      if(tripClosed && pinGateNeeded()) pinWhy="This run is recorded in your name.";
+      if(tripClosed && pinGateNeeded()) pinWhy="Key your PIN.";
       h+= tripClosed
         ? tripBusButtonsHtml()
         /* NAMES THE CUTOFF AS A CUTOFF AND STOPS.
@@ -9532,7 +9552,7 @@ function tripHeaderHtml(route,mayTap,onThis,queued,view){
       var sp2=tripSplit[route];
       h+='<p class="trip-note"><b>Trip 2:</b> '+esc((sp2.trip2||[]).filter(function(x){ return x.booked>0; })
            .map(function(x){ return x.stop; }).join(", "))+'.</p>';
-      if(pinGateNeeded()) pinWhy="This run is recorded in your name.";
+      if(pinGateNeeded()) pinWhy="Key your PIN.";
       h+=tripBusButtonsHtml();
     }
     return tripStripEnd(h);
@@ -9598,7 +9618,7 @@ function tripHeaderHtml(route,mayTap,onThis,queued,view){
      use at all to the one whose phone restarted at the third stop: he came
      back to a live run, buttons that would not answer him, and nothing on the
      screen to key the thing they were waiting for. */
-  if(mayTap && pinGateNeeded()) pinWhy="Every stop you tap is recorded in your name.";
+  if(mayTap && pinGateNeeded()) pinWhy="Key your PIN.";
 
   /* Always rendered, empty when there is nothing waiting, so the line exists
      to be written into later. It is the only thing on this screen a finished
@@ -9856,7 +9876,7 @@ function pinModalOpen(why){
        it, because an empty box sitting under "That PIN is not right" is a
        driver working out which of the two to believe. */
     st.pin="";
-    $("pinModalBody").innerHTML=pinGateHtml(why||pinWhy||"This is recorded in your name.", true);
+    $("pinModalBody").innerHTML=pinGateHtml(why||pinWhy||"Key your PIN.", true);
   }
   box.classList.add("is-on");
   box.setAttribute("aria-hidden","false");
@@ -10339,7 +10359,7 @@ function churchSync(){
         : due ? 'Due at Church '+esc(t) : 'Church about <b>'+esc(t)+'</b>';
   if(h !== churchDrawn){
     churchDrawn = h;
-    $("churchBody").innerHTML = '<p class="church-keep">Do not close until Church</p>'+
+    $("churchBody").innerHTML = '<p class="church-keep">Do not close or lock until Church</p>'+
                                 '<h2 id="churchTitle">'+h+'</h2>'+
                                 '<button class="btn btn-ghost" type="button" data-churchcancel="1">Cancel</button>';
   }
@@ -10414,7 +10434,7 @@ function tripPaintMoving(){
      from v1.164.0 (Asim, 15 Nov 2026): the live line has none, and the
      pop-up says so itself. */
   if(note) note.innerHTML = (moving && document.querySelector("#stopsBody [data-triptap]"))
-    ? '<b class="trip-stopme">The bus is moving.</b> Taps come back when you stop.'
+    ? '<b class="trip-stopme">Not while the bus is moving.</b>'
     : '';
   var pm=$("pickMoving");
   if(pm) pm.classList.toggle("is-on", moving);
@@ -10521,7 +10541,7 @@ function rotaOpenRequest(key){
     '<div id="rotaLockNote" class="rota-swap-note" style="display:none"></div>'+
     '<div class="field"><label for="rotaReqReason">Reason</label>'+
       '<textarea id="rotaReqReason" placeholder="e.g. Away that Sunday, Bro James can cover"></textarea></div>'+
-    (pinGateNeeded()? pinGateHtml("This request is sent in your name.") : "")+
+    (pinGateNeeded()? pinGateHtml("Key your PIN.", true) : "")+
     '<div class="rota-modal-actions"><button class="btn btn-ghost" id="rotaCancel2" type="button">Cancel</button>'+
       '<button class="btn btn-main" id="rotaSubmitRequest" type="button"'+
         (pinGateNeeded()?' disabled':'')+'>Send request</button></div>';
@@ -10602,8 +10622,7 @@ function rotaOpenRequest(key){
     $("rotaLockNote").style.display="";
     /* What he can do, not why he cannot do the other thing. */
     $("rotaLockNote").innerHTML='<b>Protected Sunday.</b> '+
-      (row&&row.lockNote?esc(row.lockNote)+'. ':'')+
-      'Say you are unavailable and the coordinator will arrange cover.';
+      (row&&row.lockNote?esc(row.lockNote)+'.':'');
   }
 
   $("rotaReqType").addEventListener("change",function(){
@@ -10683,8 +10702,8 @@ function rotaSubmitRequest(){
       if(out.__live){ rotaNoteRequest(rotaEditDate, body.request.driver, type); rotaRender(true); }
       else rotaRender(true,null,true);
       toast(type==="Request a swap"
-        ? "Swap sent. Neither Sunday has changed yet."
-        : "Request sent. The rota has not changed yet.");
+        ? "Swap sent."
+        : "Request sent.");
     })
     .catch(function(e){
       if(e && e.code==="pin"){
@@ -10719,8 +10738,8 @@ function rotaSubmitRequest(){
         if(rotaRequestFor(askedFor, me)){
           rotaClose(); rotaRender(true,null,true);
           toast(type==="Request a swap"
-            ? "Swap sent. Neither Sunday has changed yet."
-            : "Request sent. The rota has not changed yet.");
+            ? "Swap sent."
+            : "Request sent.");
           return;
         }
         toast("Not submitted. "+plainError(e), true);
@@ -11997,8 +12016,7 @@ function howOffer(){
     try{ p.prompt(); }catch(e){}
     var choice = p.userChoice || Promise.resolve({outcome:"dismissed"});
     choice.then(function(r){
-      wrap.innerHTML = (r && r.outcome==="accepted")
-        ? '' : '<p class="how-note">The steps below do the same.</p>';
+      wrap.innerHTML = '';
     },function(){ wrap.innerHTML=''; });
   });
 }
