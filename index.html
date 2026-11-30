@@ -1852,7 +1852,7 @@ var QKEY = "fleet.queue.v1";
    whoever is debugging off after the wrong thing entirely. If these three
    ever disagree again, the highest one is the truth and the others were
    forgotten. */
-var APP_VERSION = "v1.198.0";
+var APP_VERSION = "v1.199.0";
 
 /* THE OTHER TWO NUMBERS, so all three are on one line and nobody has to open
    the spreadsheet to find the third.
@@ -5576,6 +5576,9 @@ var tripCoverArmed="";
 var tripLiveKnown=false, tripLiveIds={}, tripUndoId="";
 function tripStopShut(stop){
   if(!tripLiveKnown || !stop) return false;
+  /* A skipped stop the bus is stopped at (v1.199.0): open to its pop-up. */
+  if(!trip.served[stop.id] && trip.skipped && trip.skipped[stop.id] &&
+     skipNear.id === stop.id && pickStopId === stop.id) return false;
   return trip.served[stop.id] ? stop.id!==tripUndoId : !tripLiveIds[stop.id];
 }
 
@@ -6268,6 +6271,16 @@ function tripAutoEnd(){
   /* The moment the bus came back inside the fence, from v1.127.0 (Asim),
      not the three minutes later that this is called. */
   var back = tripHomeSince ? tripHomeSince + tripSkew : 0;
+  /* A SKIPPED STOP STILL OPEN AT CHURCH (v1.199.0, audit 30 Nov 2026): the
+     run ended at Church without Continue or Go to Church, so it is Go to
+     Church, and its people are told "The bus is on its way to Church". */
+  var sk = trip.skipped || {}, goneAt = tripNow();
+  Object.keys(sk).forEach(function(id){
+    var k = sk[id] || {};
+    if(k.gone || (trip.served && trip.served[id])) return;
+    k.gone = goneAt;
+    tripQueue({ event:"tochurch", stopId:id, at:goneAt });
+  });
   trip.ended = (back && back <= tripNow()) ? back : tripNow();
   tripAutoEndedAt=trip.ended;
   tripSaveState();
@@ -7778,6 +7791,9 @@ function skipAnswer(church){
     tripQueue({ event:"tochurch", stopId:s.id, at:at });
   } else {
     k.cont = at;
+    /* On the record too (v1.199.0, audit 30 Nov 2026): a phone that takes
+       the run over does not ask again. */
+    tripQueue({ event:"skipgo", stopId:s.id, at:at });
   }
   tripSaveState();
   churchClose();
@@ -10089,6 +10105,37 @@ function pickFar(s){
 /* Stopped at the stop, by the phone's location, for three seconds. Not on
    a stale fix, a fix too vague to say, a phone that does not report its
    speed, or a stop with no pin. */
+/* A SKIPPED STOP THE BUS HAS STOPPED AT (v1.199.0, audit 30 Nov 2026,
+   Asim): a Skip pressed by mistake is put right where it matters. Only
+   stopped within PICK_NEAR_M of its pin, for three seconds, on a sure fix:
+   never the estimate, so driving past it or near it does nothing. Its
+   pop-up then comes up as any stop's does, Picked up and Nobody here. */
+var skipNear = { id:"", since:0 };
+function pickAtPin(s){
+  var f = pickFix;
+  var lat = Number(s && s.lat), lng = Number(s && s.lng);
+  if(!(f && Date.now() - f.at <= 15000 && f.acc <= PICK_NEAR_M &&
+       f.speed !== null && f.speed <= TRIP_MOVING_MS && !tripMoving() &&
+       s && s.lat !== "" && s.lat != null && s.lng !== "" && s.lng != null &&
+       isFinite(lat) && isFinite(lng))) return false;
+  var m = geoTo(f.lat, f.lng, { lat:lat, lng:lng });
+  return m !== null && m <= PICK_NEAR_M;
+}
+function skipHereStop(){
+  var sk = trip.skipped || {}, found = null;
+  if(trip.started && !trip.ended){
+    (rotaStops||[]).forEach(function(x){
+      if(found || x.route !== trip.route || x.arrival) return;
+      var k = sk[x.id];
+      if(!k || k.gone || (trip.served && trip.served[x.id])) return;
+      if(pickAtPin(x)) found = x;
+    });
+  }
+  if(!found){ skipNear = { id:"", since:0 }; return null; }
+  if(skipNear.id !== found.id) skipNear = { id:found.id, since:Date.now() };
+  return Date.now() - skipNear.since >= 3000 ? found : null;
+}
+
 function pickHere(s){
   var f = pickFix, ok = false;
   var lat = Number(s && s.lat), lng = Number(s && s.lng);
@@ -10123,6 +10170,12 @@ function pickClose(){
    seconds while it is open, because "a minute away" arrives between polls. */
 function pickSync(){
   var s = rotaStopsOpen ? pickNext : null;
+  var sh = rotaStopsOpen ? skipHereStop() : null;
+  if(sh && (!s || s.id !== sh.id)){
+    pickStopId = sh.id; pickWhy = "near";
+    pickPaint(sh);
+    return;
+  }
   if(!s){ pickStopId = ""; pickWhy = ""; pickClose(); return; }
   /* Past Church time, the next booked stop is asked about at once, wherever
      the bus is (v1.142.0, Asim, 2 Nov 2026). */
@@ -10334,6 +10387,8 @@ function churchAskOpen(){
 function churchSync(){
   /* A skipped stop to ask about first (v1.196.0): Continue, or Go to Church. */
   if(rotaStopsOpen && skipAskFor && !pickNext && trip.started && !trip.ended){
+    /* Stopped at it already (v1.199.0): its own pop-up asks instead. */
+    if(pickUp() && pickStopId === skipAskFor.id){ churchClose(); return; }
     if(undoAskId && !$("churchModal").classList.contains("is-on")) return;
     skipAskPaint(skipAskFor);
     return;

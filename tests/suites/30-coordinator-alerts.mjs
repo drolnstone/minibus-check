@@ -132,23 +132,19 @@ export default async function (root) {
          "his driver alert would be sent again on the next sweep");
   });
 
-  s.test("in the quiet hours a stopped bus goes at once and anything else waits for the morning", async (a) => {
+  /* No overnight hold from w2.120.0 (audit 30 Nov 2026, Asim: only reminders
+     keep set times). */
+  s.test("at night an alert goes at once, and nothing is held for the morning", async (a) => {
     const { env } = await fresh();
     await atTime("2026-10-07T23:10:00+01:00", async () => {
       await post(env, { action: "coordAlert", alert: alert({ id: "night-req", kind: "request", urgent: false,
         title: "Rota request from Bro Trevor", reg: "" }) });
-      a.eq(pushedTo().length, 0, "a rota request woke a coordinator at ten past eleven at night");
-      await post(env, { action: "coordAlert", alert: alert({ id: "night-stop" }) });
-      a.eq(pushedTo().length, 2, "a stopped bus was held until the morning");
+      a.eq(JSON.stringify(pushedTo().filter((u) => u !== EP("trevor"))), JSON.stringify([EP("arthur"), EP("kenneth")].sort()),
+           "a rota request was held at ten past eleven at night");
     });
     G.reset();
-    await atTime("2026-10-08T07:30:00+01:00", () => W.clockTick(env));
-    a.eq(pushedTo().filter((u) => u !== EP("trevor")).length, 0, "released before 08:00");
     await atTime("2026-10-08T08:01:00+01:00", () => W.clockTick(env));
-    a.eq(JSON.stringify(pushedTo().filter((u) => u !== EP("trevor"))), JSON.stringify([EP("arthur"), EP("kenneth")].sort()));
-    G.reset();
-    await atTime("2026-10-08T08:02:00+01:00", () => W.clockTick(env));
-    a.eq(pushedTo().filter((u) => u !== EP("trevor")).length, 0, "the held alert went twice");
+    a.eq(pushedTo().filter((u) => u !== EP("trevor")).length, 0, "sent again in the morning");
   });
 
   /* ---- the sheet -------------------------------------------------------- */

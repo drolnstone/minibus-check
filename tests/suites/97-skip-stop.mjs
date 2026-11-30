@@ -175,5 +175,42 @@ export default async function (root) {
     a.has(body, "Pym: 10:40, on time. Picked up (1 booked).");
   });
 
+  /* Audit 30 Nov 2026 (w2.120.0 · v1.199.0). */
+  s.test("Continue is on the record: the run's skipped stop carries it", async (a) => {
+    const { db, env } = await fresh();
+    await morning(env, db);
+    await atTime(T("10:30"), () => tap(env, [{ event: "skipgo", stopId: "N04", at: at("10:30") }]));
+    const st = await atTime(T("10:31"), () => W.tripState(env, KEY, "North"));
+    a.eq(st.skipped.N04.cont, at("10:30"));
+    a.eq(st.skipped.N04.gone, 0);
+    a.ok(!st.served.N04, "Continue marked the stop");
+    a.eq(st.lastStopId, "N01", "Continue moved where the bus has been");
+  });
+
+  s.test("ended at Church with a skipped stop open: its people told the bus is on its way to Church", async (a) => {
+    const { db, env } = await fresh();
+    await morning(env, db);
+    await atTime(T("10:40"), () => tap(env, [{ event: "pickup", stopId: "N05", at: at("10:20") },
+                                             { event: "pickup", stopId: "N06", at: at("10:30") }]));
+    db.prepare("UPDATE push_subs SET last=''").run();
+    await atTime(T("10:50"), () => tap(env, [{ event: "tochurch", stopId: "N04", at: at("10:50") },
+                                             { event: "end", at: at("10:50"), auto: 1 }]));
+    a.ok(lastOf(db, "N04").indexOf("tochurch|") === 0, lastOf(db, "N04"));
+    const p = await atTime(T("10:51"), () => pax(env, "N04"));
+    a.eq(p.mine, "church");
+    const log = (await W.cacheGet(env, "sent_log")) || [];
+    a.ok(log.some((m) => m.title === "North: The bus is on its way to Church"), JSON.stringify(log.map((m) => m.title)));
+  });
+
+  const page = (await import("node:fs")).readFileSync(join(root, "index.html"), "utf8");
+  const coord = (await import("node:fs")).readFileSync(join(root, "coord", "index.html"), "utf8");
+  s.test("the pages: Church end sends Go to Church for a skipped stop; Continue is sent; coordinator boxes not redrawn", (a) => {
+    const end = page.slice(page.indexOf("function tripAutoEnd(){"), page.indexOf("function tripAutoEnd(){") + 1400);
+    a.ok(end.indexOf('tripQueue({ event:"tochurch", stopId:id, at:goneAt });') !== -1);
+    a.ok(end.indexOf('tochurch') < end.indexOf('event:"end"'), "Go to Church after the end");
+    a.ok(page.includes('tripQueue({ event:"skipgo", stopId:s.id, at:at });'));
+    a.ok(coord.includes('if(ae && /^(INPUT|SELECT|TEXTAREA)$/.test(ae.tagName) && ae.id !== "signPin") return;'));
+  });
+
   return s;
 }

@@ -98,14 +98,16 @@ export default async function (root) {
     a.eq(out.gone[0].stopId + " " + out.gone[0].seats, "S05 3");
   });
 
-  s.test("not in quiet hours, and not once Sunday's bookings have closed", async (a) => {
+  /* At night too from w2.120.0 (audit 30 Nov 2026, Asim: only reminders
+     keep set times). */
+  s.test("at night too, and not once Sunday's bookings have closed", async (a) => {
     const { db, env } = await fresh();
     await atTime(WED("09:00"), () => book(env, "devB", "S01", 1));
     await db.prepare("UPDATE stops SET time='10:49' WHERE stop_id='S01'").run();
     await sweep(env, WED("22:00"));
-    a.eq(await sweep(env, WED("22:30")), 0, "a new time was sent at half past ten at night");
-    a.eq(row(db, "devB").sched, "10:29");
-    a.eq(await sweep(env, "2026-10-15T08:05:00+01:00"), 1, "the new time did not go in the morning");
+    a.eq(await sweep(env, WED("22:30")), 1, "a new time was held at half past ten at night");
+    a.eq(row(db, "devB").sched, "10:49");
+    a.eq(await sweep(env, "2026-10-15T08:05:00+01:00"), 0, "the new time went twice");
 
     await db.prepare("UPDATE stops SET time='10:55' WHERE stop_id='S01'").run();
     await sweep(env, SUN("09:35"));
