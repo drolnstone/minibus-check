@@ -24,7 +24,7 @@
    which backend served a page without opening anything.
    ========================================================================== */
 
-const SCRIPT_VERSION = "w2.120.0";
+const SCRIPT_VERSION = "w2.121.0";
 
 /* THE SHEET'S OWN VERSION, so both apps can print all three numbers on one
    line and nobody has to open the spreadsheet to find the third.
@@ -10279,6 +10279,38 @@ async function usedLeftFix(env) {
   } catch (e) {}
 }
 
+/* THE ROTA FROM 6 DEC 2026, saved once, from w2.121.0 (Asim, 30 Nov 2026):
+   a four-week cycle, repeated. Pst Kehinde takes Bro Abiodun's old South
+   Sunday; Bro Abiodun drives North once in four. Saved as Plan the rota
+   saves it, so each driver whose Sundays change gets one "Rota updated".
+   Pst Kehinde is a coordinator, whom that alert passes by, so he is told on
+   his own. Sent between 08:00 and 21:00 London, never on a Sunday. Merged
+   after 6 Dec, it starts on the next Sunday still to come, same cycle. */
+const PLAN_FIX_KEY = "fix_w2121_plan";
+const PLAN_FIX = { anchor: "2026-12-06",
+  north: ["Bro Moses", "Bro Asim", "Bro Adebola", "Bro Abiodun"],
+  south: ["Bro Adebola", "Pst Kehinde", "Bro Tunde", "Bro Asim"] };
+async function rotaPlanFix(env) {
+  try {
+    if (await cacheGet(env, PLAN_FIX_KEY)) return;
+    const t = londonParts(new Date());
+    if (t.dow === 0 || t.hh < 8 || t.hh >= 21) return;
+    let start = PLAN_FIX.anchor, w = 0;
+    while (start < runSunday()) { start = keyAddWeeks(start, 1); w++; }
+    const turn = (l) => l.slice(w % l.length).concat(l.slice(0, w % l.length));
+    const me = { name: "Bro Asim" };
+    const out = await coordAct(env, me, { id: "fix-w2121-plan", kind: "rotaplan", start: start,
+      north: turn(PLAN_FIX.north), south: turn(PLAN_FIX.south) });
+    const none = out && !out.ok && out.error === "Nothing to change.";
+    if (!out || (!out.ok && !none)) return;
+    await cachePut(env, PLAN_FIX_KEY, Date.now()).run();
+    if (out.ok && !out.duplicate) {
+      await tellDriversEach(env, me, [{ name: "Pst Kehinde", title: PLAN_TELL.title, body: PLAN_TELL.body }],
+        "plan", false, true);
+    }
+  } catch (e) {}
+}
+
 async function actJob(env, me, act) {
   const reg = String(act.reg || "").trim().toUpperCase();
   const view = await coordVehiclesView(env);
@@ -14527,6 +14559,7 @@ export default {
   async scheduled(event, env, ctx) {
     await sheetVersionLoad(env);
     await usedLeftFix(env);
+    await rotaPlanFix(env);
     await clockTick(env);
   }
 };
