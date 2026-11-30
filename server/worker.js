@@ -24,7 +24,7 @@
    which backend served a page without opening anything.
    ========================================================================== */
 
-const SCRIPT_VERSION = "w2.119.0";
+const SCRIPT_VERSION = "w2.120.0";
 
 /* THE SHEET'S OWN VERSION, so both apps can print all three numbers on one
    line and nobody has to open the spreadsheet to find the third.
@@ -1767,7 +1767,9 @@ const isStopTap = (kind) => TAP_KINDS.indexOf(String(kind || "").trim().toLowerC
 const TAP_SQL = "('" + TAP_KINDS.join("','") + "')";
 /* A skipped stop (w2.116.0): "skip" sends it to the end of the run, and
    "tochurch" is Go to Church when it is the last one left. Never stop taps. */
-const SKIP_EVENTS = ["skip", "tochurch"];
+/* "skipgo" is Continue to it (w2.120.0, audit 30 Nov 2026), kept on the
+   record so a phone taking the run over does not ask again. */
+const SKIP_EVENTS = ["skip", "tochurch", "skipgo"];
 
 /* The skipped stops still to come: skipped, not answered since, and no Go to
    Church. In run order. */
@@ -2186,7 +2188,7 @@ async function tripState(env, key, routeIn, which) {
     if (SKIP_EVENTS.indexOf(ev) !== -1) {
       if (r.stop_id) {
         const k = state.skipped[r.stop_id] || (state.skipped[r.stop_id] = { at, gone: 0 });
-        if (ev === "skip") k.at = at; else k.gone = at;
+        if (ev === "skip") k.at = at; else if (ev === "skipgo") k.cont = at; else k.gone = at;
       }
       continue;
     }
@@ -2410,11 +2412,12 @@ async function wakeChurchAsk(env) {
       const row = await env.DB.prepare("SELECT seen FROM run_phones WHERE trip=?").bind(t.trip).first();
       if (row && now - Number(row.seen) < CHURCH_ASK_QUIET_MS) continue;
     } catch (e) {}
+    const ok = "churchask:" + key + ":" + route + ":" + t.trip + ":" + ask;
     const once = await env.DB.prepare("INSERT OR IGNORE INTO settings (k, v) VALUES (?, ?)")
-      .bind("churchask:" + key + ":" + route + ":" + t.trip + ":" + ask, JSON.stringify({ at: now })).run();
+      .bind(ok, JSON.stringify({ at: now })).run();
     if (once && once.meta && typeof once.meta.changes === "number" && once.meta.changes === 0) continue;
-    const r = await wake(env, await driverWakeSubs(env, t.driver),
-                         "church|" + key + "|" + route + "|" + t.trip + "|" + ask);
+    const r = await wakeOnce(env, ok, await driverWakeSubs(env, t.driver),
+                             "church|" + key + "|" + route + "|" + t.trip + "|" + ask);
     n += r;
     await trail(env, { once: "d|church|" + key + "|" + route + "|" + t.trip + "|" + ask,
                        title: route + ": Are you at Church?",
@@ -2433,6 +2436,7 @@ async function wakeChurchAsk(env) {
    phone went quiet, so a Worker that was down does not wake him later. */
 const APP_HIDDEN_MS = 2 * 60000;
 const APP_HIDDEN_LATE_MS = 30 * 60000;
+const APP_HIDDEN_MAX = 3;
 
 async function wakeAppHidden(env) {
   const now = Date.now();
@@ -2451,11 +2455,22 @@ async function wakeAppHidden(env) {
       if (row && Number(row.seen) > since) since = Number(row.seen);
     } catch (e) { continue; }
     if (!since || now - since < APP_HIDDEN_MS || now - since > APP_HIDDEN_LATE_MS) continue;
+    /* Each time the app goes quiet, up to APP_HIDDEN_MAX a run (w2.120.0,
+       audit 30 Nov 2026): a driver who came back and then switched away
+       again is told again. The spell is named by when the phone was last
+       heard, so one spell is one alert. */
+    const pre = "apphidden:" + key + ":" + route + ":" + t.trip + ":";
+    try {
+      const c = await env.DB.prepare("SELECT COUNT(*) AS n FROM settings WHERE k LIKE ?").bind(pre + "%").first();
+      if (c && Number(c.n) >= APP_HIDDEN_MAX) continue;
+    } catch (e) { continue; }
+    const ok = pre + since;
     const once = await env.DB.prepare("INSERT OR IGNORE INTO settings (k, v) VALUES (?, ?)")
-      .bind("apphidden:" + key + ":" + route + ":" + t.trip, JSON.stringify({ at: now })).run();
+      .bind(ok, JSON.stringify({ at: now })).run();
     if (once && once.meta && typeof once.meta.changes === "number" && once.meta.changes === 0) continue;
-    n += await wake(env, await driverWakeSubs(env, t.driver),
-                    "hidden|" + key + "|" + route + "|" + t.trip);
+    /* The tag carries the spell too: wake sends a phone each tag once. */
+    n += await wakeOnce(env, ok, await driverWakeSubs(env, t.driver),
+                        "hidden|" + key + "|" + route + "|" + t.trip + "|" + since);
   }
   return n;
 }
@@ -2527,10 +2542,11 @@ async function wakeRunEnded(env) {
     /* Each end once, by its run and its time: a second run on the route, or
        a run reopened after an early end, is told when it ends again. */
     const end = String(t.trip) + ":" + Number(t.ended);
+    const ok = "endtold:" + key + ":" + route + ":" + end;
     const once = await env.DB.prepare("INSERT OR IGNORE INTO settings (k, v) VALUES (?, ?)")
-      .bind("endtold:" + key + ":" + route + ":" + end, JSON.stringify({ trip: t.trip, at: now.getTime() })).run();
+      .bind(ok, JSON.stringify({ trip: t.trip, at: now.getTime() })).run();
     if (once && once.meta && typeof once.meta.changes === "number" && once.meta.changes === 0) continue;
-    const r = await wake(env, await driverWakeSubs(env, t.driver), "ended|" + key + "|" + route + "|" + Number(t.ended));
+    const r = await wakeOnce(env, ok, await driverWakeSubs(env, t.driver), "ended|" + key + "|" + route + "|" + Number(t.ended));
     n += r;
     await trail(env, { once: "d|ended|" + key + "|" + route + "|" + end, title: route + ": Trip ended",
                        body: "To " + t.driver + ": " + trailPhones(r) + ".", not: [t.driver] });
@@ -5550,12 +5566,18 @@ async function wakeParkAsk(env) {
     await env.DB.prepare("INSERT OR IGNORE INTO settings (k, v) VALUES (?, ?)")
       .bind("parkask:" + o.checkId, JSON.stringify({ at: now.getTime(), driver: o.driver })).run();
     const who = String(o.driver).trim().toLowerCase();
-    (due[who] = due[who] || { driver: o.driver, regs: [] }).regs.push(o.reg);
+    (due[who] = due[who] || { driver: o.driver, regs: [], marks: [] }).regs.push(o.reg);
+    due[who].marks.push("parkask:" + o.checkId + "@" + slot);
   }
   let n = 0;
   for (const who of Object.keys(due)) {
     const d = due[who], buses = andList(d.regs);
-    const r = await wake(env, await driverWakeSubs(env, d.driver), "parkask|" + day + "|" + buses + "|" + slot);
+    const subs = await driverWakeSubs(env, d.driver);
+    let r = 0;
+    try { r = await wake(env, subs, "parkask|" + day + "|" + buses + "|" + slot); }
+    catch (e) { r = 0; }
+    /* Reached no phone (w2.120.0): asked again on the next sweep. */
+    if (subs.length && !r) { for (const k of d.marks) await onceUndo(env, k); continue; }
     n += r;
     await trail(env, { once: "d|parkask|" + day + "|" + buses, title: buses + ": Parked mileage not received",
                        body: "To " + d.driver + ": " + trailPhones(r) + ".", not: [d.driver] });
@@ -5991,7 +6013,9 @@ async function fitBookingsToStops(env) {
   if (Date.now() - (Number(seen.since) || 0) < TIMETABLE_SETTLE_MS) return 0;
   if (!(await ensureBookSched(env))) return 0;
 
-  const quiet = quietNow(await passengerRules(env));
+  /* No overnight hold from w2.120.0 (audit 30 Nov 2026, Asim: only
+     reminders keep set times; a change goes the moment it is made). */
+  const quiet = false;
   const thisSunday = sundayKeyOf(new Date());
   let n = 0;
   for (const key of [thisSunday, keyAddWeeks(thisSunday, 1)]) {
@@ -6405,6 +6429,22 @@ async function pushOne(env, sub, keys) {
    twice. It is stored against the subscription rather than counted centrally,
    because the question is always "has THIS person been told THIS" and never
    "how many went out". */
+/* A ONCE-ONLY MARK TAKEN BACK (w2.120.0, audit 30 Nov 2026, Asim:
+   "improve all"). Each once-only alert marks itself before it sends, so two
+   sweeps at the same minute cannot both send it. When the send then reached
+   no phone that had alerts on, or threw, the mark is taken off and the next
+   sweep, still inside the alert's own window, tries again. */
+async function onceUndo(env, k) {
+  try { await env.DB.prepare("DELETE FROM settings WHERE k=?").bind(k).run(); } catch (e) {}
+}
+async function wakeOnce(env, k, subs, tag, where) {
+  let r = 0;
+  try { r = await wake(env, subs, tag, where); }
+  catch (e) { await onceUndo(env, k); throw e; }
+  if (subs && subs.length && !r) await onceUndo(env, k);
+  return r;
+}
+
 async function wake(env, subs, tag, where) {
   if (!subs || !subs.length) return 0;
   const keys = await vapidKeys(env);
@@ -6422,6 +6462,14 @@ async function wake(env, subs, tag, where) {
       if (r && r.meta && typeof r.meta.changes === "number" && r.meta.changes === 0) continue;
     }
     if (await pushOne(env, s, keys)) { sent++; heard.push(s); }
+    else if (tag) {
+      /* Not delivered (w2.120.0, audit 30 Nov 2026): the tag is given back,
+         so the next sweep can try that phone again. */
+      try {
+        await env.DB.prepare("UPDATE push_subs SET last=? WHERE id=? AND last=?")
+          .bind(s.last || "", s.id, tag).run();
+      } catch (e) {}
+    }
   }
   /* On the coordinator's Alerts list, from w2.45.0. Never the reason a
      send fails. */
@@ -7459,12 +7507,16 @@ async function wakeWednesdayDuty(env) {
     if (once && once.meta && typeof once.meta.changes === "number" && once.meta.changes === 0) continue;
     let ck = null;
     try { ck = await checkTimesFor(env, all, route, who); } catch (e) {}
-    list.push({ name: who, title: "You are driving on Sunday",
+    list.push({ name: who, mark: "wedduty|" + key + "|" + route, title: "You are driving on Sunday",
                 body: route + "." + (ck && ck.check ? " Vehicle check " + ck.check + "." : "") +
                       (ck && ck.depart ? " Depart " + ck.depart + "." : "") });
   }
   if (!list.length) return 0;
-  const r = await tellDriversEach(env, { name: "" }, list, "wedduty", false, true);
+  /* A send that threw (w2.120.0): its marks come off, so the next sweep
+     before 21:00 sends again. */
+  let r;
+  try { r = await tellDriversEach(env, { name: "" }, list, "wedduty", false, true); }
+  catch (e) { for (const x of list) await onceUndo(env, x.mark); throw e; }
   return r.pushed.length + r.mailed.length;
 }
 
@@ -7744,7 +7796,10 @@ async function handleCoordAlert(env, body) {
   let unalerted = [];
   try { if (msg.kind !== "test") unalerted = await coordUnalerted(env, msg.not); } catch (e) {}
 
-  if (!msg.urgent && quietNow(await passengerRules(env))) {
+  /* Held overnight until w2.120.0. Now at once (audit 30 Nov 2026, Asim:
+     only reminders keep set times; anything else is happening now or needs
+     acting on now). releaseCoordAlerts still sends any held before. */
+  if (false) {
     const held = ((await cacheGet(env, COORD_HELD_KEY)) || []).slice(-49);
     held.push(msg);
     await cachePut(env, COORD_HELD_KEY, held).run();
@@ -7821,7 +7876,9 @@ const SENT_JOIN_MS = 60 * 60000;
 function sentGroup(tag, where) {
   const p = String(tag || "").split("|");
   return p[0] + "|" + (p[1] || "") + "|" + ((where && where.route) || p[2] || "") +
-         (p[0] === "next" ? "|" + (p[4] || "") : "");
+         (p[0] === "next" ? "|" + (p[4] || "") : "") +
+         /* One line for each booking a coordinator made (w2.120.0). */
+         (p[0] === "cbooked" ? "|" + (p[2] || "") + "|" + (p[3] || "") : "");
 }
 
 /* How many coordinator phones took the notice about a line, from w2.70.0,
@@ -7896,6 +7953,12 @@ function sentTitle(tag, driver, where) {
   if (k === "morn") return pre("Your bus today");
   if (k === "book") return "Book your seat(s) for Sunday";
   if (k === "booked") return "You are booked for Sunday";
+  /* Audit 30 Nov 2026 (Asim): the seats and the Sunday, not "Passenger alert". */
+  if (k === "cbooked") {
+    const n = Number((where && where.seats) || p[3]) || 0;
+    return pre((n ? n + (n === 1 ? " seat" : " seats") + " booked for " : "Booked for ") + shortDay(p[1] || ""));
+  }
+  if (k === "tochurch") return pre("The bus is on its way to Church");
   return pre("Passenger alert");
 }
 
@@ -8512,9 +8575,11 @@ async function pushWhat(env, endpoint, opts) {
           row.pid && row.pid === sub.pid && String(row.sunday) >= runSunday()) {
         const st = (await getStops(env, row.sunday)).find((x) => String(x.id) === String(row.stop_id)) || null;
         const n = Number(row.seats) || 0;
-        return { ok: true, tag: "book", url: "./", title: "A seat has been booked for you",
-                 body: shortDay(row.sunday) + ". " + ((st && st.stop) || row.stop) +
-                       (st && st.time ? ", " + st.time : "") + ". " + n + (n === 1 ? " seat." : " seats.") };
+        /* Audit 30 Nov 2026 (Asim): the number and the Sunday in the title,
+           "2 seats have been booked for you for Sunday 13 Dec". */
+        return { ok: true, tag: "book", url: "./",
+                 title: n + (n === 1 ? " seat has" : " seats have") + " been booked for you for " + sundayWords(row.sunday),
+                 body: ((st && st.stop) || row.stop) + (st && st.time ? ", " + st.time : "") + "." };
       }
     } catch (e) { /* the ordinary answer, below */ }
   }
@@ -12290,6 +12355,11 @@ function shortDay(key) {
   const p = keyParts(key);
   return p ? DAY_SHORT[p.dow] + " " + p.d + " " + MON_SHORT[p.mo - 1] : String(key || "");
 }
+/* "Sunday 13 Dec" (w2.120.0). */
+function sundayWords(key) {
+  const p = keyParts(key);
+  return p ? DAY_LONG[p.dow] + " " + p.d + " " + MON_SHORT[p.mo - 1] : String(key || "");
+}
 function longDay(key) {
   const p = keyParts(key);
   return p ? DAY_LONG[p.dow] + " " + p.d + " " + MON_LONG[p.mo - 1] : String(key || "");
@@ -13928,7 +13998,10 @@ async function actBooking(env, me, act, actionId) {
     if (pid && bid) {
       try {
         const subs = await subsWhere(env, "role='passenger' AND pid=?", [pid]);
-        if (subs.length) await wake(env, subs, "cbooked|" + key + "|" + bid, { route: stop.route, stop: stop.stop });
+        /* The seats and stop in the tag too (w2.120.0): a booking changed
+           again is told again. */
+        if (subs.length) await wake(env, subs, "cbooked|" + key + "|" + bid + "|" + seats + "|" + stop.id,
+                                    { route: stop.route, stop: stop.stop, seats: seats });
       } catch (e) { /* the seat is booked; this was only the alert */ }
     }
     const after = await liveBookings(env, key);

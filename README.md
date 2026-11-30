@@ -1609,6 +1609,11 @@ minutes (app off screen or phone locked), once per run, Driver App only. From
 v1.198.0 Start trip shows the red "Do not close or lock until Church" once,
 with OK; the Church pop-up carries the same line.
 
+From w2.120.0 (audit 30 Nov 2026) **Open the Driver App** goes each time the
+driving phone goes quiet, up to three a run, and a once-only alert whose push
+did not go is tried again on the next sweep. Coordinator alerts and "New time
+at" are no longer held overnight; only reminders keep set times.
+
 *From v1.73.0 there is a sixth, sitting directly under the stopped bus because
 it is the same subject and it is newer:* **"<reg> is authorised to run"**, when
 the bus the rota puts on his route has been stopped and then let out again. He

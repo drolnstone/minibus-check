@@ -21,12 +21,13 @@ const EP = "https://push.example/adrian";
 
 export default async function (root) {
   const s = new Suite("open the Driver App");
-  installGlobals();
+  const G = installGlobals();
   const { mod: W } = await loadWorker(root);
 
   async function fresh() {
     const db = makeDB(join(root, "server", "schema.sql"));
     const env = makeEnv(db);
+    G.reset();
     await seedSunday(db, KEY);
     await seedBookings(db, KEY, [{ route: "North", stopId: "N08", stop: "Stanley Pk" }]);
     await db.prepare("INSERT INTO push_subs (endpoint, role, driver, route, made) VALUES (?, 'driver', 'Bro Adrian', 'North', ?)")
@@ -46,15 +47,40 @@ export default async function (root) {
     await atTime(AT("10:11"), () => W.wakeAppHidden(env));
     a.eq(last(db), "", "woken while the phone was talking");
     await atTime(AT("10:12"), () => W.wakeAppHidden(env));
-    a.eq(last(db), "hidden|" + KEY + "|North|t1");
+    a.eq(last(db), "hidden|" + KEY + "|North|t1|" + T("10:10"));
     const said = await atTime(AT("10:12"), () => W.pushWhat(env, EP));
     a.eq(said.title, "North: Open the Driver App");
     a.eq(said.body, "Live location stopped.");
     a.eq(said.url, "./#stops");
     await db.prepare("UPDATE push_subs SET last=''").run();
-    await seen(db, "10:20");
-    await atTime(AT("10:25"), () => W.wakeAppHidden(env));
-    a.eq(last(db), "", "woken a second time in one run");
+    await atTime(AT("10:14"), () => W.wakeAppHidden(env));
+    a.eq(last(db), "", "woken twice for one quiet spell");
+  });
+
+  s.test("each time the app goes quiet, up to three a run (audit 30 Nov 2026)", async (a) => {
+    const { db, env } = await fresh();
+    await atTime(AT("09:52"), () => start(env));
+    for (const [heard, at] of [["10:00", "10:03"], ["10:10", "10:13"], ["10:20", "10:23"]]) {
+      await seen(db, heard);
+      await atTime(AT(at), () => W.wakeAppHidden(env));
+      a.eq(last(db), "hidden|" + KEY + "|North|t1|" + T(heard), "spell from " + heard);
+    }
+    await db.prepare("UPDATE push_subs SET last=''").run();
+    await seen(db, "10:30");
+    await atTime(AT("10:33"), () => W.wakeAppHidden(env));
+    a.eq(last(db), "", "a fourth time in one run");
+  });
+
+  s.test("a send that reached no phone is tried again on the next sweep (audit 30 Nov 2026)", async (a) => {
+    const { db, env } = await fresh();
+    await atTime(AT("09:52"), () => start(env));
+    await seen(db, "10:10");
+    G.reset();
+    G.reply(new Response("", { status: 500 }));
+    await atTime(AT("10:12"), () => W.wakeAppHidden(env));
+    a.eq(last(db), "", "the tag kept after a failed push");
+    await atTime(AT("10:13"), () => W.wakeAppHidden(env));
+    a.eq(last(db), "hidden|" + KEY + "|North|t1|" + T("10:10"));
   });
 
   s.test("not before two minutes from Start trip, not after half an hour, not once ended", async (a) => {

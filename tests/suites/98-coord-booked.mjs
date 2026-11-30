@@ -49,11 +49,12 @@ export default async function (root) {
       const { db, env } = await fresh();
       const made = await act(env, { kind: "booking", op: "add", sunday: KEY, stopId: "N04", seats: 2, phone: PHONE });
       a.ok(made.ok, JSON.stringify(made));
-      a.eq(lastOf(db, "mine"), "cbooked|" + KEY + "|" + made.bookingId);
+      a.eq(lastOf(db, "mine"), "cbooked|" + KEY + "|" + made.bookingId + "|2|N04");
       a.eq(lastOf(db, "other"), "", "another phone was told");
       const w = await W.pushWhat(env, "https://push.test/mine");
-      a.eq(w.title, "A seat has been booked for you");
-      a.has(w.body, "2 seats.");
+      /* Audit 30 Nov 2026 (Asim): the number and the Sunday in the title. */
+      a.ok(/^2 seats have been booked for you for Sunday \d{1,2} [A-Z][a-z]{2}$/.test(w.title), w.title);
+      a.ok(/\.$/.test(w.body), w.body);
       a.hasnt(w.body, "N04", "no stop code for passengers");
     });
   });
@@ -80,7 +81,31 @@ export default async function (root) {
       await act(env, { kind: "booking", op: "cancel", bookingId: made.bookingId });
       db.prepare("UPDATE push_subs SET last=? WHERE ref='dev-mine'").bind("cbooked|" + KEY + "|" + made.bookingId).run();
       const w = await W.pushWhat(env, "https://push.test/mine");
-      a.ok(w.title !== "A seat has been booked for you", JSON.stringify(w));
+      a.ok(!/booked for you/.test(w.title), JSON.stringify(w));
+    });
+  });
+
+  s.test("one seat says seat; the Alerts history line has seats and Sunday (audit 30 Nov 2026)", async (a) => {
+    await atTime(SAT, async () => {
+      const { db, env } = await fresh();
+      const made = await act(env, { kind: "booking", op: "add", sunday: KEY, stopId: "N04", seats: 1, phone: PHONE });
+      const w = await W.pushWhat(env, "https://push.test/mine");
+      a.ok(/^1 seat has been booked for you for Sunday /.test(w.title), w.title);
+      const log = (await W.cacheGet(env, "sent_log")) || [];
+      const line = log.find((m) => String(m.g || "").indexOf("cbooked|") !== -1);
+      a.ok(line, JSON.stringify(log));
+      a.ok(/^North: 1 seat booked for Sun \d{1,2} [A-Z][a-z]{2}$/.test(line.title), line && line.title);
+      a.ok(made.ok);
+    });
+  });
+
+  s.test("the same booking changed again is told again", async (a) => {
+    await atTime(SAT, async () => {
+      const { db, env } = await fresh();
+      await act(env, { kind: "booking", op: "add", sunday: KEY, stopId: "N04", seats: 1, phone: PHONE });
+      const first = lastOf(db, "mine");
+      await act(env, { kind: "booking", op: "add", sunday: KEY, stopId: "N04", seats: 3, phone: PHONE });
+      a.ok(lastOf(db, "mine") !== first && /\|3\|N04$/.test(lastOf(db, "mine")), lastOf(db, "mine"));
     });
   });
 

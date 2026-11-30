@@ -1,41 +1,41 @@
 MINIBUS
 =======
-  pages v1.198.0 · server w2.119.0 · sheet v1.157.0
+  pages v1.199.0 · server w2.120.0 · sheet v1.158.0
 
-YOU ARE ON   app v1.197.0 · server w2.118.0 · sheet v1.157.0
-GOING TO     app v1.198.0 · server w2.119.0 · sheet v1.157.0
+YOU ARE ON   app v1.198.0 · server w2.119.0 · sheet v1.157.0
+GOING TO     app v1.199.0 · server w2.120.0 · sheet v1.158.0
 
-Keep the Driver App open, and fewer words on screen (Asim, 30 Nov 2026).
+Audit fixes, 30 Nov 2026 (Asim said go on all nine).
 
 Driver App
-- Start trip: a pop-up, once per run, "Do not close or lock until Church"
-  in red, and OK.
-- The Church pop-up's red line reads the same: "Do not close or lock until
-  Church" (was "Do not close until Church").
-- A run still open whose driving phone has said nothing for 2 minutes
-  (app off screen or phone locked): its driver gets one Driver App alert,
-  "North: Open the Driver App", "Live location stopped." Tapping it opens
-  the stops. Once per run. No email.
-- Wording: mileage hint gone; one fuel hint; "Take your time here" gone;
-  Waiting to send reads "Not sent yet: no signal"; check results are the
-  heading only ("Do not carry passengers." stays on a stopped bus, "Sign
-  below." on no defects); Sending / Saved / Nothing waiting alone; PIN
-  boxes read "Key your PIN."; "Not while the bus is moving."; "Tap again to
-  confirm (stop)."; "No longer taken."; rota "Swap sent." / "Request sent.",
-  no cover sentence.
+1. A skipped stop still open when the run ends at Church is Go to Church:
+   its people get "The bus is on its way to Church".
+2. A skipped stop the bus has stopped at (within 150 m of its pin, 3
+   seconds, never the estimate) gets its pop-up: Picked up / Nobody here.
+3. "Open the Driver App" each time the app goes quiet, up to 3 a run.
+7. Continue to a skipped stop is on the record (event "skipgo"), so a
+   phone taking the run over does not ask again.
+
+Alerts
+4. Booked for you: "2 seats have been booked for you for Sunday 13 Dec"
+   ("1 seat has been ..."), stop and time below. A booking changed again
+   is told again.
+5. No overnight hold: coordinator alerts and "New time at (stop)" go at
+   once. Booking reminders keep their set times.
+6. Once-only alerts (Are you at Church?, Trip ended, Parked mileage not
+   received, Open the Driver App, Wednesday duty) and any alert whose push
+   did not go are tried again on the next sweep.
+9. Alerts history: "North: 2 seats booked for Sun 13 Dec" and "North: The
+   bus is on its way to Church", not "Passenger alert".
 
 Coordinator App
-- No line on "Both routes running?"; "Change it on the Rota tab."; no line
-  on Change PIN; no "Alerts are listed here from w2.40.0."; no "On an
-  iPhone only Safari can do this."
+8. The 15-second refresh does not redraw while a box or list is in use.
 
-Sunday Bus
-- "Tap your stop to follow the bus"; "Add to your Home Screen for alerts".
-
-All three: no "The steps below do the same."
+Sheet
+- "skipgo" rows are not counted as stop taps (tapping report, PDF).
 
 Merging is the whole deploy.
 
 CHECKS
-A. Coordinator App, App info: v1.198.0 · w2.119.0 · v1.157.0.
+A. Coordinator App, App info: v1.199.0 · w2.120.0 · v1.158.0.
 B. Sunday: Start trip shows the red line with OK.

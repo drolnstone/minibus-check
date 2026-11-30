@@ -56,12 +56,12 @@ export default async function (root) {
     a.eq(JSON.stringify(test.unalerted), "[]", "the menu's test would email people");
   });
 
-  s.test("a held alert in the quiet hours still names them", async (a) => {
+  s.test("an alert at night is not held, and still names them (w2.120.0)", async (a) => {
     const { env } = await fresh();
     await atTime("2026-10-07T23:10:00+01:00", async () => {
       const out = await J(await post(env, { action: "coordAlert",
         alert: alert({ id: "n1", kind: "request", urgent: false, title: "Rota request from Bro Trevor", reg: "" }) }));
-      a.ok(out.held);
+      a.ok(!out.held, "held overnight");
       a.eq(JSON.stringify(out.unalerted), JSON.stringify(["Pst Kenneth"]));
     });
   });

@@ -47,7 +47,7 @@
    script the copy I last pasted? Both apps print it beside their own.
 
    Reported by "Is everything working?" and stamped on every reply. */
-var SCRIPT_VERSION = "v1.157.0";
+var SCRIPT_VERSION = "v1.158.0";
 
 var TOKEN = "minibusapp";                   // must match config.js
 
@@ -9315,7 +9315,8 @@ function tripState(ss, key, route) {
       }
       if (ev === "end")   { state.ended   = at; return; }
       /* A skipped stop (v1.157.0) is not a stop the bus has been to. */
-      if (ev === "skip" || ev === "tochurch") return;
+      /* "skipgo" is Continue to a skipped stop (v1.158.0). */
+      if (ev === "skip" || ev === "tochurch" || ev === "skipgo") return;
 
       var id = String(at1(r, c.stopId) || "").trim();
       if (id) state.served[id] = { at: at, event: ev };
@@ -9902,7 +9903,7 @@ function tappingReport() {
       if (status.indexOf("unchecked") >= 0) runs[id].unchecked = true;
     }
     else if (ev === "end") runs[id].ended = at;
-    else if (ev !== "skip" && ev !== "tochurch") runs[id].taps++;
+    else if (ev !== "skip" && ev !== "tochurch" && ev !== "skipgo") runs[id].taps++;
     var nm = String(at1(r, c.driver) || "").trim();
     if (nm) runs[id].driver = nm;
   });
@@ -15876,7 +15877,7 @@ function pdfRuns(trips) {
     if (t.reg) r.reg = t.reg;
     if (t.event === "start") r.left = t.at;
     else if (t.event === "end") { r.ended = t.at; r.endedBy = t.endedBy; }
-    else if (t.event !== "skip" && t.event !== "tochurch") r.stops.push(t);
+    else if (t.event !== "skip" && t.event !== "tochurch" && t.event !== "skipgo") r.stops.push(t);
   });
   return Object.keys(runs).sort().map(function (k) { return runs[k]; });
 }

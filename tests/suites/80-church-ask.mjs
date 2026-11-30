@@ -23,12 +23,15 @@ const EP = "https://push.example/adrian";
 
 export default async function (root) {
   const s = new Suite("are you at Church");
-  installGlobals();
+  const G = installGlobals();
   const { mod: W } = await loadWorker(root);
 
   async function fresh() {
     const db = makeDB(join(root, "server", "schema.sql"));
     const env = makeEnv(db);
+    /* No answer left queued by another suite (w2.120.0: a push that fails is
+       now tried again, so a stray failure would show here). */
+    G.reset();
     await seedSunday(db, KEY);
     await seedBookings(db, KEY, [{ route: "North", stopId: "N08", stop: "Stanley Pk" }]);
     await db.prepare("INSERT INTO push_subs (endpoint, role, driver, route, made) VALUES (?, 'driver', 'Bro Adrian', 'North', ?)")
