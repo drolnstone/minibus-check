@@ -348,7 +348,7 @@ export async function phone(opts = {}) {
   me.wait = (ms) => pg.waitForTimeout(ms);
   me.where = () => pg.$$eval("section.screen", ss => (ss.find(s => s.classList.contains("is-on")) || {}).id || "?");
   me.sheetsUp = () => pg.$$eval(".rota-modal", ms => ms.filter(m => m.classList.contains("is-on")).map(m => m.id));
-  me.close = async (ids = ["alertAskNot", "howDone", "pinModalNot"]) => {
+  me.close = async (ids = ["alertAskNot", "howDone", "pinModalNot", "keepOk"]) => {
     for (const id of ids) {
       await pg.evaluate(i => { const b = document.getElementById(i); const m = b && b.closest(".rota-modal");
         if (b && m && m.classList.contains("is-on")) b.click(); }, id);

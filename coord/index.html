@@ -8,7 +8,7 @@
 <meta name="apple-mobile-web-app-title" content="Coordinator App">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
-<!-- BUILD v1.197.0 · THE COORDINATOR'S APP.
+<!-- BUILD v1.198.0 · THE COORDINATOR'S APP.
 
      What the coordinator used to open the spreadsheet for, on his phone: the
      rota, rota requests, bookings, defects, each bus's dates and records (from
@@ -817,7 +817,7 @@ details.more summary{font-size:14px;font-weight:600;color:var(--muted);padding:8
 
 /* Bump with APP_VERSION in index.html, CACHE in sw.js and the passenger
    page's two. One number for every page in the release. */
-var PAGE_VERSION = "v1.197.0";
+var PAGE_VERSION = "v1.198.0";
 
 var CFG = window.CONFIG || {};
 var LIVE = String(CFG.liveEndpoint || "").replace(/\/+$/, "");
@@ -2280,7 +2280,7 @@ function setStatus(key, mode){
   var title = mode === "on" ? "Both routes running on " + shortDay(key) + "?"
             : mode === "all" ? "Call off both routes on " + shortDay(key) + "?"
             : "Call off " + mode + " on " + shortDay(key) + "?";
-  var line = mode === "on" ? "Anyone already told a route was off is not told it is back on."
+  var line = mode === "on" ? ""
            : mode === "all" ? "Everyone booked is told the bus is not running."
            : "Anyone booked on " + mode + " is told it is not running." +
              (now !== "on" ? " " + (mode === "North" ? "South" : "North") + " runs." : "");
@@ -2312,7 +2312,7 @@ function editNote(key, i, off){
                 var t = String(($("noteText") || {}).value || "").replace(/\s+/g, " ").trim();
                 if(!t){ sheetSay("Write the note, or use Take off.", true); return; }
                 if(t.length > most){ sheetSay("Notes are " + most + " characters at most.", true); return; }
-                if(NOTE_OWN.test(t)){ sheetSay("Swapped and PROTECTED lines are changed on the Rota tab.", true); return; }
+                if(NOTE_OWN.test(t)){ sheetSay("Change it on the Rota tab.", true); return; }
                 if(t === was){ sheetSay("Nothing has changed.", true); return; }
                 act({ kind:"rota", sunday:key, noteEdit:{ was: was, now: t } });
               } });
@@ -2957,7 +2957,6 @@ function myPin(keyed){
   };
   var ids = ["myPinOld", "myPinNew", "myPinAgain"];
   openSheet({ eyebrow: "Your PIN", title: "Change PIN",
-    line: "The PIN you sign in with, here and in the driver app.",
     body: box("myPinOld", "Current PIN") + box("myPinNew", "New PIN (4 digits)") + box("myPinAgain", "New PIN again"),
     go: "Change PIN", onGo: function(){ send(); } });
   /* Not wiped on every key: the red line after a refusal stays until the
@@ -5397,7 +5396,7 @@ function paintAlerts(){
   var h = '';
   if(!ALERTS.known){
     $("alertsBody").innerHTML = '<div class="card"><p class="tiny" style="margin:0">The live server is ' +
-      esc(lastSeen.server || "an older copy") + '. Alerts are listed here from w2.40.0.</p></div>';
+      esc(lastSeen.server || "an older copy") + '.</p></div>';
     return;
   }
   if(!ALERTS.list.length) h += '<div class="card"><p class="tiny" style="margin:0">No alerts in the last week.</p></div>';
@@ -5464,7 +5463,7 @@ var HOW = {
 function howHtml(){
   var d = deviceKind(), mine = (d === "ios-other") ? "ios" : d;
   var h = '<div id="howOne"></div>';
-  if(d === "ios-other") h += '<p class="how-note">Open this address in <b>Safari</b> first. On an iPhone only Safari can do this.</p>';
+  if(d === "ios-other") h += '<p class="how-note">Open this address in <b>Safari</b> first.</p>';
   h += '<p class="how-lab">' + esc(HOW[mine][0]) + '</p><ol class="how-steps">' + HOW[mine][1] + '</ol>';
   ["ios", "android", "desktop"].forEach(function(k){
     if(k === mine) return;
@@ -5495,7 +5494,7 @@ function howOffer(){
     INSTALL_PROMPT = null;
     try{ p.prompt(); }catch(e){}
     (p.userChoice || Promise.resolve({ outcome: "dismissed" })).then(function(r){
-      wrap.innerHTML = (r && r.outcome === "accepted") ? '' : '<p class="how-note">The steps below do the same.</p>';
+      wrap.innerHTML = '';
     }, function(){ wrap.innerHTML = ''; });
   });
 }

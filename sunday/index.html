@@ -19,7 +19,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="Sunday Bus">
-<!-- BUILD v1.197.0 · keep in step with CACHE in sw.js and APP_VERSION in the
+<!-- BUILD v1.198.0 · keep in step with CACHE in sw.js and APP_VERSION in the
      driver app. Up here so a raw fetch of this file answers "which copy is
      live?" without running a line of it. -->
 <title>Sunday Bus · RCCG Dominion Assembly Liverpool</title>
@@ -758,7 +758,7 @@ h1{font-family:"Barlow Condensed",sans-serif;font-size:36px;font-weight:700;
    Bump alongside CACHE in sw.js and APP_VERSION in the driver app. All three
    are one number. It is also in a comment in the head of this file, so it can
    be read from the raw source without running anything. */
-var PAGE_VERSION = "v1.197.0";
+var PAGE_VERSION = "v1.198.0";
 
 /* THE OTHER TWO NUMBERS, so all three read at one glance and nobody has to
    open the spreadsheet to find the third.
@@ -2404,8 +2404,7 @@ function paint(){
        to have it. Tap the kerb you are standing at and follow the bus from
        there. It is not a seat and does not pretend to be. */
     if(!booked && !watchStop){
-      html+='<div class="note"><b>Waiting for the bus?</b> Tap your stop to '+
-            'follow it. This does not book a seat.</div>';
+      html+='<div class="note">Tap your stop to follow the bus</div>';
     }
   } else if(ROLLED){
     /* Two different Sundays are on this screen at once: the bus running now,
@@ -3384,8 +3383,7 @@ function howHtml(){
 
      Only true once alerts exist, which is why it did not ship before them. */
   if(mine==="ios"){
-    h+='<p class="how-note">On an iPhone, alerts only work once this is on '+
-       'your Home Screen.</p>';
+    h+='<p class="how-note">Add to your Home Screen for alerts</p>';
   }
   h+='<p class="how-lab">'+esc(HOW[mine][0])+'</p>'+
      '<ol class="how-steps">'+HOW[mine][1]+'</ol>';
@@ -3492,8 +3490,7 @@ function howOffer(){
     try{ p.prompt(); }catch(e){}
     var choice = p.userChoice || Promise.resolve({outcome:"dismissed"});
     choice.then(function(r){
-      wrap.innerHTML = (r && r.outcome==="accepted")
-        ? '' : '<p class="how-note">The steps below do the same.</p>';
+      wrap.innerHTML = '';
     },function(){ wrap.innerHTML=''; });
   });
 }

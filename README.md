@@ -1603,6 +1603,12 @@ from 18:00 (until 21:00 if a sweep is late), once per route, to the driver on
 the rota for the coming Sunday, cover first: route, vehicle check time,
 departure time. Driver App, else an email. Not a route called off.
 
+From w2.119.0, **Open the Driver App** ("Live location stopped.") goes to the
+driver of a run still open whose driving phone has said nothing for two
+minutes (app off screen or phone locked), once per run, Driver App only. From
+v1.198.0 Start trip shows the red "Do not close or lock until Church" once,
+with OK; the Church pop-up carries the same line.
+
 *From v1.73.0 there is a sixth, sitting directly under the stopped bus because
 it is the same subject and it is newer:* **"<reg> is authorised to run"**, when
 the bus the rota puts on his route has been stopped and then let out again. He

@@ -1,28 +1,41 @@
 MINIBUS
 =======
-  pages v1.197.0 · server w2.118.0 · sheet v1.157.0
+  pages v1.198.0 · server w2.119.0 · sheet v1.157.0
 
-YOU ARE ON   app v1.197.0 · server w2.117.0 · sheet v1.157.0
-GOING TO     app v1.197.0 · server w2.118.0 · sheet v1.157.0
+YOU ARE ON   app v1.197.0 · server w2.118.0 · sheet v1.157.0
+GOING TO     app v1.198.0 · server w2.119.0 · sheet v1.157.0
 
-Wednesday duty alert (Asim, agreed 27 Nov 2026, go 29 Nov).
+Keep the Driver App open, and fewer words on screen (Asim, 30 Nov 2026).
 
 Driver App
-- Every Wednesday from 18:00 London, each driver on the rota for the
-  coming Sunday (cover first) gets one alert: "You are driving on Sunday",
-  then "North. Vehicle check 09:32. Depart 09:52." (his own route and
-  times, the same as Sunday's "You are driving today").
-- No phone of his took it: an email to his Drivers tab address instead.
-- Once per route. Not a route called off on the Rota. A coordinator who is
-  driving is told too.
-- The emails (a week before, Friday) and the Sunday morning alert are as
-  they were.
+- Start trip: a pop-up, once per run, "Do not close or lock until Church"
+  in red, and OK.
+- The Church pop-up's red line reads the same: "Do not close or lock until
+  Church" (was "Do not close until Church").
+- A run still open whose driving phone has said nothing for 2 minutes
+  (app off screen or phone locked): its driver gets one Driver App alert,
+  "North: Open the Driver App", "Live location stopped." Tapping it opens
+  the stops. Once per run. No email.
+- Wording: mileage hint gone; one fuel hint; "Take your time here" gone;
+  Waiting to send reads "Not sent yet: no signal"; check results are the
+  heading only ("Do not carry passengers." stays on a stopped bus, "Sign
+  below." on no defects); Sending / Saved / Nothing waiting alone; PIN
+  boxes read "Key your PIN."; "Not while the bus is moving."; "Tap again to
+  confirm (stop)."; "No longer taken."; rota "Swap sent." / "Request sent.",
+  no cover sentence.
 
-Server only. Pages and sheet unchanged.
+Coordinator App
+- No line on "Both routes running?"; "Change it on the Rota tab."; no line
+  on Change PIN; no "Alerts are listed here from w2.40.0."; no "On an
+  iPhone only Safari can do this."
+
+Sunday Bus
+- "Tap your stop to follow the bus"; "Add to your Home Screen for alerts".
+
+All three: no "The steps below do the same."
 
 Merging is the whole deploy.
 
 CHECKS
-A. Coordinator App, App info: v1.197.0 · w2.118.0 · v1.157.0.
-B. Wednesday 2 Dec after 18:00: that Sunday's drivers have
-   "You are driving on Sunday".
+A. Coordinator App, App info: v1.198.0 · w2.119.0 · v1.157.0.
+B. Sunday: Start trip shows the red line with OK.
