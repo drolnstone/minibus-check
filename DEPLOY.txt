@@ -1,41 +1,22 @@
 MINIBUS
 =======
-  pages v1.199.0 · server w2.120.0 · sheet v1.158.0
+  pages v1.200.0 · server w2.121.0 · sheet v1.158.0
 
-YOU ARE ON   app v1.198.0 · server w2.119.0 · sheet v1.157.0
-GOING TO     app v1.199.0 · server w2.120.0 · sheet v1.158.0
+YOU ARE ON   app v1.199.0 · server w2.121.0 · sheet v1.158.0
+GOING TO     app v1.200.0 · server w2.121.0 · sheet v1.158.0
 
-Audit fixes, 30 Nov 2026 (Asim said go on all nine).
+Sunday Bus: no "N seats left" (Asim, 5 Dec 2026).
 
-Driver App
-1. A skipped stop still open when the run ends at Church is Go to Church:
-   its people get "The bus is on its way to Church".
-2. A skipped stop the bus has stopped at (within 150 m of its pin, 3
-   seconds, never the estimate) gets its pop-up: Picked up / Nobody here.
-3. "Open the Driver App" each time the app goes quiet, up to 3 a run.
-7. Continue to a skipped stop is on the record (event "skipgo"), so a
-   phone taking the run over does not ask again.
-
-Alerts
-4. Booked for you: "2 seats have been booked for you for Sunday 13 Dec"
-   ("1 seat has been ..."), stop and time below. A booking changed again
-   is told again.
-5. No overnight hold: coordinator alerts and "New time at (stop)" go at
-   once. Booking reminders keep their set times.
-6. Once-only alerts (Are you at Church?, Trip ended, Parked mileage not
-   received, Open the Driver App, Wednesday duty) and any alert whose push
-   did not go are tried again on the next sweep.
-9. Alerts history: "North: 2 seats booked for Sun 13 Dec" and "North: The
-   bus is on its way to Church", not "Passenger alert".
+Sunday Bus
+1. Route tabs and the route line show the people count only. "2 seats
+   left" (amber) is gone. "Bus full" and "You may be on a second trip."
+   stay as they are.
 
 Coordinator App
-8. The 15-second refresh does not redraw while a box or list is in use.
-
-Sheet
-- "skipgo" rows are not counted as stop taps (tapping report, PDF).
+- Unchanged: the Sunday card still shows booked/seats (e.g. 14/16).
 
 Merging is the whole deploy.
 
 CHECKS
-A. Coordinator App, App info: v1.199.0 · w2.120.0 · v1.158.0.
-B. Sunday: Start trip shows the red line with OK.
+A. Coordinator App, App info: v1.200.0 · w2.121.0 · v1.158.0.
+B. Sunday Bus: a route with 1 to 3 seats left shows no "seats left".
