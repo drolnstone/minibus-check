@@ -319,6 +319,20 @@ if (want("P12")) {
   await me.ctx.close();
 }
 
+/* P13: no "N seats left" (v1.200.0, Asim 5 Dec 2026). Two seats left on
+   North and South with room: tabs and summary give the people count only. */
+if (want("P13")) {
+  const me = await passenger({ pid: true, seats: { North: { reg: "MB01", seats: 16, booked: 14 },
+                                                   South: { reg: "MB02", seats: 16, booked: 15 } } });
+  await me.pg.evaluate(() => { const b = document.getElementById("alertAskNot"); if (b) b.click(); });
+  await me.pg.waitForTimeout(300);
+  const page = await me.pg.evaluate(() => document.body.innerText);
+  await me.shot("P13-no-seats-left");
+  check("P13", "two seats left shows no 'seats left' on the tabs or the summary, and no 'Bus full'",
+        !/seats? left/i.test(page) && !/Bus full/.test(page), page.slice(0, 300));
+  await me.ctx.close();
+}
+
 const bad = results.filter((r) => !r.ok);
 console.log("\n  " + results.length + " checks, " + (results.length - bad.length) + " passed, " + bad.length + " failed");
 console.log("  photographs in " + OUT);
