@@ -1,27 +1,25 @@
 MINIBUS
 =======
-  pages v1.205.0 · server w2.124.0 · sheet v1.158.0
+  pages v1.206.0 · server w2.125.0 · sheet v1.158.0
 
-YOU ARE ON   app v1.204.0 · server w2.123.0 · sheet v1.158.0
-GOING TO     app v1.205.0 · server w2.124.0 · sheet v1.158.0
+YOU ARE ON   app v1.205.0 · server w2.124.0 · sheet v1.158.0
+GOING TO     app v1.206.0 · server w2.125.0 · sheet v1.158.0
 
-The rota from 13 Dec (Asim, 6 Dec 2026).
+Audit 6 Dec 2026, points 3, 4, 5 and 6 (Asim, 6 Dec 2026).
+
+Sunday Bus
+1. No "Message (driver)" once the bus is on the road: from Start trip, and
+   all morning for a Trip 2 seat. Before Start trip it stays. The Call for
+   the coordinator stands in its place ("Not on it?", "Still waiting?").
+2. Link preview: "Book your seat on the Church minibus."
 
 Live server
-1. Saves the four-week cycle once, from 13 Dec, repeating with no end:
-     13 Dec  North Bro Asim      South Bro Tunde
-     20 Dec  North Bro Adebola   South Bro Moses
-     27 Dec  North Bro Abiodun   South Bro Asim
-      3 Jan  North Bro Moses     South Bro Adebola
-   Pst Kehinde off the rota (backup).
-2. "Rota updated" once to Bro Tunde, Bro Moses and Pst Kehinde.
-   Goes 08:00-21:00 London; on a Sunday only from 12:00.
-
-Driver App
-3. Driving rota: today's card reads "Today" on a Sunday, else "This Sunday".
+3. Open apps are told to ask again only after a write the server took.
+4. At most 200 update lines from one address.
 
 Merging is the whole deploy.
 
 CHECKS
-A. Coordinator App, App info: v1.205.0 · w2.124.0 · v1.158.0.
-B. Driving rota shows Bro Tunde on South on 13 Dec.
+A. Coordinator App, App info: v1.206.0 · w2.125.0 · v1.158.0.
+B. Next Sunday, a booked phone shows Message (driver) before Start trip
+   and not after it.

@@ -65,6 +65,46 @@ export default async function (root) {
     });
   });
 
+  s.test("a refused write tells nobody (w2.125.0, audit 6 Dec 2026)", async (a) => {
+    await atTime(SAT, async () => {
+      const { env, hub } = await fresh();
+      const r = await call(env, post({ action: "booking", booking: { date: KEY, ref: "dev1", phone: "123", stopId: "S03", seats: 2 } }));
+      a.not((await r.json()).ok === true, "the booking was taken");
+      a.eq(hub.calls.filter((c) => c.method === "POST").length, 0, JSON.stringify(hub.calls));
+      const t = await call(env, post({ action: "trip", trip: { trip: "x", route: "North", events: [] } }));
+      a.not((await t.json()).ok === true, "the tap was taken");
+      a.eq(hub.calls.filter((c) => c.method === "POST").length, 0, JSON.stringify(hub.calls));
+    });
+  });
+
+  s.test("one address holds at most 200 lines; a second address is not held back", async (a) => {
+    const held = {};
+    const state = {
+      getWebSockets: (tag) => tag ? (held[tag] || []) : [].concat(...Object.values(held)),
+      acceptWebSocket: (ws, tags) => { const t = (tags || [])[0]; (held[t] = held[t] || []).push(ws); },
+      setWebSocketAutoResponse: () => {}
+    };
+    /* Node has no WebSocketPair and no 101 answers: stand-ins for both. */
+    const hadPair = globalThis.WebSocketPair;
+    globalThis.WebSocketPair = function(){ return [{}, {}]; };
+    const RealResponse = globalThis.Response;
+    globalThis.Response = function(body, init){
+      return (init && init.status === 101) ? { status: 101 } : new RealResponse(body, init);
+    };
+    const hubObj = new mod.Hub(state, {});
+    const open = (ip) => hubObj.fetch(new Request("https://hub/", { headers: { upgrade: "websocket", "cf-connecting-ip": ip } }));
+    held["ip:1.2.3.4"] = new Array(199).fill({});
+    const r1 = await open("1.2.3.4");
+    a.ok(!r1 || r1.status !== 429, "the 200th line was refused");
+    a.eq(held["ip:1.2.3.4"].length, 200);
+    const r2 = await open("1.2.3.4");
+    a.eq(r2 && r2.status, 429, "the 201st line was let in");
+    const r3 = await open("5.6.7.8");
+    a.ok(!r3 || r3.status !== 429, "another address was held back");
+    globalThis.Response = RealResponse;
+    if (hadPair) globalThis.WebSocketPair = hadPair; else delete globalThis.WebSocketPair;
+  });
+
   s.test("a change from the spreadsheet (Bus Bookings edit, sync) tells every open app too", async (a) => {
     await atTime(SAT, async () => {
       const { env, hub } = await fresh();
