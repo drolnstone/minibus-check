@@ -58,9 +58,9 @@ async function passenger(o) {
     let body = { ok: true, server: "w2.16.0", sheet: "v1.80.0" };
     if (p.get("bus")) {
       body = Object.assign(body, { date: KEY, closed: !!o.closed, rolled: false,
-        cutoff: "Sunday 09:30", stops: STOPS, arrivals: ARRIVALS, off: [], counts: { S03: 3, N02: 2 },
+        cutoff: "Sunday 09:30", stops: STOPS, arrivals: ARRIVALS, off: [], counts: o.counts ? o.counts() : { S03: 3, N02: 2 },
         driver: o.driver || null, phone: o.booked ? "07700900123" : "", stopGone: "",
-        mine: o.booked ? { stopId: "S03", seats: 2 } : null, seats: o.seats || {} });
+        mine: (o.mine ? o.mine() : o.booked) ? { stopId: "S03", seats: 2 } : null, seats: o.seats || {} });
       if (o.coordinator) body.coordinator = o.coordinator;
     } else if (p.get("trip")) {
       body = Object.assign(body, o.trip || { live: false, why: "open", date: KEY });
@@ -330,6 +330,33 @@ if (want("P13")) {
   await me.shot("P13-no-seats-left");
   check("P13", "two seats left shows no 'seats left' on the tabs or the summary, and no 'Bus full'",
         !/seats? left/i.test(page) && !/Bus full/.test(page), page.slice(0, 300));
+  await me.ctx.close();
+}
+
+/* P14: five seconds, whatever the state (v1.201.0, Asim 6 Dec 2026). After
+   09:30, booked at S03, own stop already picked up and not on the bus: the
+   page used to stop asking. A coordinator cancels the booking; the open page
+   shows it inside about five seconds without being reopened. */
+if (want("P14")) {
+  let held = true;
+  const me = await passenger({ pid: true, closed: true, mine: () => held,
+    counts: () => (held ? { S03: 3, N02: 2 } : { S03: 1, N02: 2 }),
+    trip: leftChurch({ mine: "served", servedEvent: "picked", church: { state: "done", words: "" } }) });
+  await me.pg.evaluate(() => { const b = document.getElementById("alertAskNot"); if (b) b.click(); });
+  await me.pg.waitForTimeout(300);
+  const before = await me.pg.evaluate(() => document.body.innerText);
+  const n0 = me.asked.filter((q) => /[?&]bus=1/.test(q)).length;
+  held = false;
+  await me.pg.waitForTimeout(6500);
+  const after = await me.pg.evaluate(() => document.body.innerText);
+  const n1 = me.asked.filter((q) => /[?&]bus=1/.test(q)).length;
+  const t0 = me.asked.filter((q) => /[?&]trip=1/.test(q)).length;
+  await me.pg.waitForTimeout(5200);
+  const t1 = me.asked.filter((q) => /[?&]trip=1/.test(q)).length;
+  await me.shot("P14-cancel-shows");
+  check("P14", "after 09:30 a cancelled booking shows within about five seconds, and the page keeps asking",
+        before !== after && n1 > n0 && t1 > t0 && !me.errs.length,
+        "changed " + (before !== after) + ", bus asks " + n0 + "->" + n1 + ", trip asks " + t0 + "->" + t1 + ", errors " + me.errs.join("; "));
   await me.ctx.close();
 }
 

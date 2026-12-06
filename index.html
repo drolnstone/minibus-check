@@ -1852,7 +1852,10 @@ var QKEY = "fleet.queue.v1";
    whoever is debugging off after the wrong thing entirely. If these three
    ever disagree again, the highest one is the truth and the others were
    forgotten. */
-var APP_VERSION = "v1.200.0";
+var APP_VERSION = "v1.201.0";
+/* How often an open screen asks the live server again (v1.201.0, Asim
+   6 Dec 2026: every app as live as it can be). */
+var POLL_LIVE_MS = 5000;
 
 /* THE OTHER TWO NUMBERS, so all three are on one line and nobody has to open
    the spreadsheet to find the third.
@@ -2407,7 +2410,7 @@ var LASTMILES = {};
    dashboard against a number from a fortnight ago. */
 var lastMilesAt = 0;
 
-function fetchLastMiles(cb){
+function fetchLastMiles(cb, liveOnly){
   if(!LIVE || !navigator.onLine){ if(cb) cb(false); return; }
 
   /* The second of the two calls the app makes on the way in, and the same
@@ -2415,7 +2418,8 @@ function fetchLastMiles(cb){
      shelf, works out which bus is on which route live from its own booking
      table, and hands back ok:false when it has nothing worth serving. The
      spreadsheet answers whenever it does. */
-  var canFall = LIVE_ENDPOINT !== CFG.endpoint;
+  var canFall = !liveOnly && LIVE_ENDPOINT !== CFG.endpoint;
+  if(liveOnly && LIVE_ENDPOINT === CFG.endpoint){ if(cb) cb(false); return; }
 
   function ask(base, mayFall){
   callFetch(base + "?last=1", { method:"GET", redirect:"follow" }, POLL_TIMEOUT)
@@ -6831,23 +6835,33 @@ function dutyStart(){
   dutyPaint();
   if(st.screen !== "hub" || document.hidden) return;
   dutyFetch();
-  /* A minute while the hub is open, every day from v1.197.0 (Asim, 29 Nov
-     2026: what a coordinator changes shows without closing the app). */
+  /* Five seconds while the hub is open, every day, from v1.201.0 (a minute
+     from v1.197.0; Asim 6 Dec 2026: every app as live as it can be). */
   dutyTimer = setInterval(function(){
     if(st.screen !== "hub" || document.hidden){ dutyStop(); return; }
     dutyFetch();
-  }, 60000);
+  }, POLL_LIVE_MS);
 }
-/* The Rota screen reads again each minute while it is open (v1.197.0). */
+/* The Rota screen reads again every five seconds while it is open (a
+   minute from v1.197.0, five seconds from v1.201.0). The live server only:
+   the spreadsheet fallback stays for opening, never for a timer. Redrawn
+   only when something changed, and not under a box in use. */
 var rotaTimer = null;
 function rotaWatch(on){
   if(rotaTimer){ clearInterval(rotaTimer); rotaTimer = null; }
   if(!on) return;
   rotaTimer = setInterval(function(){
     if(st.screen !== "rota"){ rotaWatch(false); return; }
-    if(document.hidden) return;
-    rotaRender(true);
-  }, 60000);
+    if(document.hidden || rotaLoading) return;
+    rotaLastFetch = Date.now();
+    rotaFetch(rotaBaseSunday(-rotaFetchedPast), rotaFetchedPast+rotaFetchedWeeks, function(changed){
+      if(!changed) return;
+      paintRotaHint();
+      var ae = document.activeElement;
+      if(ae && /^(INPUT|SELECT|TEXTAREA)$/.test(ae.tagName)) return;
+      if(st.screen==="rota") rotaPaint(true);
+    }, true);
+  }, POLL_LIVE_MS);
 }
 
 /* ---- parked mileage on the hub (v1.124.0) ------------------------------
@@ -7260,12 +7274,14 @@ function parkStart(){
     if(st.screen !== "hub" || document.hidden){ parkStop(); return; }
     /* Opens at noon without waiting for the live server's answer. */
     if(parkShutWas !== parkLocked()){ parkShutWas = parkLocked(); parkPaint(); }
-    if(Date.now() - parkAskedAt < 50000) return;
+    if(Date.now() - parkAskedAt < POLL_LIVE_MS - 1000) return;
+    var first = !parkAskedAt;
     parkAskedAt = Date.now();
-    fetchLastMiles();
+    /* The spreadsheet fallback on the first ask only, never on the timer. */
+    fetchLastMiles(null, !first);
   };
   ask();
-  parkTimer = setInterval(ask, 60000);
+  parkTimer = setInterval(ask, POLL_LIVE_MS);
 }
 
 /* THE CHECK HAS STARTED, told to the live server as the first stage opens so

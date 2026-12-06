@@ -90,7 +90,7 @@ window.CONFIG = {
      idleMinutes     how long it keeps your PIN while nobody touches it.
                      Then it locks and asks for the PIN again.
      refreshSeconds  how often an open screen asks the live server again. */
-  coordApp: { idleMinutes: 15, refreshSeconds: 30 },
+  coordApp: { idleMinutes: 15, refreshSeconds: 5 },
 
   /* Where the buses are kept: 3-5 Chester Road, Liverpool L6 4DY.
 

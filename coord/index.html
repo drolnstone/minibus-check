@@ -8,7 +8,7 @@
 <meta name="apple-mobile-web-app-title" content="Coordinator App">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
-<!-- BUILD v1.200.0 · THE COORDINATOR'S APP.
+<!-- BUILD v1.201.0 · THE COORDINATOR'S APP.
 
      What the coordinator used to open the spreadsheet for, on his phone: the
      rota, rota requests, bookings, defects, each bus's dates and records (from
@@ -817,16 +817,16 @@ details.more summary{font-size:14px;font-weight:600;color:var(--muted);padding:8
 
 /* Bump with APP_VERSION in index.html, CACHE in sw.js and the passenger
    page's two. One number for every page in the release. */
-var PAGE_VERSION = "v1.200.0";
+var PAGE_VERSION = "v1.201.0";
 
 var CFG = window.CONFIG || {};
 var LIVE = String(CFG.liveEndpoint || "").replace(/\/+$/, "");
 var TOKEN = String(CFG.token || "");
-var SET = { idleMinutes: 15, refreshSeconds: 15 };
+var SET = { idleMinutes: 15, refreshSeconds: 5 };   /* five seconds from v1.201.0 (Asim, 6 Dec 2026) */
 (function(){
   var c = CFG.coordApp || {};
   if (Number(c.idleMinutes) > 0) SET.idleMinutes = Number(c.idleMinutes);
-  if (Number(c.refreshSeconds) >= 10) SET.refreshSeconds = Number(c.refreshSeconds);
+  if (Number(c.refreshSeconds) >= 5) SET.refreshSeconds = Number(c.refreshSeconds);
 })();
 /* Whose titles may open this. From v1.81.0 the sheet's COORDINATOR_ROLES,
    stamped by the live server on every answer as leadRoles and kept on the
@@ -1325,26 +1325,33 @@ function versionHTML(){
 }
 
 /* The current screen again, from a fresh answer. */
+/* One at a time: at five seconds a slow answer must not stack up behind
+   another (v1.201.0). */
+var refreshing = false;
 function refresh(){
-  if(!pin || !D) return;
+  if(!pin || !D || refreshing) return;
   var c = current();
+  refreshing = true;
   api("load", {}).then(function(out){
+    refreshing = false;
     if(!out || !out.ok) return;
     D = out;
     alertsSeen(out.alerts);
-    /* These two carry their own data, fetched again in the background and
-       drawn when it lands, so the list does not blank while it does. */
-    if(c.name === "bookings") loadBookings(c.arg || D.today);
-    if(c.name === "runs" && RUNS.sunday) loadRuns(RUNS.sunday);
     if(SHEET.open) return;              /* a choice half made is not redrawn under him */
     /* Nor a box or list in use on the screen itself (v1.199.0, audit 30 Nov
        2026: an open drop-down on Plan the rota closed under his thumb). The
        next refresh draws it once the box is left. */
     var ae = document.activeElement;
     if(ae && /^(INPUT|SELECT|TEXTAREA)$/.test(ae.tagName) && ae.id !== "signPin") return;
+    /* These two carry their own data, fetched again in the background and
+       drawn when it lands, so the list does not blank while it does. After
+       the two checks above from v1.201.0: at five seconds a booking being
+       edited would otherwise be redrawn under him. */
+    if(c.name === "bookings") loadBookings(c.arg || D.today);
+    if(c.name === "runs" && RUNS.sunday) loadRuns(RUNS.sunday);
     var now = current();
     if(now.name === c.name && now.arg === c.arg) paint(c.name, c.arg);
-  }, function(){});
+  }, function(){ refreshing = false; });
 }
 
 /* ---- the rota, read ------------------------------------------------------- */
