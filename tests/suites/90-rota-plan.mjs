@@ -149,34 +149,35 @@ export default async function (root) {
     });
   });
 
-  /* w2.121.0 (Asim, 30 Nov 2026): the four-week cycle from 6 Dec, saved once
-     by the server. Quiet at night; then one "Rota updated" to each driver
-     whose Sundays change, and Pst Kehinde, a coordinator, told on his own. */
-  s.test("the 6 Dec cycle is saved once, by day, and the drivers who change are told", async (a) => {
+  /* w2.124.0 (Asim, 6 Dec 2026): the four-week cycle from 6 Dec, Bro Moses
+     alternating routes and Pst Kehinde off it, saved once by the server from
+     13 Dec. Quiet at night and on a Sunday morning; then one "Rota updated" to each
+     driver whose Sundays change, and Pst Kehinde, a coordinator, on his own. */
+  s.test("the 13 Dec cycle is saved once, by day, and the drivers who change are told", async (a) => {
     const all = async (db, q) => (await db.prepare(q).all()).results || [];
     let db, env;
-    await atTime("2026-11-30T23:30:00Z", async () => {
+    await atTime("2026-12-06T10:00:00Z", async () => {
       ({ db, env } = await fresh());
       await db.prepare("INSERT INTO drivers (name, role, route, ord, active, pin_hash) VALUES (?,?,?,1,1,?)")
         .bind("Pst Kehinde", "Minister in Charge", "South", await W.pinHashOf(env, "Pst Kehinde", PIN)).run();
       await W.rotaPlanFix(env);
     });
-    a.eq(await W.cacheGet(env, "fix_w2121_plan"), null);
-    await atTime("2026-12-01T09:00:00Z", async () => {
+    a.eq(await W.cacheGet(env, "fix_w2124_plan"), null);
+    await atTime("2026-12-06T15:30:00Z", async () => {
       await W.cachePut(env, "cache_rota", Object.assign(await W.cacheGet(env, "cache_rota"), { builtAt: Date.now() - 60000 })).run();
       await W.rotaPlanFix(env); await W.rotaPlanFix(env);
-      a.ok(await W.cacheGet(env, "fix_w2121_plan"), "not saved");
+      a.ok(await W.cacheGet(env, "fix_w2124_plan"), "not saved");
       const plan = await W.cacheGet(env, "rota_plan");
-      a.eq(plan.start, "2026-12-06");
-      const r = (await W.cachedRota(env, "2026-12-06", 6)).rows;
-      a.eq(r.map((x) => x.primary).join(","), "Bro Moses,Bro Asim,Bro Adebola,Bro Abiodun,Bro Moses,Bro Asim");
-      a.eq(r.map((x) => x.primary2).join(","), "Bro Adebola,Pst Kehinde,Bro Tunde,Bro Asim,Bro Adebola,Pst Kehinde");
+      a.eq(plan.start, "2026-12-13");
+      const r = (await W.cachedRota(env, "2026-12-13", 5)).rows;
+      a.eq(r.map((x) => x.primary).join(","), "Bro Asim,Bro Adebola,Bro Abiodun,Bro Moses,Bro Asim");
+      a.eq(r.map((x) => x.primary2).join(","), "Bro Tunde,Bro Moses,Bro Asim,Bro Adebola,Bro Tunde");
     });
     a.eq((await all(db, "SELECT id FROM coord_actions WHERE kind='rotaplan'")).length, 1);
     const mails = (await all(db, "SELECT body FROM coord_actions WHERE kind='mail'")).map((m) => JSON.parse(m.body));
     a.ok(mails.length && mails.every((m) => m.title === "Rota updated"), JSON.stringify(mails));
     const names = [].concat(...mails.map((m) => m.names));
-    a.ok(names.indexOf("Pst Kehinde") !== -1 && names.indexOf("Bro Asim") === -1, names.join(","));
+    a.ok(names.indexOf("Pst Kehinde") !== -1 && names.indexOf("Bro Moses") !== -1 && names.indexOf("Bro Asim") === -1, names.join(","));
     a.eq(new Set(names).size, names.length);
   });
 

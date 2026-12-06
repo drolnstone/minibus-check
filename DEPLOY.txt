@@ -1,24 +1,27 @@
 MINIBUS
 =======
-  pages v1.204.0 · server w2.123.0 · sheet v1.158.0
+  pages v1.205.0 · server w2.124.0 · sheet v1.158.0
 
-YOU ARE ON   app v1.203.0 · server w2.123.0 · sheet v1.158.0
-GOING TO     app v1.204.0 · server w2.123.0 · sheet v1.158.0
+YOU ARE ON   app v1.204.0 · server w2.123.0 · sheet v1.158.0
+GOING TO     app v1.205.0 · server w2.124.0 · sheet v1.158.0
 
-The red Church pop-up on a late run (Asim, 6 Dec 2026).
+The rota from 13 Dec (Asim, 6 Dec 2026).
 
-On 6 Dec South ran half an hour late. After each stop tap the red
-"Did you pick up at ...?" came straight up for the next stop, 1.3 km away.
+Live server
+1. Saves the four-week cycle once, from 13 Dec, repeating with no end:
+     13 Dec  North Bro Asim      South Bro Tunde
+     20 Dec  North Bro Adebola   South Bro Moses
+     27 Dec  North Bro Abiodun   South Bro Asim
+      3 Jan  North Bro Moses     South Bro Adebola
+   Pst Kehinde off the rota (backup).
+2. "Rota updated" once to Bro Tunde, Bro Moses and Pst Kehinde.
+   Goes 08:00-21:00 London; on a Sunday only from 12:00.
 
 Driver App
-1. The Church estimate is kept through every stop tap.
-2. The red pop-up only shows inside the Church fence, or when the phone
-   has no location.
-3. Up, and no longer due (later estimate, or a fix away from Church):
-   it goes back down.
+3. Driving rota: today's card reads "Today" on a Sunday, else "This Sunday".
 
-Pages only. Merging is the whole deploy.
+Merging is the whole deploy.
 
 CHECKS
-A. Coordinator App, App info: v1.204.0 · w2.123.0 · v1.158.0.
-B. Next late run: no red "Did you pick up at" until the bus is at Church.
+A. Coordinator App, App info: v1.205.0 · w2.124.0 · v1.158.0.
+B. Driving rota shows Bro Tunde on South on 13 Dec.
