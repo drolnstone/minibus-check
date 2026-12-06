@@ -19,7 +19,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="Sunday Bus">
-<!-- BUILD v1.200.0 · keep in step with CACHE in sw.js and APP_VERSION in the
+<!-- BUILD v1.201.0 · keep in step with CACHE in sw.js and APP_VERSION in the
      driver app. Up here so a raw fetch of this file answers "which copy is
      live?" without running a line of it. -->
 <title>Sunday Bus · RCCG Dominion Assembly Liverpool</title>
@@ -758,7 +758,7 @@ h1{font-family:"Barlow Condensed",sans-serif;font-size:36px;font-weight:700;
    Bump alongside CACHE in sw.js and APP_VERSION in the driver app. All three
    are one number. It is also in a comment in the head of this file, so it can
    be read from the raw source without running anything. */
-var PAGE_VERSION = "v1.200.0";
+var PAGE_VERSION = "v1.201.0";
 
 /* THE OTHER TWO NUMBERS, so all three read at one glance and nobody has to
    open the spreadsheet to find the third.
@@ -1390,12 +1390,10 @@ function liveFetch(){
       live=out;
       liveAt=Date.now();
       paintLive();
-      /* Once your own stop has been served there is nothing left to watch,
-         so the polling sheds itself as the run goes on rather than peaking
-         at the end when the most phones are open. */
-      if(out.live===false || (out.mine==="served" && !liveRiding(out)) || out.ended){
-        liveStop();
-      }
+      /* No longer stops itself (v1.201.0, Asim 6 Dec 2026: a booking he
+         cancelled for a passenger did not show on an open page, because the
+         page had stopped asking once it had nothing left to follow). It
+         keeps asking every five seconds while the page is on screen. */
     })
     .catch(function(){
       liveBusy=false;
@@ -1408,13 +1406,13 @@ function liveStart(){
   gateStop();                       /* watching answers the gate question */
   if(document.hidden) return;
   liveFetch();
-  var tick=0;
+  sharedFetch();
   liveTimer=setInterval(function(){
     if(document.hidden){ liveStop(); return; }
     liveFetch();
-    /* The shared facts too while watching (v1.197.0): seats, stops, a route
-       called off. Every third answer, so fifteen seconds as before 09:30. */
-    if(++tick % 3 === 0) sharedFetch();
+    /* The shared facts too, on every turn from v1.201.0 (was every third):
+       bookings, seats, stops, a route called off. Five seconds, all day. */
+    sharedFetch();
   },LIVE_POLL);
 }
 var sharedBusy=false;
@@ -1426,7 +1424,10 @@ function sharedFetch(){
     .then(function(t){
       sharedBusy=false;
       var out=readJson(t);
-      if(out && out.ok===true) applyShared(out);
+      if(!out || out.ok!==true) return;
+      /* A new Sunday, or bookings open again: the whole page, as on opening. */
+      if(String(out.date||"") !== DATE || !out.closed !== !CLOSED){ liveStop(); reloadAll(); return; }
+      applyShared(out);
     })
     .catch(function(){ sharedBusy=false; });
 }
@@ -1446,10 +1447,10 @@ function liveStop(){ if(liveTimer){ clearInterval(liveTimer); liveTimer=null; } 
    So it asks again, slowly, and only from a phone that is actually on screen
    and not already watching. It stops the moment watching starts, which is
    also the moment the passenger most wants the calls spent on the bus. */
-/* Fifteen seconds from v1.75.0, so an edit on the sheet (a route called off,
-   a bus changed) reaches an open page in seconds. It was sixty. Only while
-   the page is on screen and not already watching the bus. */
-var GATE_POLL = 15000;
+/* Five seconds from v1.201.0 (fifteen from v1.75.0, sixty before), so a
+   booking, a cancellation or an edit reaches an open page at once. Only
+   while the page is on screen and not already watching the bus. */
+var GATE_POLL = 5000;
 var gateTimer = null, gateBusy = false;
 
 function gateCheck(){

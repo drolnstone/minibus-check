@@ -84,7 +84,10 @@ export default async function (root) {
     a.ok(sunday.includes('"Church about <b>"'));
     a.ok(sunday.includes('"Due at Church "+esc(c.words)+". Arrival not recorded."'));
     a.ok(sunday.includes('"At Church at "+esc(c.words)'));
-    a.ok(sunday.includes('out.mine==="served" && !liveRiding(out)'));
+    /* From v1.201.0 it never stops itself while on screen (Asim, 6 Dec 2026),
+       riding or not. */
+    a.ok(!sunday.includes('out.mine==="served" && !liveRiding(out)'));
+    a.ok(sunday.includes("No longer stops itself (v1.201.0"));
   });
 
   s.test("the driver pop-up has no buttons, and the end takes the time back inside", (a) => {

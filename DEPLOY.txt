@@ -1,22 +1,30 @@
 MINIBUS
 =======
-  pages v1.200.0 · server w2.121.0 · sheet v1.158.0
+  pages v1.201.0 · server w2.121.0 · sheet v1.158.0
 
-YOU ARE ON   app v1.199.0 · server w2.121.0 · sheet v1.158.0
-GOING TO     app v1.200.0 · server w2.121.0 · sheet v1.158.0
+YOU ARE ON   app v1.200.0 · server w2.121.0 · sheet v1.158.0
+GOING TO     app v1.201.0 · server w2.121.0 · sheet v1.158.0
 
-Sunday Bus: no "N seats left" (Asim, 5 Dec 2026).
+Every app asks the server every 5 seconds while it is on screen
+(Asim, 6 Dec 2026).
 
 Sunday Bus
-1. Route tabs and the route line show the people count only. "2 seats
-   left" (amber) is gone. "Bus full" and "You may be on a second trip."
-   stay as they are.
+1. Bookings, seats and stops every 5 s, all day (was 15 s).
+2. After 09:30: the bus every 5 s and bookings every 5 s, and it never
+   stops asking while on screen (it used to stop once the phone had no
+   booking, its stop was picked up, or the run ended).
 
 Coordinator App
-- Unchanged: the Sunday card still shows booked/seats (e.g. 14/16).
+- Every 5 s (was 30 s). Not while a pop-up or box is in use.
 
+Driver App
+- First screen, Rota screen and parked mileage every 5 s (was 60 s).
+  Stop list and followed stop stay at 5 s.
+
+A locked phone asks nothing; alerts still reach it.
 Merging is the whole deploy.
 
 CHECKS
-A. Coordinator App, App info: v1.200.0 · w2.121.0 · v1.158.0.
-B. Sunday Bus: a route with 1 to 3 seats left shows no "seats left".
+A. Coordinator App, App info: v1.201.0 · w2.121.0 · v1.158.0.
+B. Sunday Bus open, cancel a booking in the Coordinator App: the count
+   changes within about 5 seconds without reopening.
