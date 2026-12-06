@@ -10352,7 +10352,7 @@ async function usedLeftFix(env) {
    four. Saved as Plan the rota saves it, so each driver whose Sundays change
    gets one "Rota updated". Pst Kehinde is a coordinator, whom that alert
    passes by, so he is told on his own. Sent between 08:00 and 21:00 London,
-   never on a Sunday. Merged after 13 Dec, it starts on the next Sunday still
+   on a Sunday only from 12:00, after the runs. Merged after 13 Dec, it starts on the next Sunday still
    to come, same cycle. Replaces the w2.121.0 save (fix_w2121_plan), done. */
 const PLAN_FIX_KEY = "fix_w2124_plan";
 const PLAN_FIX = { anchor: "2026-12-06",
@@ -10362,9 +10362,11 @@ async function rotaPlanFix(env) {
   try {
     if (await cacheGet(env, PLAN_FIX_KEY)) return;
     const t = londonParts(new Date());
-    if (t.dow === 0 || t.hh < 8 || t.hh >= 21) return;
+    if (t.hh < 8 || t.hh >= 21 || (t.dow === 0 && t.hh < 12)) return;
+    /* On a Sunday afternoon, after the runs, from next Sunday on. */
+    const first = t.dow === 0 ? keyAddWeeks(runSunday(), 1) : runSunday();
     let start = PLAN_FIX.anchor, w = 0;
-    while (start < runSunday()) { start = keyAddWeeks(start, 1); w++; }
+    while (start < first) { start = keyAddWeeks(start, 1); w++; }
     const turn = (l) => l.slice(w % l.length).concat(l.slice(0, w % l.length));
     const me = { name: "Bro Asim" };
     const out = await coordAct(env, me, { id: "fix-w2124-plan", kind: "rotaplan", start: start,

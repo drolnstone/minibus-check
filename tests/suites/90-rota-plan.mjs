@@ -151,19 +151,19 @@ export default async function (root) {
 
   /* w2.124.0 (Asim, 6 Dec 2026): the four-week cycle from 6 Dec, Bro Moses
      alternating routes and Pst Kehinde off it, saved once by the server from
-     13 Dec. Quiet at night and on a Sunday; then one "Rota updated" to each
+     13 Dec. Quiet at night and on a Sunday morning; then one "Rota updated" to each
      driver whose Sundays change, and Pst Kehinde, a coordinator, on his own. */
   s.test("the 13 Dec cycle is saved once, by day, and the drivers who change are told", async (a) => {
     const all = async (db, q) => (await db.prepare(q).all()).results || [];
     let db, env;
-    await atTime("2026-12-06T16:00:00Z", async () => {
+    await atTime("2026-12-06T10:00:00Z", async () => {
       ({ db, env } = await fresh());
       await db.prepare("INSERT INTO drivers (name, role, route, ord, active, pin_hash) VALUES (?,?,?,1,1,?)")
         .bind("Pst Kehinde", "Minister in Charge", "South", await W.pinHashOf(env, "Pst Kehinde", PIN)).run();
       await W.rotaPlanFix(env);
     });
     a.eq(await W.cacheGet(env, "fix_w2124_plan"), null);
-    await atTime("2026-12-07T09:00:00Z", async () => {
+    await atTime("2026-12-06T15:30:00Z", async () => {
       await W.cachePut(env, "cache_rota", Object.assign(await W.cacheGet(env, "cache_rota"), { builtAt: Date.now() - 60000 })).run();
       await W.rotaPlanFix(env); await W.rotaPlanFix(env);
       a.ok(await W.cacheGet(env, "fix_w2124_plan"), "not saved");
