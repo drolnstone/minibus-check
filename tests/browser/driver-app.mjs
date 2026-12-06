@@ -1270,7 +1270,8 @@ if (want("T40")) {
 
 /* T45 — v1.142.0 (Asim, 2 Nov 2026). Five minutes past Church time with the
    last booked stop unanswered, the pickup pop-up turns red and asks "Did you
-   pick up at (stop)?" wherever the bus is; the answer goes as late. Then a
+   pick up at (stop)?" (from v1.204.0 only with no recent fix away from
+   Church); the answer goes as late. Then a
    red "Are you at Church?": Yes is refused until the fence has seen the bus
    back inside, then ends the run. */
 if (want("T45")) {
@@ -1285,7 +1286,9 @@ if (want("T45")) {
              text: h ? h.textContent.trim() : "" };
   }, id);
   const before = await box("pickModal");
-  await me.jump(64); await me.emit(AWAY); await me.wait(11500);
+  /* No fix since: from v1.204.0 a fresh fix clearly away from Church holds
+     the ask back (T65), and a phone with no location is asked. */
+  await me.jump(64); await me.wait(11500);
   const asked = await box("pickModal");
   await me.shot("T45-ask-stop");
   /* ?. so a pop-up that never came up is a ✗ here, not a crash that hides every check after it. */
@@ -1884,6 +1887,46 @@ if (want("T64")) {
         before.indexOf("keepModal") === -1 && up.on && up.text === "Do not close or lock until Church" && up.red &&
         after.indexOf("keepModal") === -1 && !me.errs.length,
         JSON.stringify({ before, up, after, errs: me.errs }));
+  await me.ctx.close();
+}
+
+/* T65 — v1.204.0 (Asim, 6 Dec 2026: South ran half an hour late; after the
+   Ottley Street tap at 11:08 the red "Did you pick up at" came straight up
+   for the next stops, 1.3 km away). A stop tap empties the estimates until
+   the server has it, and the ask read the timetable's 11:00 in that gap.
+   (a) Church estimate 11:25: a tap at 11:09 brings no red ask.
+   (b) Past 11:30, a fresh fix away from Church holds the ask back.
+   (c) No fix for two minutes: the ask comes up, red.
+   (d) A fresh fix away from Church takes it back down. */
+if (want("T65")) {
+  const world = { checks: okCheck(), counts: { North: { N01: 2, N02: 1 }, South: {} },
+                  etas: { North: { N09: T("11:25") }, South: {} } };
+  const me = await phone({ clock: "2026-09-27T10:03:00+01:00", world });
+  await startRun(me);
+  await me.jump(2); await me.emit(AWAY); await me.wait(500);
+  const box = () => me.pg.evaluate(() => {
+    const m = document.getElementById("pickModal");
+    const h = m.querySelector("h2");
+    return { up: m.classList.contains("is-on"), red: m.classList.contains("is-alert"),
+             text: h ? h.textContent.trim() : "" };
+  });
+  await me.jump(64);
+  for (let i = 0; i < 12; i++) { await me.emit(STILL); await me.wait(1000); }
+  const tapped = await tap(me, "pickup", "N01");
+  for (let i = 0; i < 12; i++) { await me.emit(STILL); await me.wait(1000); }
+  const a = await box();
+  await me.shot("T65-after-tap");
+  await me.jump(22);
+  for (let i = 0; i < 12; i++) { await me.emit(STILL); await me.wait(1000); }
+  const b = await box();
+  await me.jump(2); await me.wait(11500);
+  const c = await box();
+  for (let i = 0; i < 12; i++) { await me.emit(STILL); await me.wait(1000); }
+  const d = await box();
+  check("T65", "late run: no red ask on a stop tap before the Church estimate, none while clearly away from Church, up with no location, down again on a fix away",
+        tapped && !a.red && !(a.up && /^Did you pick up/.test(a.text)) &&
+        !b.up && c.up && c.red && /^Did you pick up at .+\?$/.test(c.text) && !d.up && !me.errs.length,
+        JSON.stringify({ tapped, a, b, c, d, errs: me.errs }));
   await me.ctx.close();
 }
 
