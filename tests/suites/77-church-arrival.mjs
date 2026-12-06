@@ -83,7 +83,7 @@ export default async function (root) {
   s.test("the passenger page's words, and it keeps asking while riding", (a) => {
     a.ok(sunday.includes('"Church about <b>"'));
     a.ok(sunday.includes('"Due at Church "+esc(c.words)+". Arrival not recorded."'));
-    a.ok(sunday.includes('"At Church at "+esc(c.words)'));
+    a.ok(sunday.includes('"Arrived at Church "+esc(c.words)'));   /* v1.203.0 */
     /* From v1.201.0 it never stops itself while on screen (Asim, 6 Dec 2026),
        riding or not. */
     a.ok(!sunday.includes('out.mine==="served" && !liveRiding(out)'));
