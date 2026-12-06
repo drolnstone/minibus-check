@@ -1852,7 +1852,7 @@ var QKEY = "fleet.queue.v1";
    whoever is debugging off after the wrong thing entirely. If these three
    ever disagree again, the highest one is the truth and the others were
    forgotten. */
-var APP_VERSION = "v1.203.0";
+var APP_VERSION = "v1.204.0";
 /* How often an open screen asks the live server again (v1.201.0, Asim
    6 Dec 2026: every app as live as it can be). */
 var POLL_LIVE_MS = 5000;
@@ -8031,6 +8031,7 @@ function rotaCountsFetch(route,cb){
          about the run's own route can say so. */
       if(pickEtaWait && !(out.trip && trip.route && route === trip.route && pickEtaHeard(out.trip.served)))
         rotaStopEtas = {};
+      churchEtaNote(route);
       rotaCountsAt     = Date.now();
 
       /* Who has checked what today, keyed by reg. The answer to "has anyone
@@ -10206,6 +10207,9 @@ function pickSync(){
     pickPaint(s);
     return;
   }
+  /* No longer due (v1.204.0): a fresh estimate, or a fix away from Church,
+     takes the ask back down, and the stop's own pop-up rules apply. */
+  if(pickWhy === "church"){ pickStopId = ""; pickWhy = ""; }
   /* Once up for a stop it stays up for it. Only an answer, or the stop no
      longer being next, takes it down; and from v1.130.0 one the estimate put
      up goes back down when a fresh estimate puts the stop more than a minute
@@ -10365,6 +10369,37 @@ function churchArrival(){
   (rotaStops||[]).forEach(function(x){ if(!r && x.arrival && x.route === trip.route) r = x; });
   return r;
 }
+/* THE LAST CHURCH ESTIMATE, from v1.204.0 (Asim, 6 Dec 2026: South ran
+   half an hour late, and the ask came up for St Andrew Road with the bus
+   still at Halsbury Road). Every stop tap empties the estimates until the
+   server has the tap (pickEtaHold), and in that gap the ask read the
+   timetable's 11:00. The Church estimate last heard for this run is kept,
+   and stands in whenever the board has none. */
+var churchEtaSeen = { trip:"", at:0 };
+function churchEtaNote(route){
+  var s = churchArrival();
+  if(!s || !trip.id || route !== trip.route) return;
+  var v = rotaStopEtas ? Number(rotaStopEtas[s.id]) || 0 : 0;
+  if(v > 0) churchEtaSeen = { trip:trip.id, at:v };
+}
+function churchEta(s){
+  var v = rotaStopEtas ? Number(rotaStopEtas[s.id]) || 0 : 0;
+  if(v > 0) return v;
+  return churchEtaSeen.trip === trip.id ? churchEtaSeen.at : 0;
+}
+/* NOT CLEARLY AWAY FROM CHURCH, from v1.204.0 (Asim, 6 Dec 2026). The ask
+   is for a bus back at Church with stops unmarked, or a phone that cannot
+   say where it is. A recent fix that puts the bus clearly outside the
+   Church fence holds it back, wherever the clock is: the run still ends on
+   its own at the fence, or on the server after its last stop. */
+var CHURCH_ASK_FIX_MS = 60000;
+function churchAskAway(){
+  var f = pickFix, c = churchPoint();
+  if(!f || !c || Date.now() - f.at > CHURCH_ASK_FIX_MS) return false;
+  var m = geoTo(f.lat, f.lng, c);
+  if(m === null) return false;
+  return geoFenceVerdict(toYards(m), toYards(f.acc||0), churchRadius()) === "out";
+}
 function churchAskDue(){
   if(!trip.started || trip.ended || !tripMayTap(trip.route)) return false;
   var s = churchArrival();
@@ -10373,9 +10408,10 @@ function churchAskDue(){
   var d = new Date(tripNow());
   d.setHours(Number(p[0])||0, Number(p[1])||0, 0, 0);
   var due = d.getTime();
-  var eta = rotaStopEtas ? Number(rotaStopEtas[s.id]) || 0 : 0;
+  var eta = churchEta(s);
   if(eta > due) due = eta;
-  return tripNow() >= due + CHURCH_ASK_MS;
+  if(tripNow() < due + CHURCH_ASK_MS) return false;
+  return !churchAskAway();
 }
 function churchAskPaint(){
   var box = $("churchModal");
