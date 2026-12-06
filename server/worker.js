@@ -24,7 +24,7 @@
    which backend served a page without opening anything.
    ========================================================================== */
 
-const SCRIPT_VERSION = "w2.123.0";
+const SCRIPT_VERSION = "w2.124.0";
 
 /* THE SHEET'S OWN VERSION, so both apps can print all three numbers on one
    line and nobody has to open the spreadsheet to find the third.
@@ -10345,17 +10345,19 @@ async function usedLeftFix(env) {
   } catch (e) {}
 }
 
-/* THE ROTA FROM 6 DEC 2026, saved once, from w2.121.0 (Asim, 30 Nov 2026):
-   a four-week cycle, repeated. Pst Kehinde takes Bro Abiodun's old South
-   Sunday; Bro Abiodun drives North once in four. Saved as Plan the rota
-   saves it, so each driver whose Sundays change gets one "Rota updated".
-   Pst Kehinde is a coordinator, whom that alert passes by, so he is told on
-   his own. Sent between 08:00 and 21:00 London, never on a Sunday. Merged
-   after 6 Dec, it starts on the next Sunday still to come, same cycle. */
-const PLAN_FIX_KEY = "fix_w2121_plan";
+/* THE ROTA FROM 13 DEC 2026, saved once, from w2.124.0 (Asim, 6 Dec 2026):
+   the same four-week cycle from 6 Dec, week 1 being 6 Dec. Pst Kehinde comes
+   off it as backup; Bro Moses now alternates routes, every other week, like
+   Bro Asim and Bro Adebola; Bro Abiodun (North) and Bro Tunde (South) once in
+   four. Saved as Plan the rota saves it, so each driver whose Sundays change
+   gets one "Rota updated". Pst Kehinde is a coordinator, whom that alert
+   passes by, so he is told on his own. Sent between 08:00 and 21:00 London,
+   never on a Sunday. Merged after 13 Dec, it starts on the next Sunday still
+   to come, same cycle. Replaces the w2.121.0 save (fix_w2121_plan), done. */
+const PLAN_FIX_KEY = "fix_w2124_plan";
 const PLAN_FIX = { anchor: "2026-12-06",
   north: ["Bro Moses", "Bro Asim", "Bro Adebola", "Bro Abiodun"],
-  south: ["Bro Adebola", "Pst Kehinde", "Bro Tunde", "Bro Asim"] };
+  south: ["Bro Adebola", "Bro Tunde", "Bro Moses", "Bro Asim"] };
 async function rotaPlanFix(env) {
   try {
     if (await cacheGet(env, PLAN_FIX_KEY)) return;
@@ -10365,14 +10367,16 @@ async function rotaPlanFix(env) {
     while (start < runSunday()) { start = keyAddWeeks(start, 1); w++; }
     const turn = (l) => l.slice(w % l.length).concat(l.slice(0, w % l.length));
     const me = { name: "Bro Asim" };
-    const out = await coordAct(env, me, { id: "fix-w2121-plan", kind: "rotaplan", start: start,
+    const out = await coordAct(env, me, { id: "fix-w2124-plan", kind: "rotaplan", start: start,
       north: turn(PLAN_FIX.north), south: turn(PLAN_FIX.south) });
     const none = out && !out.ok && out.error === "Nothing to change.";
     if (!out || (!out.ok && !none)) return;
     await cachePut(env, PLAN_FIX_KEY, Date.now()).run();
     if (out.ok && !out.duplicate) {
+      /* Its own tag, so its email cannot share an id with the drivers'
+         email written the same millisecond. */
       await tellDriversEach(env, me, [{ name: "Pst Kehinde", title: PLAN_TELL.title, body: PLAN_TELL.body }],
-        "plan", false, true);
+        "planlead", false, true);
     }
   } catch (e) {}
 }
