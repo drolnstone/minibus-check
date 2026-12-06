@@ -6811,7 +6811,7 @@ function dutyPaint(){
 }
 function dutyFetch(){
   try{ handFlush(); }catch(e){}
-  if(dutyBusy){ dutyAgain = true; return; }
+  if(dutyBusy){ dutyAgain = true; dutyPaint(); return; }
   if(!LIVE || !st.driver || !navigator.onLine){ dutyPaint(); return; }
   dutyBusy = true;
   var me = st.driver;
