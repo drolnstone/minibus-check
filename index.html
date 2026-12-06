@@ -1852,7 +1852,7 @@ var QKEY = "fleet.queue.v1";
    whoever is debugging off after the wrong thing entirely. If these three
    ever disagree again, the highest one is the truth and the others were
    forgotten. */
-var APP_VERSION = "v1.201.0";
+var APP_VERSION = "v1.202.0";
 /* How often an open screen asks the live server again (v1.201.0, Asim
    6 Dec 2026: every app as live as it can be). */
 var POLL_LIVE_MS = 5000;
@@ -6670,7 +6670,7 @@ function dwHubStart(){
    the vehicle check is and when the bus departs; on the day, where the check
    stands. Worked out by the live server (action duty), kept on the phone. */
 var DUTY_KEY = "duty.card.v1";
-var dutyTimer = null, dutyBusy = false;
+var dutyTimer = null, dutyBusy = false, dutyAgain = false;
 function dutyHeld(){
   try{ var d = JSON.parse(store.get(DUTY_KEY) || "null");
        return (d && sameName(d.driver, st.driver)) ? d : null; }catch(e){ return null; }
@@ -6811,7 +6811,8 @@ function dutyPaint(){
 }
 function dutyFetch(){
   try{ handFlush(); }catch(e){}
-  if(!LIVE || !st.driver || !navigator.onLine || dutyBusy){ dutyPaint(); return; }
+  if(dutyBusy){ dutyAgain = true; return; }
+  if(!LIVE || !st.driver || !navigator.onLine){ dutyPaint(); return; }
   dutyBusy = true;
   var me = st.driver;
   callFetch(LIVE_ENDPOINT, { method:"POST", redirect:"follow",
@@ -6820,6 +6821,7 @@ function dutyFetch(){
     .then(function(r){ return r.text(); })
     .then(function(t){
       dutyBusy = false;
+      if(dutyAgain){ dutyAgain = false; setTimeout(dutyFetch, 0); }
       var out = JSON.parse(t);
       if(out && out.ok === true && sameName(me, st.driver)){
         out.driver = me;
@@ -6827,7 +6829,7 @@ function dutyFetch(){
       }
       dutyPaint();
     })
-    .catch(function(){ dutyBusy = false; dutyPaint(); });
+    .catch(function(){ dutyBusy = false; dutyAgain = false; dutyPaint(); });
 }
 function dutyStop(){ if(dutyTimer){ clearInterval(dutyTimer); dutyTimer = null; } }
 function dutyStart(){
@@ -6850,7 +6852,9 @@ var rotaTimer = null;
 function rotaWatch(on){
   if(rotaTimer){ clearInterval(rotaTimer); rotaTimer = null; }
   if(!on) return;
-  rotaTimer = setInterval(function(){
+  rotaTimer = setInterval(rotaPollOnce, POLL_LIVE_MS);
+}
+function rotaPollOnce(){
     if(st.screen !== "rota"){ rotaWatch(false); return; }
     if(document.hidden || rotaLoading) return;
     rotaLastFetch = Date.now();
@@ -6861,7 +6865,6 @@ function rotaWatch(on){
       if(ae && /^(INPUT|SELECT|TEXTAREA)$/.test(ae.tagName)) return;
       if(st.screen==="rota") rotaPaint(true);
     }, true);
-  }, POLL_LIVE_MS);
 }
 
 /* ---- parked mileage on the hub (v1.124.0) ------------------------------
@@ -8318,7 +8321,11 @@ function rotaCountsStop(){
 function rotaCountsStart(){
   rotaCountsStop();
   if(document.hidden) return;
-  rotaCountsTimer=setInterval(function(){
+  rotaCountsTimer=setInterval(rotaCountsTick,5000);
+}
+/* One turn of the stop list's asking, also run at once when the live server
+   says something changed (v1.202.0). */
+function rotaCountsTick(){
     if(!rotaStopsOpen || document.hidden){ rotaCountsStop(); return; }
     /* Also the retry for anything a blackspot left in the queue, so a driver
        never has to think about sending. */
@@ -8362,7 +8369,6 @@ function rotaCountsStart(){
      It is also the fallback for the push layer when that arrives. A held
      connection on a moving bus WILL drop, and this is what covers the gap
      until it comes back. */
-  },5000);
 }
 
 document.addEventListener("visibilitychange",function(){
@@ -10462,6 +10468,67 @@ document.addEventListener("visibilitychange", function(){
   safely(churchAskOpen);
   if(rotaStopsOpen) safely(churchSync);
 });
+
+/* ---- SERVER PUSH (v1.202.0, Asim 6 Dec 2026) --------------------------------
+   One open line to the live server while this page is on screen. The server
+   says "changed" after anything changes, and this page asks again at once
+   for what it already asks for every five seconds. The line carries nothing
+   else. Dropped when the page goes out of sight, opened again when it comes
+   back; a line that breaks is tried again after 2, 4, 8 ... 30 seconds. The
+   five-second asking carries on underneath regardless. */
+var HUB = { ws:null, wait:2000, timer:null, ping:null, at:0, soon:null, was:false };
+function hubUrl(){
+  var base = String(LIVE ? LIVE_ENDPOINT : "" || "");
+  if(!/^https:\/\//.test(base) || /script\.google/.test(base)) return "";
+  return base.replace(/^https:/, "wss:").replace(/\/+$/, "") + "/?ws=1&app=driver";
+}
+function hubOpen(){
+  if(HUB.ws || HUB.timer || document.hidden || typeof WebSocket === "undefined") return;
+  var url = hubUrl(); if(!url) return;
+  var ws;
+  try{ ws = new WebSocket(url); }catch(e){ hubLater(); return; }
+  HUB.ws = ws;
+  ws.onopen = function(){
+    HUB.wait = 2000;
+    clearInterval(HUB.ping);
+    HUB.ping = setInterval(function(){ try{ if(ws.readyState === 1) ws.send("ping"); }catch(e){} }, 30000);
+    /* Anything missed while the line was down; not on the first opening,
+       which the page's own loading covers. */
+    if(HUB.was) hubChanged();
+    HUB.was = true;
+  };
+  ws.onmessage = function(ev){ if(ev && ev.data !== "pong") hubChanged(); };
+  ws.onclose = function(){ if(HUB.ws === ws){ HUB.ws = null; clearInterval(HUB.ping); hubLater(); } };
+  ws.onerror = function(){ try{ ws.close(); }catch(e){} };
+}
+function hubLater(){
+  if(HUB.timer || document.hidden) return;
+  HUB.timer = setTimeout(function(){ HUB.timer = null; hubOpen(); }, HUB.wait);
+  HUB.wait = Math.min(HUB.wait * 2, 30000);
+}
+function hubShut(){
+  clearTimeout(HUB.timer); HUB.timer = null; clearInterval(HUB.ping);
+  var ws = HUB.ws; HUB.ws = null;
+  if(ws){ ws.onclose = null; try{ ws.close(); }catch(e){} }
+}
+/* Several changes in one breath are one ask. */
+function hubChanged(){
+  if(document.hidden) return;
+  var gap = Date.now() - HUB.at;
+  if(gap < 700){ if(!HUB.soon) HUB.soon = setTimeout(function(){ HUB.soon = null; hubChanged(); }, 700 - gap); return; }
+  HUB.at = Date.now();
+  try{ hubAsk(); }catch(e){}
+}
+document.addEventListener("visibilitychange", function(){ if(document.hidden) hubShut(); else hubOpen(); });
+window.addEventListener("online", function(){ HUB.wait = 2000; if(!HUB.ws){ clearTimeout(HUB.timer); HUB.timer = null; hubOpen(); } });
+function hubAsk(){
+  if(document.hidden) return;
+  if(rotaCountsTimer) rotaCountsTick();
+  if(dutyTimer) dutyFetch();
+  if(dwHubTimer) dwFetch(function(){ dwHubPaint(); });
+  if(rotaTimer) rotaPollOnce();
+}
+hubOpen();
 
 setInterval(function(){
   if(!document.hidden) safely(churchAskOpen);

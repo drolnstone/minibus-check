@@ -67,12 +67,18 @@ async function passenger(o) {
     }
     await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(body) });
   });
+  /* The live server's open line (v1.202.0): held here, pings answered. */
+  const lines = [];
+  await pg.routeWebSocket(/workers\.dev/, (ws) => {
+    lines.push(ws);
+    ws.onMessage((m) => { if (m === "ping") ws.send("pong"); });
+  });
   await pg.goto("http://127.0.0.1:" + PORT + "/sunday/", { waitUntil: "networkidle" });
   /* The subscription lookup waits up to four seconds for a service worker
      that is blocked here, then the offer rises half a second later. */
   await pg.waitForTimeout(o.wait || 5200);
   await pg.addStyleTag({ content: 'img { visibility: hidden }' });
-  const me = { pg, ctx, errs, asked };
+  const me = { pg, ctx, errs, asked, lines };
   me.text = (sel) => pg.$eval(sel, (n) => (n.innerText || n.textContent || "").trim()).catch(() => "");
   me.up = () => pg.$eval("#alertAsk", (n) => n.classList.contains("is-on")).catch(() => false);
   me.howUp = () => pg.$eval("#how", (n) => n.classList.contains("is-on")).catch(() => false);
@@ -357,6 +363,33 @@ if (want("P14")) {
   check("P14", "after 09:30 a cancelled booking shows within about five seconds, and the page keeps asking",
         before !== after && n1 > n0 && t1 > t0 && !me.errs.length,
         "changed " + (before !== after) + ", bus asks " + n0 + "->" + n1 + ", trip asks " + t0 + "->" + t1 + ", errors " + me.errs.join("; "));
+  await me.ctx.close();
+}
+
+/* P15: server push (v1.202.0). The page holds a line to the live server;
+   told "changed", it asks again at once, well inside the five seconds. */
+if (want("P15")) {
+  let held = true;
+  const me = await passenger({ pid: true, closed: true, mine: () => held,
+    counts: () => (held ? { S03: 3, N02: 2 } : { S03: 1, N02: 2 }),
+    trip: leftChurch({ mine: "served", servedEvent: "picked", church: { state: "done", words: "" } }) });
+  await me.pg.evaluate(() => { const b = document.getElementById("alertAskNot"); if (b) b.click(); });
+  await me.pg.waitForTimeout(300);
+  const before = await me.pg.evaluate(() => document.body.innerText);
+  const open = me.lines.length;
+  held = false;
+  const t0 = Date.now();
+  if (open) me.lines[me.lines.length - 1].send(JSON.stringify({ t: "changed", what: "coord", at: Date.now() }));
+  let after = before;
+  while (Date.now() - t0 < 4000 && after === before) {
+    await me.pg.waitForTimeout(100);
+    after = await me.pg.evaluate(() => document.body.innerText);
+  }
+  const took = Date.now() - t0;
+  await me.shot("P15-push");
+  check("P15", "told 'changed' down the line, the open page shows a cancellation in about a second",
+        open >= 1 && before !== after && took < 2000 && !me.errs.length,
+        "lines " + open + ", changed " + (before !== after) + " in " + took + " ms, errors " + me.errs.join("; "));
   await me.ctx.close();
 }
 
