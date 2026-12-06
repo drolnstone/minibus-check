@@ -1,31 +1,37 @@
 MINIBUS
 =======
-  pages v1.202.0 · server w2.122.0 · sheet v1.158.0
+  pages v1.203.0 · server w2.123.0 · sheet v1.158.0
 
-YOU ARE ON   app v1.201.0 · server w2.121.0 · sheet v1.158.0
-GOING TO     app v1.202.0 · server w2.122.0 · sheet v1.158.0
+YOU ARE ON   app v1.202.0 · server w2.122.0 · sheet v1.158.0
+GOING TO     app v1.203.0 · server w2.123.0 · sheet v1.158.0
 
-Server push (Asim, 6 Dec 2026): changes show in about a second.
+The bus without tapping a stop (Asim, 6 Dec 2026).
+
+Sunday Bus, no booking, from 09:30 on Sunday
+1. Opens on North, even with a stop watched on South.
+2. The panel shows the bus on the tab on screen, with no tap:
+     Not started yet / Leaves Church 09:55
+     Last stop: Bedford Rd, 10:12 / Next stop: Scarisbrick Dr, about 10:18
+     On its way to Church / Church about 10:58
+     Arrived at Church 11:19
+   "Next stop" is a booked stop only. Its row shows the estimate in bold.
+3. Switching tab switches the bus. A tapped stop shows on its own tab.
+4. "Tap your stop to follow the bus" is gone.
+5. The panel has no Call: the Bookings have closed box has it.
+
+Every phone
+6. "At Church at 11:19" now reads "Arrived at Church 11:19".
+7. Picked up and the bus at Church: no "Not on it?", no Call.
 
 Live server
-1. One Durable Object ("Hub") holds an open line to every app on screen.
-   Added by wrangler.toml on deploy; nothing to do in Cloudflare.
-2. After any change (booking, cancellation, stop tap, coordinator change,
-   rota request, check, parked reading, an edit on the sheet) every line
-   is sent a bare "changed". Nothing personal goes down the line.
-3. Sunday 07:00 to 14:00, once a minute, the server's own clock changes
-   (bookings closing, a run it ends) are told the same way.
-
-Sunday Bus, Driver App, Coordinator App
-- Hold the line while on screen; told "changed", ask again at once.
-- A dropped line is tried again after 2, 4, 8 ... 30 seconds.
-- The 5-second asking from v1.201.0 stays underneath.
+- ?trip=1&rt=North|South answers for the route when the phone has no
+  booking and no stop. No seats, no driver.
 
 Merging is the whole deploy.
 
 CHECKS
-A. Coordinator App, App info: v1.202.0 · w2.122.0 · v1.158.0.
-   If the server still says w2.121.0 after 10 minutes, the Cloudflare
+A. Coordinator App, App info: v1.203.0 · w2.123.0 · v1.158.0.
+   If the server still says w2.122.0 after 10 minutes, the Cloudflare
    build did not go through: Workers & Pages, minibus-api, Deployments.
-B. Sunday Bus open on one phone, cancel a booking in the Coordinator App
-   on another: the count changes in about a second.
+B. Next Sunday after 09:30, Sunday Bus on a phone with no booking:
+   the North bus shows without a tap; South tab shows the South bus.

@@ -19,7 +19,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="Sunday Bus">
-<!-- BUILD v1.202.0 · keep in step with CACHE in sw.js and APP_VERSION in the
+<!-- BUILD v1.203.0 · keep in step with CACHE in sw.js and APP_VERSION in the
      driver app. Up here so a raw fetch of this file answers "which copy is
      live?" without running a line of it. -->
 <title>Sunday Bus · RCCG Dominion Assembly Liverpool</title>
@@ -758,7 +758,7 @@ h1{font-family:"Barlow Condensed",sans-serif;font-size:36px;font-weight:700;
    Bump alongside CACHE in sw.js and APP_VERSION in the driver app. All three
    are one number. It is also in a comment in the head of this file, so it can
    be read from the raw source without running anything. */
-var PAGE_VERSION = "v1.202.0";
+var PAGE_VERSION = "v1.203.0";
 
 /* THE OTHER TWO NUMBERS, so all three read at one glance and nobody has to
    open the spreadsheet to find the third.
@@ -1168,10 +1168,9 @@ function applyBus(out){
   watchStop = (!booked && w && w.date===DATE && stopById(w.stopId)) ? w.stopId : "";
   if(!watchStop && w) watchSave("");
 
-  /* Open on the route you are already booked on, or the one you are
-     watching. */
+  /* Open on the route you are already booked on. No booking: North, even
+     with a stop watched on South (v1.203.0, Asim 6 Dec 2026). */
   var mine = booked && stopById(booked.stopId);
-  if(!mine && watchStop) mine = stopById(watchStop);
   route = (mine && ROUTES.indexOf(mine.route)>=0) ? mine.route : ROUTES[0];
 
   if($("whenDate")) $("whenDate").textContent = prettyDate(DATE);
@@ -1372,20 +1371,30 @@ var liveTimer = null, liveBusy = false, live = null;
    of the timer with nothing on screen to say why. Remember it instead and go
    again the moment the one in flight is done. */
 var liveAgain=false;
+/* What to ask about. A booking answers for itself. No booking: the stop
+   tapped, while its route is the tab on screen; otherwise the bus on the tab
+   on screen, with no tap needed (v1.203.0, Asim 6 Dec 2026). */
+function liveAsk(){
+  if(booked) return "";
+  var w = watchStop && stopById(watchStop);
+  if(w && w.route===route) return "&s="+encodeURIComponent(watchStop);
+  return "&rt="+encodeURIComponent(route);
+}
 function liveFetch(){
   if(!navigator.onLine) return;
   if(liveBusy){ liveAgain=true; return; }
   liveBusy=true;
-  callFetch(ENDPOINT+"?trip=1"+idq()+
-            /* The kerb somebody without a booking said they were standing at.
-               Sent only when there is no booking to answer with. */
-            (watchStop? "&s="+encodeURIComponent(watchStop) : ""),
+  var asked = liveAsk();
+  callFetch(ENDPOINT+"?trip=1"+idq()+asked,
             {method:"GET",redirect:"follow"})
     .then(function(r){ return r.text(); })
     .then(function(t){
       var out=JSON.parse(t);
       liveBusy=false;
+      /* The tab or the stop changed while this was out: ask again. */
+      if(asked!==liveAsk()) liveAgain=true;
       if(liveAgain){ liveAgain=false; liveFetch(); }
+      if(asked!==liveAsk()) return;
       if(!out || out.ok!==true) return;
       live=out;
       liveAt=Date.now();
@@ -2049,7 +2058,7 @@ function churchWords(c){
   if(!c) return "";
   if(c.state==="eta") return "Church about <b>"+esc(c.words)+"</b>";
   if(c.state==="due") return "Due at Church "+esc(c.words)+". Arrival not recorded.";
-  if(c.state==="at") return "At Church at "+esc(c.words);
+  if(c.state==="at") return "Arrived at Church "+esc(c.words);
   if(c.state==="done") return "The bus has finished its run";
   return "";
 }
@@ -2127,6 +2136,9 @@ function paintLive(){
      is something to read; a button is something to press. */
   var callBtn = "";
   function turnTo(lead){
+    /* No booking: no lead and no Call here; the Bookings have closed box
+       below has the Call (v1.203.0). */
+    if(live && live.watching) return "";
     if(DRIVER && DRIVER.wa && live && !live.ended){
       return lead+" <b>Message "+esc(DRIVER.name)+"</b> below.";
     }
@@ -2138,7 +2150,29 @@ function paintLive(){
     return lead+" "+ring.charAt(0).toUpperCase()+ring.slice(1)+".";
   }
 
-  if(live.mine==="served"){
+  if(live.view==="route"){
+    /* THE BUS ON THE TAB ON SCREEN (v1.203.0, Asim 6 Dec 2026), for a phone
+       with no booking and no stop tapped on this route. Where it was last
+       marked and the next BOOKED stop: the bus does not go to the others. */
+    if(live.bus==="notstarted"){
+      head="Not started yet";
+      sub=live.departWords ? "Leaves Church "+esc(live.departWords) : "";
+    } else if(live.bus==="running"){
+      head=live.lastStop
+        ? "Last stop: "+esc(live.lastStop)+(live.lastAtWords ? ", "+esc(live.lastAtWords) : "")
+        : "Left Church"+(live.startedAtWords ? " at "+esc(live.startedAtWords) : "");
+      sub=live.next
+        ? "Next stop: "+esc(live.next.stop)+(live.next.words ? ", about <b>"+esc(live.next.words)+"</b>" : "")
+        : "";
+    } else if(live.bus==="church"){
+      head="On its way to Church";
+      sub=churchWords(live.church);
+    } else {
+      head=(live.church && live.church.state==="at")
+        ? "Arrived at Church "+esc(live.church.words)
+        : "The bus has finished its run";
+    }
+  } else if(live.mine==="served"){
     /* Two taps, two facts, and they are not the same fact.
 
        After "Nobody there" nobody at that kerb was collected, so everyone
@@ -2152,8 +2186,13 @@ function paintLive(){
     /* No time for a stop answered at Church (v1.142.0). */
     head = (wasEmpty ? "Nobody there" : "Picked up")+(live.servedAt ? " at "+esc(live.servedAt) : "");
     churchLine = wasEmpty ? "" : churchWords(live.church);
+    /* At Church, facts only (v1.203.0, Asim 6 Dec 2026: by then they are
+       in Church). No "Not on it?", no Call. */
+    var atChurch = !wasEmpty && live.church &&
+                   (live.church.state==="at" || live.church.state==="done");
     sub = wasEmpty
       ? "Nobody was waiting at "+esc(live.stop)+". "+turnTo("Still there?")
+      : atChurch ? ""
       : "The bus has been to "+esc(live.stop)+". "+turnTo("Not on it?");
   } else if(live.mine==="church"){
     /* Skipped, and the driver chose Go to Church (v1.196.0, Asim). */
@@ -2264,7 +2303,8 @@ function paintLive(){
 
   /* "Your stop" is a claim about a seat. Somebody who is only watching a kerb
      has not booked one, and the page should not imply otherwise. */
-  var eyebrow = ROLLED ? "Today\u2019s bus"
+  var eyebrow = live.view==="route" ? esc(live.route)+" bus"
+              : ROLLED ? "Today\u2019s bus"
               : live.watching ? "Watching "+esc(live.stop)
               : "Your stop";
 
@@ -2272,7 +2312,7 @@ function paintLive(){
     '<p class="live-eyebrow">'+eyebrow+'</p>'+
     '<p class="live-big">'+head+'</p>'+
     (churchLine ? '<p class="live-church" id="liveChurch">'+churchLine+'</p>' : '')+
-    '<p class="live-sub">'+sub+'</p>'+
+    (sub ? '<p class="live-sub">'+sub+'</p>' : '')+
     callBtn+
     (live.watching
       ? '<p class="live-sub" style="margin-top:8px">'+
@@ -2352,13 +2392,18 @@ function paintLive(){
    list is not redrawn when it does, and from paint, which redraws the list. */
 function paintStopTimes(){
   var etaId = (live && live.live!==false && live.mine==="eta" && live.etaWords) ? live.stopId : "";
+  var etaWords = etaId ? live.etaWords : "";
+  /* The route panel's next stop carries its estimate the same way (v1.203.0). */
+  if(live && live.view==="route" && live.next && live.next.words){
+    etaId = live.next.id; etaWords = live.next.words;
+  }
   Array.prototype.forEach.call(document.querySelectorAll("#body [data-stop], #body [data-watch]"), function(b){
     var id = b.getAttribute("data-stop") || b.getAttribute("data-watch");
     var t = b.querySelector(".stop-time");
     var st = stopById(id);
     if(!t || !st) return;
     var est = !!etaId && id===etaId;
-    t.textContent = est ? live.etaWords : st.time;
+    t.textContent = est ? etaWords : st.time;
     t.classList.toggle("stop-time-eta", est);
   });
 }
@@ -2466,9 +2511,8 @@ function paint(){
        All three want the same thing, and none of them needs to be identified
        to have it. Tap the kerb you are standing at and follow the bus from
        there. It is not a seat and does not pretend to be. */
-    if(!booked && !watchStop){
-      html+='<div class="note">Tap your stop to follow the bus</div>';
-    }
+    /* "Tap your stop to follow the bus" went in v1.203.0: the bus on the
+       tab on screen shows without a tap. */
   } else if(ROLLED){
     /* Two different Sundays are on this screen at once: the bus running now,
        up in the live panel, and the one below that is open for booking. Said
@@ -2725,6 +2769,8 @@ function paint(){
   Array.prototype.forEach.call(document.querySelectorAll("[data-route]"),function(b){
     b.addEventListener("click",function(){
       route=this.getAttribute("data-route"); paint();
+      /* The panel follows the tab (v1.203.0). */
+      if(CLOSED && !booked){ live=null; paintLive(); liveFetch(); }
     });
   });
   Array.prototype.forEach.call(document.querySelectorAll("[data-stop]"),function(b){

@@ -24,7 +24,7 @@
    which backend served a page without opening anything.
    ========================================================================== */
 
-const SCRIPT_VERSION = "w2.122.0";
+const SCRIPT_VERSION = "w2.123.0";
 
 /* THE SHEET'S OWN VERSION, so both apps can print all three numbers on one
    line and nobody has to open the spreadsheet to find the third.
@@ -2692,7 +2692,7 @@ async function driverForPassenger(env, key, stops, mine) {
   }
 }
 
-async function tripPayload(env, ref, want, askedStop, pid) {
+async function tripPayload(env, ref, want, askedStop, pid, viewRoute) {
   const key = runSunday();
   const all = await getStops(env);
   const stops = pickupsAndArrivals(all);
@@ -2779,7 +2779,15 @@ async function tripPayload(env, ref, want, askedStop, pid) {
       watching = true;
     }
   }
-  if (!mine) return { ok: true, live: false, why: "nobooking", date: key };
+  /* No booking and no stop tapped: the bus on the route on screen
+     (w2.123.0, Asim 6 Dec 2026). */
+  if (!mine) {
+    const rv = String(viewRoute || "").trim();
+    if (rv && stops.some((s) => baseRoute(s.route) === rv && !s.arrival)) {
+      return await routeView(env, key, all, stops, rv);
+    }
+    return { ok: true, live: false, why: "nobooking", date: key };
+  }
 
   const myStop = stopById[mine.stopId] || null;
   if (!myStop) return { ok: true, live: false, why: "nobooking", date: key };
@@ -2898,6 +2906,64 @@ async function tripPayload(env, ref, want, askedStop, pid) {
   out.etaWords = londonHHMM(eta);
   out.minutes = mins;
   out.imminent = mins <= TRIP_IMMINENT_MINUTES;
+  return out;
+}
+
+/* THE BUS ON A ROUTE, for a phone with no booking and no stop tapped
+   (w2.123.0, Asim 6 Dec 2026: he watches the runs and kept forgetting to tap
+   a stop first). Facts about the run only: where it was last marked, the next
+   BOOKED stop it is going to, and Church. Stops nobody booked are not "next",
+   because the bus does not go to them. No seats, no driver.
+     bus "notstarted"  departWords
+         "running"     startedAtWords, lastStop/lastAtWords, next {stop, words}
+         "church"      every booked stop done: church {state, words}
+         "ended"       church {state:"at"|"done", words} */
+async function routeView(env, key, all, stops, rt) {
+  let rotaRow = null;
+  try { rotaRow = await getRotaRow(env, key); } catch (e) {}
+  if (routeCancelled(rotaRow, rt)) return { ok: true, live: false, why: "off", date: key, route: rt };
+
+  const state = await tripState(env, key, rt);
+  const d = departStopFor(all, rt);
+  const out = {
+    ok: true, live: true, view: "route", date: key, now: Date.now(), route: rt,
+    started: !!state.started, ended: !!state.ended,
+    departWords: d ? d.time : "",
+    startedAtWords: state.started ? londonHHMM(new Date(state.started)) : "",
+    lastStop: state.lastStop || "",
+    lastAtWords: state.lastStop && state.lastAt ? londonHHMM(new Date(state.lastAt)) : ""
+  };
+  if (!state.started) { out.bus = "notstarted"; return out; }
+  if (state.ended) {
+    out.bus = "ended";
+    try { out.church = await churchLine(env, key, all, rt, state); } catch (e) {}
+    return out;
+  }
+
+  const booked = await bookedStopIds(env, key, rt);
+  const order = stops.filter((s) => baseRoute(s.route) === rt && !s.arrival &&
+    (!state.leg || !s.leg || s.leg === state.leg));
+  const lastIdx = order.findIndex((s) => s.id === state.lastStopId);
+  const due = (s) => booked.has(String(s.id)) && !state.served[s.id] &&
+    !(state.skipped && state.skipped[s.id] && state.skipped[s.id].gone);
+  /* Ahead of the last marked stop first; then a skipped one the bus goes
+     back to. */
+  let next = order.find((s, i) => i > lastIdx && due(s)) || order.find(due) || null;
+
+  if (!next) {
+    out.bus = "church";
+    try { out.church = await churchLine(env, key, all, rt, state); } catch (e) {}
+    return out;
+  }
+  out.bus = "running";
+  out.next = { stop: next.stop, id: next.id, words: "" };
+  const set = await etaSettings(env);
+  if (tripProjectable(state, set).ok) {
+    try {
+      const eta = await stopEtaMs(env, key, rt, all, state, next.id, booked, set);
+      out.next.words = londonHHMM(new Date(Math.round(eta / 60000) * 60000));
+    } catch (e) {}
+  }
   return out;
 }
 
@@ -14421,7 +14487,7 @@ export default {
         if (p.get("trip")) {
           return p.get("route")
             ? json(await tripDriverPayload(env, p.get("route")))
-            : json(await tripPayload(env, p.get("ref"), p.get("r"), p.get("s"), p.get("pid")));
+            : json(await tripPayload(env, p.get("ref"), p.get("r"), p.get("s"), p.get("pid"), p.get("rt")));
         }
         return json({ ok: true, service: "minibus api" });
       }

@@ -46,6 +46,7 @@ async function passenger(o) {
       Object.defineProperty(navigator.serviceWorker, "ready", { get: () => Promise.resolve({ pushManager: pm }), configurable: true });
       navigator.serviceWorker.register = async () => ({ pushManager: pm });
     } catch (e) {}` : ""}
+    ${o.watch ? `try { localStorage.setItem("bus.watch.v1", JSON.stringify({ date: ${JSON.stringify(KEY)}, stopId: ${JSON.stringify(o.watch)} })); } catch (e) {}` : ""}
     ${o.theme ? `try { localStorage.setItem("bus.theme.v1", ${JSON.stringify(o.theme)}); } catch (e) {}` : ""}
     ${o.pid ? 'try { localStorage.setItem("bus.pid.v1", "pid-me"); localStorage.setItem("bus.phone.v1", "07700900123"); } catch (e) {}' : ""}
     try { Object.defineProperty(Notification, "permission", { get: () => "default", configurable: true }); } catch (e) {}
@@ -63,7 +64,8 @@ async function passenger(o) {
         mine: (o.mine ? o.mine() : o.booked) ? { stopId: "S03", seats: 2 } : null, seats: o.seats || {} });
       if (o.coordinator) body.coordinator = o.coordinator;
     } else if (p.get("trip")) {
-      body = Object.assign(body, o.trip || { live: false, why: "open", date: KEY });
+      body = Object.assign(body, (typeof o.trip === "function" ? o.trip(p) : o.trip) ||
+                                 { live: false, why: "open", date: KEY });
     }
     await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(body) });
   });
@@ -240,12 +242,17 @@ if (want("P11")) {
     await me.pg.evaluate(() => { const b = document.getElementById("alertAskNot"); if (b) b.click(); });
     await me.pg.waitForTimeout(300);
     got.push((await me.text("#live .live-big")) + " | " + (await me.text("#liveChurch")));
+    /* At Church, facts only (v1.203.0): no "Not on it?", no Call. */
+    if (church.state === "at" || church.state === "done") {
+      const t = await me.text("#live");
+      if (/Not on it|Call/i.test(t)) got.push("still asks: " + t);
+    }
     await me.shot("P11-church-" + church.state);
     await me.ctx.close();
   }
   const want11 = ["Picked up at 10:42 | Church about 10:58",
                   "Picked up at 10:42 | Due at Church 10:58. Arrival not recorded.",
-                  "Picked up at 10:42 | At Church at 10:57",
+                  "Picked up at 10:42 | Arrived at Church 10:57",
                   "Picked up at 10:42 | The bus has finished its run"];
   check("P11", "picked up: Church about, Due at church, At church at, or finished with no time",
         got.join("\n") === want11.join("\n"), got.join(" / "));
@@ -390,6 +397,60 @@ if (want("P15")) {
   check("P15", "told 'changed' down the line, the open page shows a cancellation in about a second",
         open >= 1 && before !== after && took < 2000 && !me.errs.length,
         "lines " + open + ", changed " + (before !== after) + " in " + took + " ms, errors " + me.errs.join("; "));
+  await me.ctx.close();
+}
+
+/* P16: the bus without tapping a stop (v1.203.0, Asim 6 Dec 2026). No
+   booking, after 09:30: lands on North and shows the North bus; South on
+   screen shows the South bus; no "Tap your stop" line. */
+const routeTrip = (p) => {
+  if (p.get("s")) return { live: true, date: KEY, watching: true, stop: S03.stop, stopId: "S03",
+    route: "South", scheduled: S03.time, started: true, ended: true, mine: "served", servedEvent: "pickup",
+    servedAt: "10:47", church: { state: "at", words: "11:19" } };
+  if (p.get("rt") === "North") return { live: true, view: "route", date: KEY, route: "North",
+    started: true, ended: false, bus: "running", startedAtWords: "09:56", lastStop: "Scarisbrick Drive",
+    lastAtWords: "10:12", next: { stop: "Bedford Road", id: "N05", words: "10:18" } };
+  if (p.get("rt") === "South") return { live: true, view: "route", date: KEY, route: "South",
+    started: false, ended: false, bus: "notstarted", departWords: "09:50" };
+  return { live: false, why: "nobooking", date: KEY };
+};
+if (want("P16")) {
+  const me = await passenger({ closed: true, trip: routeTrip });
+  await me.pg.evaluate(() => { const b = document.getElementById("alertAskNot"); if (b) b.click(); });
+  await me.pg.waitForTimeout(600);
+  const north = (await me.text("#live .live-eyebrow")) + " | " + (await me.text("#live .live-big")) + " | " + (await me.text("#live .live-sub"));
+  const body = await me.pg.evaluate(() => document.body.innerText);
+  await me.shot("P16-north");
+  await me.pg.click('[data-route="South"]');
+  await me.pg.waitForTimeout(800);
+  const south = (await me.text("#live .live-eyebrow")) + " | " + (await me.text("#live .live-big")) + " | " + (await me.text("#live .live-sub"));
+  await me.shot("P16-south");
+  const want16n = /north bus \| Last stop: Scarisbrick Drive, 10:12 \| Next stop: Bedford Road, about 10:18/i;
+  const want16s = /south bus \| Not started yet \| Leaves Church 09:50/i;
+  check("P16", "no booking, no tap: the bus on the tab on screen, and it follows the tab",
+        want16n.test(north) && want16s.test(south) && !/Tap your stop/i.test(body) &&
+        me.asked.some((q) => /rt=North/.test(q)) && me.asked.some((q) => /rt=South/.test(q)) && !me.errs.length,
+        north + " / " + south + ", errors " + me.errs.join("; "));
+  await me.ctx.close();
+}
+
+/* P17: a stop watched on South. Opens on North with the North bus; on the
+   South tab the watched stop, and after Church facts only, no Call in it. */
+if (want("P17")) {
+  const me = await passenger({ closed: true, watch: "S03", trip: routeTrip,
+    coordinator: { name: "Bro Asim", phone: "07700900999" } });
+  await me.pg.evaluate(() => { const b = document.getElementById("alertAskNot"); if (b) b.click(); });
+  await me.pg.waitForTimeout(600);
+  const tab = await me.pg.$eval('[data-route][aria-selected="true"]', (n) => n.getAttribute("data-route")).catch(() => "");
+  const first = await me.text("#live .live-eyebrow");
+  await me.pg.click('[data-route="South"]');
+  await me.pg.waitForTimeout(800);
+  const live = await me.text("#live");
+  await me.shot("P17-watched-at-church");
+  check("P17", "watching a South stop: opens on North; South shows the stop, Arrived at Church, no Call",
+        tab === "North" && /north bus/i.test(first) && /Watching/i.test(live) &&
+        /Arrived at Church 11:19/.test(live) && !/Not on it|Call/i.test(live) && !me.errs.length,
+        "tab " + tab + ", first " + first + ", panel " + live.replace(/\s+/g, " ") + ", errors " + me.errs.join("; "));
   await me.ctx.close();
 }
 
