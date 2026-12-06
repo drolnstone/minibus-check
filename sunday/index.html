@@ -19,7 +19,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="Sunday Bus">
-<!-- BUILD v1.205.0 · keep in step with CACHE in sw.js and APP_VERSION in the
+<!-- BUILD v1.206.0 · keep in step with CACHE in sw.js and APP_VERSION in the
      driver app. Up here so a raw fetch of this file answers "which copy is
      live?" without running a line of it. -->
 <title>Sunday Bus · RCCG Dominion Assembly Liverpool</title>
@@ -60,7 +60,7 @@
       href="https://drolnstone.github.io/minibus-check/icon-sunday-180.png">
 <meta property="og:type" content="website">
 <meta property="og:title" content="Sunday Bus · RCCG Dominion Assembly Liverpool">
-<meta property="og:description" content="Book your seat on the Church minibus. Tap your stop, say how many are boarding.">
+<meta property="og:description" content="Book your seat on the Church minibus.">
 <meta property="og:url" content="https://drolnstone.github.io/minibus-check/sunday/">
 <meta property="og:image" content="https://drolnstone.github.io/minibus-check/icon-sunday-512.png">
 <meta property="og:image:width" content="512">
@@ -758,7 +758,7 @@ h1{font-family:"Barlow Condensed",sans-serif;font-size:36px;font-weight:700;
    Bump alongside CACHE in sw.js and APP_VERSION in the driver app. All three
    are one number. It is also in a comment in the head of this file, so it can
    be read from the raw source without running anything. */
-var PAGE_VERSION = "v1.205.0";
+var PAGE_VERSION = "v1.206.0";
 
 /* THE OTHER TWO NUMBERS, so all three read at one glance and nobody has to
    open the spreadsheet to find the third.
@@ -2093,6 +2093,13 @@ function liveAgeStart(){
   },1000);
 }
 
+/* No WhatsApp to the driver once the bus is on the road (v1.206.0, Asim
+   6 Dec 2026): he is driving, and it takes him out of the Driver App. From
+   Start trip, and all morning for a Trip 2 seat, the Call for the
+   coordinator stands in its place. */
+function waHidden(){
+  return !!(live && (live.started || live.ended || live.trip===2));
+}
 function paintLive(){
   var box=$("live");
   if(!live || live.live===false){
@@ -2139,7 +2146,7 @@ function paintLive(){
     /* No booking: no lead and no Call here; the Bookings have closed box
        below has the Call (v1.203.0). */
     if(live && live.watching) return "";
-    if(DRIVER && DRIVER.wa && live && !live.ended){
+    if(DRIVER && DRIVER.wa && live && !waHidden()){
       return lead+" <b>Message "+esc(DRIVER.name)+"</b> below.";
     }
     callBtn = callButton();
@@ -3106,7 +3113,7 @@ function paintBar(){
     /* Gone once the run has ended. The bus is at church and the service is
        starting, so every message this button could send has become a request
        nobody can act on. */
-    if(DRIVER && DRIVER.wa && !(live && live.ended)){
+    if(DRIVER && DRIVER.wa && !waHidden()){
       var at=stopById(booked.stopId);
       var where = at ? at.stop : "my stop";
       /* What the message says depends on what has happened at that kerb.

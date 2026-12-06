@@ -24,7 +24,7 @@
    which backend served a page without opening anything.
    ========================================================================== */
 
-const SCRIPT_VERSION = "w2.124.0";
+const SCRIPT_VERSION = "w2.125.0";
 
 /* THE SHEET'S OWN VERSION, so both apps can print all three numbers on one
    line and nobody has to open the spreadsheet to find the third.
@@ -14376,6 +14376,7 @@ async function handleCoord(env, body) {
 
    Hibernating sockets: an idle line costs nothing, and the apps' "ping" is
    answered without waking the object. */
+const HUB_LINES_PER_CALLER = 200;
 export class Hub {
   constructor(state, env) {
     this.state = state;
@@ -14383,9 +14384,16 @@ export class Hub {
   }
   async fetch(request) {
     if (String(request.headers.get("upgrade") || "").toLowerCase() === "websocket") {
+      /* At most HUB_LINES_PER_CALLER lines from one address (w2.125.0, audit
+         6 Dec 2026). Generous, because a whole congregation on the Church
+         wifi shares one address. */
+      const who = "ip:" + String(request.headers.get("cf-connecting-ip") || "unknown").slice(0, 60);
+      let held = 0;
+      try { held = this.state.getWebSockets(who).length; } catch (e) {}
+      if (held >= HUB_LINES_PER_CALLER) return new Response("too many lines", { status: 429 });
       const pair = new WebSocketPair();
       const client = pair[0], server = pair[1];
-      this.state.acceptWebSocket(server);
+      this.state.acceptWebSocket(server, [who]);
       return new Response(null, { status: 101, webSocket: client });
     }
     if (request.method === "POST") {
@@ -14421,6 +14429,14 @@ async function hubPoke(env, what) {
     await stub.fetch("https://hub/poke", { method: "POST", body: JSON.stringify({ what: String(what || "") }) });
   } catch (e) {}
 }
+/* Only a write the server took (w2.125.0, audit 6 Dec 2026): a refused or
+   repeated one changed nothing, so no open app is sent to ask again. */
+async function hubPokeIfTaken(env, res, what) {
+  let b = null;
+  try { b = await res.clone().json(); } catch (e) { return; }
+  if (!b || b.ok !== true || b.duplicate || b.valid === false) return;
+  await hubPoke(env, what);
+}
 
 export default {
   async fetch(request, env, ctx) {
@@ -14435,7 +14451,7 @@ export default {
        open app is told too (w2.122.0). */
     const knock = (res, why) => {
       later(pokeSheet(env, why));
-      if (env.HUB) later(hubPoke(env, why));
+      if (env.HUB) later(hubPokeIfTaken(env, res, why));
       return res;
     };
     /* A change from the spreadsheet: every open app is told, nothing else. */

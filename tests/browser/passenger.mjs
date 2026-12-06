@@ -205,28 +205,42 @@ if (want("P7b")) {
 }
 
 /* P8: from w2.28.0 the live server names the driver to a booked phone on the
-   morning, and the page's Message button, dark since the page left the
-   sheet, shows with his name and a WhatsApp link that says where the
-   passenger is booked. Once the run has ended it goes. */
+   morning, and the page's Message button shows with his name and a WhatsApp
+   link that says where the passenger is booked. From v1.206.0 (Asim, 6 Dec
+   2026) only until Start trip: once the bus is on the road the button goes,
+   and the Call for the coordinator stands in its place. */
 if (want("P8")) {
   const DRIVER = { name: "Bro Trevor", wa: "447700900222", route: "South" };
-  const me = await passenger({ booked: true, pid: true, closed: true, driver: DRIVER, trip: leftChurch() });
-  await me.pg.evaluate(() => { const b = document.getElementById("alertAskNot"); if (b) b.click(); });
-  await me.pg.waitForTimeout(300);
-  const btn = await me.pg.$eval("#wa", (n) => ({ shown: n.style.display !== "none" && !!n.offsetParent,
-    text: (n.textContent || "").trim(), href: n.getAttribute("href") || "" })).catch(() => ({}));
-  await me.shot("P8-message-driver");
-  await me.ctx.close();
+  const waOf = async (me) => {
+    await me.pg.evaluate(() => { const b = document.getElementById("alertAskNot"); if (b) b.click(); });
+    await me.pg.waitForTimeout(300);
+    return me.pg.$eval("#wa", (n) => ({ shown: n.style.display !== "none" && !!n.offsetParent,
+      text: (n.textContent || "").trim(), href: n.getAttribute("href") || "" })).catch(() => ({ shown: false }));
+  };
+  const before = await passenger({ booked: true, pid: true, closed: true, driver: DRIVER,
+    trip: leftChurch({ started: false, startedAtWords: "", lastAtWords: "", mine: "waiting" }) });
+  const btn = await waOf(before);
+  await before.shot("P8-message-driver-before-start");
+  await before.ctx.close();
+  const running = await passenger({ booked: true, pid: true, closed: true, driver: DRIVER,
+    trip: leftChurch({ mine: "served", servedAt: "10:41" }) });
+  const onRoad = await waOf(running);
+  /* The coordinator in the driver's place (this page has no coordinator
+     number, so the words "Ring the transport group"). */
+  const call = await running.pg.evaluate(() => /Not on it\? Ring /.test(document.body.innerText) &&
+                                               !/Message Bro/.test(document.body.innerText));
+  await running.shot("P8-no-message-on-the-road");
+  await running.ctx.close();
   const ended = await passenger({ booked: true, pid: true, closed: true, driver: DRIVER,
     trip: leftChurch({ ended: true, mine: "served", servedAt: "10:41" }) });
-  const gone = await ended.pg.$eval("#wa", (n) => n.style.display === "none" || !n.offsetParent).catch(() => true);
+  const gone = await waOf(ended);
   await ended.ctx.close();
   const text = decodeURIComponent((btn.href || "").split("?text=")[1] || "");
-  check("P8", "a booked passenger on the morning can message the driver, until the run ends",
+  check("P8", "a booked passenger can message the driver until Start trip; then Call, no Message",
         btn.shown && btn.text === "Message Bro Trevor" && btn.href.indexOf("https://wa.me/447700900222?text=") === 0 &&
-        text.indexOf(S03.stop) > -1 && gone,
-        "shown " + btn.shown + ", '" + btn.text + "', " + (btn.href || "").slice(0, 40) + ", says stop " +
-        (text.indexOf(S03.stop) > -1) + ", gone after the run " + gone);
+        text.indexOf(S03.stop) > -1 && !onRoad.shown && call && !gone.shown,
+        "before start " + btn.shown + " '" + btn.text + "', says stop " + (text.indexOf(S03.stop) > -1) +
+        "; on the road " + onRoad.shown + ", Call " + call + "; after the run " + gone.shown);
 }
 
 /* P11 — v1.127.0 (Asim, 17 Oct 2026). Picked up, the line under it gives
