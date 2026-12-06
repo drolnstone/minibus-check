@@ -213,7 +213,15 @@ export async function phone(opts = {}) {
     else if (post.action === "subscribe" || post.action === "testpush") body = { ok: true };
     else if (post.action === "testseen") body = { ok: true, woke: !world.testNotSeen };
     /* The hub's duty card and a check's start, from v1.117.0. */
-    else if (post.action === "duty") body = world.duty ? world.duty(post) : { ok: true, route: "" };
+    else if (post.action === "duty") {
+      body = world.duty ? world.duty(post) : { ok: true, route: "" };
+      /* As the live server does: a hand-over asked is on every duty answer
+         after it. The app asks every five seconds from v1.201.0, so a stand-in
+         that forgot it wiped the card the moment it asked again. */
+      const h = (world.handasks || []).slice(-1)[0];
+      if (h && body && body.hand && !body.hand.ask)
+        body.hand = Object.assign({}, body.hand, { ask: { id: "h1", route: h.route, to: h.to, from: h.driver, status: "pending" } });
+    }
     else if (post.action === "checkgo") body = { ok: true };
     /* Bus used, from v1.191.0: world.busused(post) or taken. */
     else if (post.action === "busused") body = world.busused ? world.busused(post) : { ok: true, action: { id: post.used && post.used.id } };

@@ -24,7 +24,7 @@
    which backend served a page without opening anything.
    ========================================================================== */
 
-const SCRIPT_VERSION = "w2.121.0";
+const SCRIPT_VERSION = "w2.122.0";
 
 /* THE SHEET'S OWN VERSION, so both apps can print all three numbers on one
    line and nobody has to open the spreadsheet to find the third.
@@ -14294,18 +14294,87 @@ async function handleCoord(env, body) {
   return { body: { ok: false, error: "unknown op" } };
 }
 
+/* ---- SERVER PUSH (w2.122.0, Asim 6 Dec 2026) ------------------------------
+   Every open app holds one line to this server (a WebSocket, held by the one
+   Durable Object below). After anything changes, every line is sent a bare
+   "changed", and each app asks again at once for what it already asks for
+   every five seconds. Nothing personal goes down the line: no booking, no
+   name, no number. The five-second asking stays as the backstop, so a phone
+   whose line has dropped is never more than five seconds behind.
+
+   Hibernating sockets: an idle line costs nothing, and the apps' "ping" is
+   answered without waking the object. */
+export class Hub {
+  constructor(state, env) {
+    this.state = state;
+    try { state.setWebSocketAutoResponse(new WebSocketRequestResponsePair("ping", "pong")); } catch (e) {}
+  }
+  async fetch(request) {
+    if (String(request.headers.get("upgrade") || "").toLowerCase() === "websocket") {
+      const pair = new WebSocketPair();
+      const client = pair[0], server = pair[1];
+      this.state.acceptWebSocket(server);
+      return new Response(null, { status: 101, webSocket: client });
+    }
+    if (request.method === "POST") {
+      let what = "";
+      try { what = String((await request.json()).what || "").slice(0, 24); } catch (e) {}
+      const msg = JSON.stringify({ t: "changed", what: what, at: Date.now() });
+      let n = 0;
+      for (const ws of this.state.getWebSockets()) { try { ws.send(msg); n++; } catch (e) {} }
+      return new Response(JSON.stringify({ ok: true, sent: n }), { headers: { "content-type": "application/json" } });
+    }
+    return new Response("hub", { status: 400 });
+  }
+  async webSocketMessage(ws, msg) { if (msg === "ping") { try { ws.send("pong"); } catch (e) {} } }
+  async webSocketClose(ws, code) { try { ws.close(code === 1005 ? 1000 : code, "bye"); } catch (e) {} }
+  async webSocketError(ws) { try { ws.close(1011, "error"); } catch (e) {} }
+}
+
+function clockPokeDue(now) {
+  const p = londonParts(now);
+  return p.dow === 0 && p.hh >= 7 && p.hh < 14;
+}
+
+function hubStub(env) {
+  if (!env || !env.HUB) return null;
+  return env.HUB.get(env.HUB.idFromName("hub"));
+}
+/* Tell every open app that something changed. Never throws, never waited on
+   by the person who made the change. */
+async function hubPoke(env, what) {
+  const stub = hubStub(env);
+  if (!stub) return;
+  try {
+    await stub.fetch("https://hub/poke", { method: "POST", body: JSON.stringify({ what: String(what || "") }) });
+  } catch (e) {}
+}
+
 export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
     const p = url.searchParams;
+    const later = (job) => {
+      try { if (ctx && typeof ctx.waitUntil === "function") ctx.waitUntil(job); } catch (e) {}
+    };
 
     /* A phone has just written something the sheet should have. The knock
-       goes after the answer, so nobody at a kerb waits on Apps Script. */
+       goes after the answer, so nobody at a kerb waits on Apps Script. Every
+       open app is told too (w2.122.0). */
     const knock = (res, why) => {
-      try { if (ctx && typeof ctx.waitUntil === "function") ctx.waitUntil(pokeSheet(env, why)); }
-      catch (e) {}
+      later(pokeSheet(env, why));
+      if (env.HUB) later(hubPoke(env, why));
       return res;
     };
+    /* A change from the spreadsheet: every open app is told, nothing else. */
+    const told = (res, why) => { if (env.HUB) later(hubPoke(env, why)); return res; };
+
+    /* The line every open app holds (w2.122.0). */
+    if (p.get("ws") && String(request.headers.get("upgrade") || "").toLowerCase() === "websocket") {
+      const stub = hubStub(env);
+      if (!stub) return new Response("no hub", { status: 503 });
+      return stub.fetch(request);
+    }
 
     if (request.method === "OPTIONS") {
       return new Response(null, { headers: {
@@ -14451,7 +14520,7 @@ export default {
         }
         /* A parked reading, from w2.65.0. A run's rule: his name on it means
            his PIN was keyed. */
-        if (action === "handask") return json(await handleHandAsk(env, body));
+        if (action === "handask") return told(json(await handleHandAsk(env, body)), "handask");
         if (action === "parked") {
           const pk = body.parked || {};
           /* No old phone sends this, so a post without the key is not let
@@ -14500,8 +14569,8 @@ export default {
         /* Minting one. Token checked: only the spreadsheet asks for these. */
         if (action === "mint") return await handleMintLink(env, body);
         if (action === "outcome") return await handleOutcome(env, body);
-        if (action === "cleartrips") return await handleClearTrips(env, body);
-        if (action === "sync") return await handleSync(env, body);
+        if (action === "cleartrips") return told(await handleClearTrips(env, body), "cleartrips");
+        if (action === "sync") return told(await handleSync(env, body), "sync");
         /* An alert Apps Script has just emailed, for the coordinators' phones. */
         if (action === "coordAlert") return await handleCoordAlert(env, body);
         /* An email the spreadsheet has just sent, for the Alerts list. */
@@ -14521,11 +14590,11 @@ export default {
         if (action === "dayplan") return json(await dayPlanFor(env, body.sunday));
         if (action === "drained") return await handleDrained(env, body);
         /* A booking edited by hand on the Bus Bookings tab. Token checked. */
-        if (action === "sheetbookings") return await handleSheetBookings(env, body);
+        if (action === "sheetbookings") return told(await handleSheetBookings(env, body), "sheetbookings");
         /* A time typed on the Trip Events tab, from w2.64.0. */
-        if (action === "sheettrips") return await handleSheetTrips(env, body);
+        if (action === "sheettrips") return told(await handleSheetTrips(env, body), "sheettrips");
         /* A parked reading corrected on the Checks tab, from w2.66.0. */
-        if (action === "sheetparked") return await handleSheetParked(env, body);
+        if (action === "sheetparked") return told(await handleSheetParked(env, body), "sheetparked");
         /* Whether a write a phone sent straight to the sheet carried its
            driver's key, from w2.64.0. Only this server holds the keys. */
         if (action === "keyok") {
@@ -14561,5 +14630,11 @@ export default {
     await usedLeftFix(env);
     await rotaPlanFix(env);
     await clockTick(env);
+    /* What the clock itself changes on a Sunday morning (bookings closing at
+       09:30, a run the server ends): every open app told once a minute,
+       07:00 to 14:00 London, from w2.122.0. */
+    if (clockPokeDue(new Date()) && env.HUB) {
+      try { ctx.waitUntil(hubPoke(env, "clock")); } catch (e) {}
+    }
   }
 };

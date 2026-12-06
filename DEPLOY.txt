@@ -1,30 +1,31 @@
 MINIBUS
 =======
-  pages v1.201.0 · server w2.121.0 · sheet v1.158.0
+  pages v1.202.0 · server w2.122.0 · sheet v1.158.0
 
-YOU ARE ON   app v1.200.0 · server w2.121.0 · sheet v1.158.0
-GOING TO     app v1.201.0 · server w2.121.0 · sheet v1.158.0
+YOU ARE ON   app v1.201.0 · server w2.121.0 · sheet v1.158.0
+GOING TO     app v1.202.0 · server w2.122.0 · sheet v1.158.0
 
-Every app asks the server every 5 seconds while it is on screen
-(Asim, 6 Dec 2026).
+Server push (Asim, 6 Dec 2026): changes show in about a second.
 
-Sunday Bus
-1. Bookings, seats and stops every 5 s, all day (was 15 s).
-2. After 09:30: the bus every 5 s and bookings every 5 s, and it never
-   stops asking while on screen (it used to stop once the phone had no
-   booking, its stop was picked up, or the run ended).
+Live server
+1. One Durable Object ("Hub") holds an open line to every app on screen.
+   Added by wrangler.toml on deploy; nothing to do in Cloudflare.
+2. After any change (booking, cancellation, stop tap, coordinator change,
+   rota request, check, parked reading, an edit on the sheet) every line
+   is sent a bare "changed". Nothing personal goes down the line.
+3. Sunday 07:00 to 14:00, once a minute, the server's own clock changes
+   (bookings closing, a run it ends) are told the same way.
 
-Coordinator App
-- Every 5 s (was 30 s). Not while a pop-up or box is in use.
+Sunday Bus, Driver App, Coordinator App
+- Hold the line while on screen; told "changed", ask again at once.
+- A dropped line is tried again after 2, 4, 8 ... 30 seconds.
+- The 5-second asking from v1.201.0 stays underneath.
 
-Driver App
-- First screen, Rota screen and parked mileage every 5 s (was 60 s).
-  Stop list and followed stop stay at 5 s.
-
-A locked phone asks nothing; alerts still reach it.
 Merging is the whole deploy.
 
 CHECKS
-A. Coordinator App, App info: v1.201.0 · w2.121.0 · v1.158.0.
-B. Sunday Bus open, cancel a booking in the Coordinator App: the count
-   changes within about 5 seconds without reopening.
+A. Coordinator App, App info: v1.202.0 · w2.122.0 · v1.158.0.
+   If the server still says w2.121.0 after 10 minutes, the Cloudflare
+   build did not go through: Workers & Pages, minibus-api, Deployments.
+B. Sunday Bus open on one phone, cancel a booking in the Coordinator App
+   on another: the count changes in about a second.

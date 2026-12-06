@@ -61,7 +61,7 @@ function parseCheck() {
          module loader for a syntax check. Everything above it is the whole
          file and is parsed exactly as written. */
       try {
-        new vm.Script(src.replace(/^export default[\s\S]*$/m, ""), { filename: f });
+        new vm.Script(src.replace(/^export default[\s\S]*$/m, "").replace(/^export (class|function|const) /gm, "$1 "), { filename: f });
       } catch (err) {
         a.ok(false, f + " does not parse: " + err.message);
       }

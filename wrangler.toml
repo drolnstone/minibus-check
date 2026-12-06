@@ -26,3 +26,13 @@ database_id = "983098fd-7ac8-443e-b8b3-2822e22a5b7e"
 
 [observability]
 enabled = true
+
+# Server push (w2.122.0): one Durable Object holds the line every open app
+# keeps to this server, and tells them all when something changes.
+[[durable_objects.bindings]]
+name = "HUB"
+class_name = "Hub"
+
+[[migrations]]
+tag = "hub-v1"
+new_sqlite_classes = ["Hub"]

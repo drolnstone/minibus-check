@@ -29,6 +29,9 @@ export function topLevelNames(src) {
        a name that is not actually at module scope is a syntax error that
        would fail the whole run rather than one check. */
     if (/^\s/.test(line)) continue;
+    /* Already exported by the file itself (the Hub class, w2.122.0): naming
+       it again in the generated block is a duplicate export. */
+    if (/^export\s/.test(line)) continue;
     const m = DECL.exec(line) || CONST.exec(line) || CLASS.exec(line);
     if (m) names.add(m[1]);
   }

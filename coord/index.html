@@ -8,7 +8,7 @@
 <meta name="apple-mobile-web-app-title" content="Coordinator App">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
-<!-- BUILD v1.201.0 · THE COORDINATOR'S APP.
+<!-- BUILD v1.202.0 · THE COORDINATOR'S APP.
 
      What the coordinator used to open the spreadsheet for, on his phone: the
      rota, rota requests, bookings, defects, each bus's dates and records (from
@@ -817,7 +817,7 @@ details.more summary{font-size:14px;font-weight:600;color:var(--muted);padding:8
 
 /* Bump with APP_VERSION in index.html, CACHE in sw.js and the passenger
    page's two. One number for every page in the release. */
-var PAGE_VERSION = "v1.201.0";
+var PAGE_VERSION = "v1.202.0";
 
 var CFG = window.CONFIG || {};
 var LIVE = String(CFG.liveEndpoint || "").replace(/\/+$/, "");
@@ -1327,13 +1327,16 @@ function versionHTML(){
 /* The current screen again, from a fresh answer. */
 /* One at a time: at five seconds a slow answer must not stack up behind
    another (v1.201.0). */
-var refreshing = false;
+var refreshing = false, refreshAgain = false;
 function refresh(){
-  if(!pin || !D || refreshing) return;
+  if(!pin || !D) return;
+  /* A change told while one is out goes again after it (v1.202.0). */
+  if(refreshing){ refreshAgain = true; return; }
   var c = current();
   refreshing = true;
   api("load", {}).then(function(out){
     refreshing = false;
+    if(refreshAgain){ refreshAgain = false; setTimeout(refresh, 0); }
     if(!out || !out.ok) return;
     D = out;
     alertsSeen(out.alerts);
@@ -1351,7 +1354,7 @@ function refresh(){
     if(c.name === "runs" && RUNS.sunday) loadRuns(RUNS.sunday);
     var now = current();
     if(now.name === c.name && now.arg === c.arg) paint(c.name, c.arg);
-  }, function(){ refreshing = false; });
+  }, function(){ refreshing = false; refreshAgain = false; });
 }
 
 /* ---- the rota, read ------------------------------------------------------- */
@@ -5089,6 +5092,63 @@ $("signPin").addEventListener("input", function(){
 window.addEventListener("popstate", route);
 
 /* ---- keeping it current, and locking it -------------------------------------------------- */
+
+/* ---- SERVER PUSH (v1.202.0, Asim 6 Dec 2026) --------------------------------
+   One open line to the live server while this page is on screen. The server
+   says "changed" after anything changes, and this page asks again at once
+   for what it already asks for every five seconds. The line carries nothing
+   else. Dropped when the page goes out of sight, opened again when it comes
+   back; a line that breaks is tried again after 2, 4, 8 ... 30 seconds. The
+   five-second asking carries on underneath regardless. */
+var HUB = { ws:null, wait:2000, timer:null, ping:null, at:0, soon:null, was:false };
+function hubUrl(){
+  var base = String(LIVE || "");
+  if(!/^https:\/\//.test(base) || /script\.google/.test(base)) return "";
+  return base.replace(/^https:/, "wss:").replace(/\/+$/, "") + "/?ws=1&app=coord";
+}
+function hubOpen(){
+  if(HUB.ws || HUB.timer || document.hidden || typeof WebSocket === "undefined") return;
+  var url = hubUrl(); if(!url) return;
+  var ws;
+  try{ ws = new WebSocket(url); }catch(e){ hubLater(); return; }
+  HUB.ws = ws;
+  ws.onopen = function(){
+    HUB.wait = 2000;
+    clearInterval(HUB.ping);
+    HUB.ping = setInterval(function(){ try{ if(ws.readyState === 1) ws.send("ping"); }catch(e){} }, 30000);
+    /* Anything missed while the line was down; not on the first opening,
+       which the page's own loading covers. */
+    if(HUB.was) hubChanged();
+    HUB.was = true;
+  };
+  ws.onmessage = function(ev){ if(ev && ev.data !== "pong") hubChanged(); };
+  ws.onclose = function(){ if(HUB.ws === ws){ HUB.ws = null; clearInterval(HUB.ping); hubLater(); } };
+  ws.onerror = function(){ try{ ws.close(); }catch(e){} };
+}
+function hubLater(){
+  if(HUB.timer || document.hidden) return;
+  HUB.timer = setTimeout(function(){ HUB.timer = null; hubOpen(); }, HUB.wait);
+  HUB.wait = Math.min(HUB.wait * 2, 30000);
+}
+function hubShut(){
+  clearTimeout(HUB.timer); HUB.timer = null; clearInterval(HUB.ping);
+  var ws = HUB.ws; HUB.ws = null;
+  if(ws){ ws.onclose = null; try{ ws.close(); }catch(e){} }
+}
+/* Several changes in one breath are one ask. */
+function hubChanged(){
+  if(document.hidden) return;
+  var gap = Date.now() - HUB.at;
+  if(gap < 700){ if(!HUB.soon) HUB.soon = setTimeout(function(){ HUB.soon = null; hubChanged(); }, 700 - gap); return; }
+  HUB.at = Date.now();
+  try{ hubAsk(); }catch(e){}
+}
+document.addEventListener("visibilitychange", function(){ if(document.hidden) hubShut(); else hubOpen(); });
+window.addEventListener("online", function(){ HUB.wait = 2000; if(!HUB.ws){ clearTimeout(HUB.timer); HUB.timer = null; hubOpen(); } });
+function hubAsk(){
+  if(pin && D && !busy && document.visibilityState !== "hidden") refresh();
+}
+hubOpen();
 
 ["pointerdown","keydown"].forEach(function(ev){
   document.addEventListener(ev, function(){ touched = Date.now(); }, true);
