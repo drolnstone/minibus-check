@@ -13,6 +13,8 @@ Live server
 2. After any change (booking, cancellation, stop tap, coordinator change,
    rota request, check, parked reading, an edit on the sheet) every line
    is sent a bare "changed". Nothing personal goes down the line.
+3. Sunday 07:00 to 14:00, once a minute, the server's own clock changes
+   (bookings closing, a run it ends) are told the same way.
 
 Sunday Bus, Driver App, Coordinator App
 - Hold the line while on screen; told "changed", ask again at once.

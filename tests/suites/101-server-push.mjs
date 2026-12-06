@@ -99,6 +99,16 @@ export default async function (root) {
     a.eq(Object.keys(m).sort().join(","), "at,t,what");
   });
 
+  s.test("the clock tells every open app once a minute on a Sunday 07:00-14:00 London, and not otherwise", (a) => {
+    a.ok(mod.clockPokeDue(new Date("2026-12-06T07:00:00Z")));
+    a.ok(mod.clockPokeDue(new Date("2026-12-06T13:59:00Z")));
+    a.not(mod.clockPokeDue(new Date("2026-12-06T14:00:00Z")));
+    a.not(mod.clockPokeDue(new Date("2026-12-06T06:59:00Z")));
+    a.not(mod.clockPokeDue(new Date("2026-12-05T10:00:00Z")));
+    /* Summer time: 07:00 London is 06:00 UTC. */
+    a.ok(mod.clockPokeDue(new Date("2026-06-07T06:00:00Z")));
+  });
+
   s.test("the binding and its migration are in wrangler.toml", (a) => {
     const t = readFileSync(join(root, "wrangler.toml"), "utf8");
     a.ok(/\[\[durable_objects\.bindings\]\]\s*\nname = "HUB"\s*\nclass_name = "Hub"/.test(t));

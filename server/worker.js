@@ -14331,6 +14331,11 @@ export class Hub {
   async webSocketError(ws) { try { ws.close(1011, "error"); } catch (e) {} }
 }
 
+function clockPokeDue(now) {
+  const p = londonParts(now);
+  return p.dow === 0 && p.hh >= 7 && p.hh < 14;
+}
+
 function hubStub(env) {
   if (!env || !env.HUB) return null;
   return env.HUB.get(env.HUB.idFromName("hub"));
@@ -14625,5 +14630,11 @@ export default {
     await usedLeftFix(env);
     await rotaPlanFix(env);
     await clockTick(env);
+    /* What the clock itself changes on a Sunday morning (bookings closing at
+       09:30, a run the server ends): every open app told once a minute,
+       07:00 to 14:00 London, from w2.122.0. */
+    if (clockPokeDue(new Date()) && env.HUB) {
+      try { ctx.waitUntil(hubPoke(env, "clock")); } catch (e) {}
+    }
   }
 };
