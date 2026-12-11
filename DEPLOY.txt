@@ -1,25 +1,17 @@
 MINIBUS
 =======
-  pages v1.206.0 · server w2.125.0 · sheet v1.158.0
+  pages v1.207.0 · server w2.125.0 · sheet v1.158.0
 
-YOU ARE ON   app v1.205.0 · server w2.124.0 · sheet v1.158.0
-GOING TO     app v1.206.0 · server w2.125.0 · sheet v1.158.0
+YOU ARE ON   app v1.206.0 · server w2.125.0 · sheet v1.158.0
+GOING TO     app v1.207.0 · server w2.125.0 · sheet v1.158.0
 
-Audit 6 Dec 2026, points 3, 4, 5 and 6 (Asim, 6 Dec 2026).
-
-Sunday Bus
-1. No "Message (driver)" once the bus is on the road: from Start trip, and
-   all morning for a Trip 2 seat. Before Start trip it stays. The Call for
-   the coordinator stands in its place ("Not on it?", "Still waiting?").
-2. Link preview: "Book your seat on the Church minibus."
-
-Live server
-3. Open apps are told to ask again only after a write the server took.
-4. At most 200 update lines from one address.
+Coordinator App: seats read "8 booked", not "8/16" (Asim, 11 Dec 2026).
+The fraction read like the fuel gauge. On the first-screen Sunday card,
+the Sunday page Seats line, Trip 1 and Trip 2, and the Bookings page.
+Red still when a route is over its seats.
 
 Merging is the whole deploy.
 
 CHECKS
-A. Coordinator App, App info: v1.206.0 · w2.125.0 · v1.158.0.
-B. Next Sunday, a booked phone shows Message (driver) before Start trip
-   and not after it.
+A. Coordinator App, App info: v1.207.0 · w2.125.0 · v1.158.0.
+B. First screen Sunday card: "N booked" beside each driver.
