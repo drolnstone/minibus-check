@@ -1,25 +1,17 @@
 MINIBUS
 =======
-  pages v1.206.0 · server w2.126.0 · sheet v1.158.0
+  pages v1.207.0 · server w2.126.0 · sheet v1.158.0
 
-YOU ARE ON   app v1.206.0 · server w2.125.0 · sheet v1.158.0
-GOING TO     app v1.206.0 · server w2.126.0 · sheet v1.158.0
+YOU ARE ON   app v1.206.0 · server w2.126.0 · sheet v1.158.0
+GOING TO     app v1.207.0 · server w2.126.0 · sheet v1.158.0
 
-Bus used tells the coordinators (Asim, 11 Dec 2026).
-
-Live server
-1. A Bus used entry, from the Driver App or the Coordinator App, goes to
-   every coordinator but whoever saved it: Coordinator App, else Driver
-   App, else email. Title "Bus used". Words, e.g.
-   "YS70 PWE: used 11/12/2026 by Bro Abiodun, taken at 58,281 miles,
-   fuel 5/8 tank." "Saved by (name)." is added when a coordinator keyed
-   it for someone else.
-2. A Bus used entry put right or withdrawn is told the same way, titled
-   "Bus used corrected" or "Bus used withdrawn", ending "Corrected by" or
-   "Withdrawn by" (name). Every other Vehicle Log entry stays quiet.
+Coordinator App: seats read "8 booked", not "8/16" (Asim, 11 Dec 2026).
+The fraction read like the fuel gauge. On the first-screen Sunday card,
+the Sunday page Seats line, Trip 1 and Trip 2, and the Bookings page.
+Red still when a route is over its seats.
 
 Merging is the whole deploy.
 
 CHECKS
-A. Coordinator App, App info: v1.206.0 · w2.126.0 · v1.158.0.
-B. The next Bus used a driver saves comes up on the Coordinator App.
+A. Coordinator App, App info: v1.207.0 · w2.126.0 · v1.158.0.
+B. First screen Sunday card: "N booked" beside each driver.
