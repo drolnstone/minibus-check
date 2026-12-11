@@ -1,9 +1,9 @@
 MINIBUS
 =======
-  pages v1.207.0 · server w2.125.0 · sheet v1.158.0
+  pages v1.207.0 · server w2.126.0 · sheet v1.158.0
 
-YOU ARE ON   app v1.206.0 · server w2.125.0 · sheet v1.158.0
-GOING TO     app v1.207.0 · server w2.125.0 · sheet v1.158.0
+YOU ARE ON   app v1.206.0 · server w2.126.0 · sheet v1.158.0
+GOING TO     app v1.207.0 · server w2.126.0 · sheet v1.158.0
 
 Coordinator App: seats read "8 booked", not "8/16" (Asim, 11 Dec 2026).
 The fraction read like the fuel gauge. On the first-screen Sunday card,
@@ -13,5 +13,5 @@ Red still when a route is over its seats.
 Merging is the whole deploy.
 
 CHECKS
-A. Coordinator App, App info: v1.207.0 · w2.125.0 · v1.158.0.
+A. Coordinator App, App info: v1.207.0 · w2.126.0 · v1.158.0.
 B. First screen Sunday card: "N booked" beside each driver.
