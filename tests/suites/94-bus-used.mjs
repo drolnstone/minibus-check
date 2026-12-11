@@ -4,7 +4,7 @@
    Asim drove a bus on a Tuesday and had nowhere to put it. A weekday trip,
    no check: the Driver App's Bus used, under the signed-in name, or the
    Coordinator App's Record something, Bus used, with who drove. A Vehicle
-   Log entry; nobody told; the next walkaround measured from the mileage
+   Log entry; coordinators told from w2.126.0 (11 Dec 2026); the next walkaround measured from the mileage
    left; the mileage when taken stands in for a Sunday parked reading still
    to come. */
 
@@ -97,7 +97,7 @@ export default async function (root) {
            "That day has not come yet.");
       const ok = await coordAct(env, { done: "2026-11-24", drove: "Bro Solomon", miles: 31590, fuel: "Full" });
       a.ok(ok.ok, JSON.stringify(ok));
-      a.eq(ok.action.words, "YS70 PWE: used 24/11/2026 by Bro Solomon, left at 31,590, fuel Full.");
+      a.eq(ok.action.words, "YS70 PWE: used 24/11/2026 by Bro Solomon, left at 31,590 miles, fuel Full.");
       const load = await J(await post(env, { action: "coord", who: "Bro Asim", pin: PIN, op: "load" }));
       const e = load.vehicles.log[REG][0];
       a.eq(e.what, "Bus used"); a.eq(e.drove, "Bro Solomon"); a.eq(e.source, "Coordinator's app");
@@ -119,7 +119,7 @@ export default async function (root) {
       a.eq(Number(db._one("SELECT * FROM parked WHERE check_id='c1'").miles), 31556, "taken did not stand in for Sunday's parked");
       const left = await coordAct(env, { done: "2026-11-24", drove: "Bro Solomon", miles: 31620, fuel: "", fuelNotNoted: true });
       a.ok(left.ok, JSON.stringify(left));
-      a.eq(left.action.words, "YS70 PWE: used 24/11/2026 by Bro Solomon, left at 31,620, fuel not noted.");
+      a.eq(left.action.words, "YS70 PWE: used 24/11/2026 by Bro Solomon, left at 31,620 miles, fuel not noted.");
       a.eq((await W.parkedLatest(env))[REG].miles, 31620);
       const bad = await J(await post(env, { action: "busused", key, used: { id: "used-0003", reg: REG, day: "2026-11-24",
         taken: 31556, driver: "Bro Asim" } }));
@@ -148,6 +148,44 @@ export default async function (root) {
       const nf = await coordAct(env, { kind: "vfix", corrects: b2, fuel: "", fuelNotNoted: true, why: "Not noted" });
       a.ok(nf.ok, JSON.stringify(nf));
       a.eq(JSON.parse(db._one("SELECT body FROM coord_actions WHERE id=?", "bu-act-" + n).body).fuel, "");
+    });
+  });
+
+  s.test("told from w2.126.0: every coordinator but whoever saved it; put right and withdrawn too", async (a) => {
+    const { db, env } = await fresh();
+    await db.prepare("INSERT INTO drivers (name, role, route, ord, active, pin_hash) VALUES (?,?,?,2,1,?)")
+      .bind("Bro Adesina", "Coordinator", "South", await W.pinHashOf(env, "Bro Adesina", PIN)).run();
+    const mails = () => db._rows("SELECT body FROM coord_actions WHERE kind='mail' ORDER BY rowid").map((r) => JSON.parse(r.body));
+    await atTime(TUE_1900, async () => {
+      const key = await keyOf(env, "Pst Kehinde");
+      const out = await J(await post(env, { action: "busused", key, used: { id: "used-told-1", reg: REG, day: "2026-11-24",
+        taken: 31556, miles: 31590, fuel: "3/8 tank", driver: "Pst Kehinde" } }));
+      a.ok(out.ok, JSON.stringify(out));
+      let m = mails();
+      a.eq(m.length, 1, "the coordinators were not told");
+      a.eq(m[0].title, "Bus used");
+      a.eq(m[0].names.join(","), "Bro Asim,Bro Adesina");
+      a.eq(m[0].body, "YS70 PWE: used 24/11/2026 by Pst Kehinde, taken at 31,556 miles, left at 31,590 miles, fuel 3/8 tank.");
+      const logId = JSON.parse(db._one("SELECT body FROM coord_actions WHERE id='used-told-1'").body).logId;
+      const fix = await coordAct(env, { kind: "vfix", corrects: logId, done: "2026-11-24", drove: "Pst Kehinde", taken: 31556,
+        miles: 31580, fuel: "3/8 tank", why: "Typo" });
+      a.ok(fix.ok, JSON.stringify(fix));
+      m = mails();
+      a.eq(m.length, 2, "the put right was not told");
+      a.eq(m[1].title, "Bus used corrected");
+      a.eq(m[1].names.join(","), "Bro Adesina", "whoever put it right was told");
+      a.eq(m[1].body, "YS70 PWE: used 24/11/2026 by Pst Kehinde, taken at 31,556 miles, left at 31,580 miles, fuel 3/8 tank. Typo. Corrected by Bro Asim.");
+      const id2 = JSON.parse(db._one("SELECT body FROM coord_actions WHERE id=?", "bu-act-" + n).body).logId;
+      const gone = await coordAct(env, { kind: "vfix", corrects: id2, withdraw: true, why: "Not used" });
+      a.ok(gone.ok, JSON.stringify(gone));
+      m = mails();
+      a.eq(m[2] && m[2].title, "Bus used withdrawn");
+      a.eq(m[2].body, "YS70 PWE: used 24/11/2026 by Pst Kehinde. Not used. Withdrawn by Bro Asim.");
+      const own = await coordAct(env, { done: "2026-11-24", drove: "Pst Kehinde", taken: 31600, fuel: "1/2 tank" });
+      a.ok(own.ok, JSON.stringify(own));
+      m = mails();
+      a.eq(m[3] && m[3].body, "YS70 PWE: used 24/11/2026 by Pst Kehinde, taken at 31,600 miles, fuel 1/2 tank. Saved by Bro Asim.");
+      a.eq(m[3].names.join(","), "Bro Adesina");
     });
   });
 
