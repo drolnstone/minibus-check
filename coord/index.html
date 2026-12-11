@@ -8,7 +8,7 @@
 <meta name="apple-mobile-web-app-title" content="Coordinator App">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
-<!-- BUILD v1.208.0 · THE COORDINATOR'S APP.
+<!-- BUILD v1.209.0 · THE COORDINATOR'S APP.
 
      What the coordinator used to open the spreadsheet for, on his phone: the
      rota, rota requests, bookings, defects, each bus's dates and records (from
@@ -359,6 +359,7 @@ h3{font-family:"Barlow Condensed",sans-serif;font-weight:700;font-size:15px;lett
 .leg-who small{display:block;font-weight:400;font-size:13px;color:var(--muted)}
 .leg-who.off{color:var(--stop)}
 .leg-end{display:flex;align-items:center;gap:6px}
+body.reopening #s-sign{visibility:hidden}
 .seats{font-size:13px;color:var(--muted);font-variant-numeric:tabular-nums;white-space:nowrap}   /* "8 booked" in the body font (v1.207.0) */
 /* Plan the rota (v1.179.0) */
 .pl-tiles{list-style:none;margin:0 0 8px;padding:0}
@@ -817,7 +818,7 @@ details.more summary{font-size:14px;font-weight:600;color:var(--muted);padding:8
 
 /* Bump with APP_VERSION in index.html, CACHE in sw.js and the passenger
    page's two. One number for every page in the release. */
-var PAGE_VERSION = "v1.208.0";
+var PAGE_VERSION = "v1.209.0";
 
 var CFG = window.CONFIG || {};
 var LIVE = String(CFG.liveEndpoint || "").replace(/\/+$/, "");
@@ -856,6 +857,8 @@ function isLead(role){
 var NAME_KEY = "coord.name.v1";
 /* Where the driver app leaves a checked PIN for this page to take. */
 var HAND_KEY = "coord.hand.v1";
+/* The sign-in carried over a reload onto a new version (v1.209.0). */
+var RELOAD_KEY = "coord.reload.v1";
 /* And the other way: where this page leaves one for the driver app. */
 var DRIVER_HAND_KEY = "fleet.hand.v1";
 var TZ = "Europe/London";
@@ -1139,11 +1142,22 @@ function handTake(){
   return { name: String(h.name), pin: String(h.pin) };
 }
 
+/* The sign-in a reload onto a new version carried over, taken once, wiped
+   as it is read, and not used if more than a minute old. */
+function reloadTake(){
+  var h = null;
+  try{ h = JSON.parse(sessionStorage.getItem(RELOAD_KEY) || "null"); }catch(e){ h = null; }
+  try{ sessionStorage.removeItem(RELOAD_KEY); }catch(e){}
+  if(!h || !h.name || !/^\d{4,8}$/.test(String(h.pin || ""))) return null;
+  if(!(Date.now() - Number(h.at || 0) < 60000)) return null;
+  return h;
+}
+
 function openAs(n, p, how){
   if(busy) return;
   who = n; pin = p; busy = true;
   $("signGo").disabled = true;
-  say("signSay", how === "carried" ? "Opening…" : "Checking…");
+  say("signSay", (how === "carried" || how === "reload") ? "Opening…" : "Checking…");
   api("load", {}).then(function(out){
     busy = false; $("signGo").disabled = false;
     if(!out || !out.ok){ pin = ""; say("signSay", plain(out && out.error) || "The live server did not open it.", true); focusPin(); return; }
@@ -1154,12 +1168,19 @@ function openAs(n, p, how){
     D = out; touched = Date.now();
     alertsSeen(out.alerts);
     bellLook();
+    document.body.classList.remove("reopening");
     /* Every sign-in opens on the first screen, from v1.140.0 (Asim): never
-       the screen left open before the app was closed or locked. */
-    seq = 0; history.replaceState({ n: 0 }, "", "#home");
+       the screen left open before the app was closed or locked. A reload
+       onto a new version goes back to the same screen, unseen (v1.209.0). */
+    var rl = how === "reload" && RELOADED;
+    if(rl){ HOW = RELOADED.how || "keyed"; touched = RELOADED.touched || Date.now(); }
+    seq = 0; history.replaceState({ n: 0 }, "", rl && /^#[a-z]/.test(RELOADED.hash || "") ? RELOADED.hash : "#home");
     route();
+    if(rl){ var y = Number(RELOADED.y) || 0; RELOADED = null; if(y) window.scrollTo(0, y); }
   }, function(err){
     busy = false; $("signGo").disabled = false;
+    document.body.classList.remove("reopening");
+    if(how === "reload") how = "carried";
     /* No signal is not a wrong PIN, and is said as what it is. A PIN carried
        over from the driver app is kept for the moment the signal is back, so
        the coordinator who tapped across with none lands signed in without
@@ -5602,10 +5623,17 @@ themeApply();
 history.replaceState({ n: 0 }, "", "#home");
 if(LIVE && navigator.onLine === false) outage("off");
 var HAND = handTake();
+var RELOADED = reloadTake();
 /* A PIN left for the driver app and never taken, because that page did not
    load, goes as soon as this page is back. */
 try{ sessionStorage.removeItem(DRIVER_HAND_KEY); }catch(e){}
 route();
+if(RELOADED && LIVE && !HAND){
+  document.body.classList.add("reopening");
+  $("signName").value = RELOADED.name;
+  pinFieldSync();
+  openAs(RELOADED.name, RELOADED.pin, "reload");
+} else RELOADED = null;
 if(HAND && LIVE){
   $("signName").value = HAND.name;
   pinFieldSync();
@@ -5640,15 +5668,33 @@ if("serviceWorker" in navigator){
       });
     }).catch(function(){ /* no worker is not a broken page */ });
   });
-  /* Reload once onto the new copy, and only on the sign-in screen. Signed in,
-     a reload would throw the coordinator out mid-change, because the PIN is
-     never kept; the new copy is there the next time the app is opened. */
-  var swReloaded = false;
-  navigator.serviceWorker.addEventListener("controllerchange", function(){
-    if(!swHadController || swReloaded || pin || busy) return;
+  /* Reload once onto the new copy at a quiet moment (v1.209.0, Asim, 11 Dec
+     2026: "seamlessly, without even noticing"). Signed in, the PIN is carried
+     over the reload in this tab's own session storage, for one minute, and
+     the same screen comes back. Quiet: nothing being sent, no pop-up open,
+     nothing being typed, and the app out of view or untouched 30 seconds. */
+  var swReloaded = false, swFresh = false;
+  function swQuiet(){
+    if(!swFresh || swReloaded || busy || navigator.onLine === false) return;
+    var a = document.activeElement, typing = a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName) && a.value;
+    if(pin){
+      if(SHEET.open || typing) return;
+      if(document.visibilityState !== "hidden" && Date.now() - touched < 30000) return;
+      if(Date.now() - touched > SET.idleMinutes * 60000) return;
+      try{
+        sessionStorage.setItem(RELOAD_KEY, JSON.stringify({ name: who, pin: String(pin), hash: location.hash,
+          y: window.scrollY || 0, how: typeof HOW === "string" ? HOW : "", touched: touched, at: Date.now() }));
+      }catch(e){ return; }
+    } else if(typing) return;
     swReloaded = true;
     location.reload();
+  }
+  navigator.serviceWorker.addEventListener("controllerchange", function(){
+    if(!swHadController) return;
+    swFresh = true; swQuiet();
   });
+  setInterval(swQuiet, 5000);
+  document.addEventListener("visibilitychange", function(){ if(document.visibilityState === "hidden") swQuiet(); });
 }
 </script>
 </body>

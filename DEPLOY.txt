@@ -1,16 +1,19 @@
 MINIBUS
 =======
-  pages v1.208.0 · server w2.126.0 · sheet v1.158.0
+  pages v1.209.0 · server w2.126.0 · sheet v1.158.0
 
-YOU ARE ON   app v1.207.0 · server w2.126.0 · sheet v1.158.0
-GOING TO     app v1.208.0 · server w2.126.0 · sheet v1.158.0
+YOU ARE ON   app v1.208.0 · server w2.126.0 · sheet v1.158.0
+GOING TO     app v1.209.0 · server w2.126.0 · sheet v1.158.0
 
-Coordinator App: "8 of 16 booked" on the Sunday page Seats line, Trip 1
-and Trip 2, and the Bookings page (Asim, 11 Dec 2026). The first-screen
-Sunday card stays "8 booked".
+Coordinator App takes a new version without signing out (Asim, 11 Dec
+2026). At a quiet moment (out of view, or untouched 30 seconds with no
+pop-up open and nothing being typed) it reloads, still signed in, on the
+same screen. Before this, a signed-in app kept the old copy until closed.
 
-Merging is the whole deploy.
+Merging is the whole deploy. This version itself still needs one close
+and reopen; every later one comes in by itself.
 
 CHECKS
-A. Coordinator App, App info: v1.208.0 · w2.126.0 · v1.158.0.
-B. Rota, a Sunday: Seats reads "N of M booked".
+A. Coordinator App, App info: v1.209.0 · w2.126.0 · v1.158.0.
+B. Next merge: leave the app open and signed in; within about two minutes
+   App info shows the new version with no sign-in asked.

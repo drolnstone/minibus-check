@@ -235,6 +235,8 @@ async function page(env, o) {
      is what every check is, unless it is about the question (C50). */
   if (!o.ask) await pg.addInitScript(`try { Object.defineProperty(Notification, "permission", { get: () => window.__perm || "denied", configurable: true }); } catch (e) {}`);
   if (o.theme) await pg.addInitScript(`try { localStorage.setItem("fleet.theme.v1", ${JSON.stringify(o.theme)}); } catch (e) {}`);
+  /* A page an older worker was running, so a new one taking over counts. */
+  if (o.ctl) await pg.addInitScript(`try { Object.defineProperty(navigator.serviceWorker, "controller", { get: () => ({}), configurable: true }); } catch (e) {}`);
   if (o.name) await pg.addInitScript(`try { localStorage.setItem("coord.name.v1", ${JSON.stringify(o.name)}); } catch (e) {}`);
   /* What the driver app's Coordinator button leaves in the tab, as it leaves
      it: once, before this page's own script runs. */
@@ -2868,6 +2870,40 @@ if (want("C68")) {
           rec.t2.join(",") === "N05,N06,S02,N07,N08" && /North, Trip 2/.test(card) && !wide && !p.errs.length,
           JSON.stringify({ trips, after, timeHidden, t2: rec.t2, card: card.slice(-300), wide, errs: p.errs }));
   } catch (e) { stopped("C68", e); }
+  await p.ctx.close();
+}
+
+/* C69 — a new version takes over without signing out (v1.209.0, Asim, 11 Dec
+   2026): not while a pop-up is open and in use; out of view it reloads, still
+   signed in, on the same screen, and the carried PIN is gone from the tab. */
+if (want("C69")) {
+  const w69 = await world();
+  const p = await page(w69.env, { name: "Bro Arthur", ctl: true });
+  try {
+    await p.signIn(PIN);
+    await p.pg.evaluate((k) => { location.hash = "sunday/" + k; }, TODAY);
+    await p.wait(700);
+    await p.pg.evaluate(() => { window.__before = 1; });
+    await p.pg.click('#sundayBody [data-do="stopmove"]');
+    await p.wait(300);
+    await p.pg.evaluate(() => navigator.serviceWorker.dispatchEvent(new Event("controllerchange")));
+    await p.wait(5600);
+    const stayed = await p.pg.evaluate(() => window.__before === 1);
+    await p.pg.click("#sheetNot");
+    await p.wait(200);
+    const nav = p.pg.waitForNavigation({ timeout: 8000 }).catch(() => null);
+    await p.pg.evaluate(() => { Object.defineProperty(document, "visibilityState", { get: () => "hidden", configurable: true });
+                                document.dispatchEvent(new Event("visibilitychange")); });
+    const went = !!(await nav);
+    await p.wait(1500);
+    const state = await p.pg.evaluate(() => ({ hash: location.hash, before: window.__before === 1,
+      left: sessionStorage.getItem("coord.reload.v1"), title: document.getElementById("barTitle").textContent }));
+    const onSunday = await p.on("sunday"), onSign = await p.on("sign");
+    await p.shot("C69-after-update");
+    check("C69", "a new version waits while a pop-up is open; out of view it reloads, signed in, on the same Sunday screen",
+          stayed && went && !state.before && state.hash === "#sunday/" + TODAY && onSunday && !onSign && state.left === null && !p.errs.length,
+          JSON.stringify({ stayed, went, state, onSunday, onSign, errs: p.errs }));
+  } catch (e) { stopped("C69", e); }
   await p.ctx.close();
 }
 
