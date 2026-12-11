@@ -1,25 +1,25 @@
 MINIBUS
 =======
-  pages v1.206.0 · server w2.125.0 · sheet v1.158.0
+  pages v1.206.0 · server w2.126.0 · sheet v1.158.0
 
-YOU ARE ON   app v1.205.0 · server w2.124.0 · sheet v1.158.0
-GOING TO     app v1.206.0 · server w2.125.0 · sheet v1.158.0
+YOU ARE ON   app v1.206.0 · server w2.125.0 · sheet v1.158.0
+GOING TO     app v1.206.0 · server w2.126.0 · sheet v1.158.0
 
-Audit 6 Dec 2026, points 3, 4, 5 and 6 (Asim, 6 Dec 2026).
-
-Sunday Bus
-1. No "Message (driver)" once the bus is on the road: from Start trip, and
-   all morning for a Trip 2 seat. Before Start trip it stays. The Call for
-   the coordinator stands in its place ("Not on it?", "Still waiting?").
-2. Link preview: "Book your seat on the Church minibus."
+Bus used tells the coordinators (Asim, 11 Dec 2026).
 
 Live server
-3. Open apps are told to ask again only after a write the server took.
-4. At most 200 update lines from one address.
+1. A Bus used entry, from the Driver App or the Coordinator App, goes to
+   every coordinator but whoever saved it: Coordinator App, else Driver
+   App, else email. Title "Bus used". Words, e.g.
+   "YS70 PWE: used 11/12/2026 by Bro Abiodun, taken at 58,281 miles,
+   fuel 5/8 tank." "Saved by (name)." is added when a coordinator keyed
+   it for someone else.
+2. A Bus used entry put right or withdrawn is told the same way, titled
+   "Bus used corrected" or "Bus used withdrawn", ending "Corrected by" or
+   "Withdrawn by" (name). Every other Vehicle Log entry stays quiet.
 
 Merging is the whole deploy.
 
 CHECKS
-A. Coordinator App, App info: v1.206.0 · w2.125.0 · v1.158.0.
-B. Next Sunday, a booked phone shows Message (driver) before Start trip
-   and not after it.
+A. Coordinator App, App info: v1.206.0 · w2.126.0 · v1.158.0.
+B. The next Bus used a driver saves comes up on the Coordinator App.

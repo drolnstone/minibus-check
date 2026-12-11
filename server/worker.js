@@ -24,7 +24,7 @@
    which backend served a page without opening anything.
    ========================================================================== */
 
-const SCRIPT_VERSION = "w2.125.0";
+const SCRIPT_VERSION = "w2.126.0";
 
 /* THE SHEET'S OWN VERSION, so both apps can print all three numbers on one
    line and nobody has to open the spreadsheet to find the third.
@@ -10196,11 +10196,18 @@ async function actVlog(env, me, act, id) {
 /* BUS USED, from w2.110.0 (Asim, 25 Nov 2026, after driving a bus on a
    Tuesday with nowhere to put it). A weekday trip on the Vehicle Log: the
    day, who drove, the mileage as the bus was left and the fuel showing, and
-   the mileage when it was taken if noted. Nobody is told (quiet). The next
+   the mileage when it was taken if noted. The next
    walkaround of the bus is measured from it (parkedLatest). A Sunday
    walkaround with no parked reading yet takes the mileage when taken as its
    parked reading, marked as from Bus used, so the Sunday's own miles are
-   not lost in the week's. source: "Driver App" when keyed there. */
+   not lost in the week's. source: "Driver App" when keyed there.
+   Told from w2.126.0 (Asim, 11 Dec 2026: "otherwise it's a silent
+   exercise"): every coordinator but whoever saved it, Coordinator App, else
+   Driver App, else email, titled "Bus used" (changeTell, r.busUsed). */
+function busUsedWords(reg, b) {
+  return reg + ": used " + rnUk(b.done) + " by " + b.drove + (b.taken ? ", taken at " + milesSaid(b.taken) + " miles" : "") +
+         (b.miles ? ", left at " + milesSaid(b.miles) + " miles" : "") + (b.fuel ? ", fuel " + b.fuel : ", fuel not noted") + ".";
+}
 async function actBusUsed(env, me, act, id, reg) {
   const today = londonKey(new Date());
   const done = vlogDay(act.done) || today;
@@ -10242,9 +10249,8 @@ async function actBusUsed(env, me, act, id, reg) {
       }
     } catch (e) {}
   }
-  const words = reg + ": used " + rnUk(done) + " by " + drove + (taken ? ", taken at " + milesSaid(taken) : "") +
-                (miles ? ", left at " + milesSaid(miles) : "") + (fuel ? ", fuel " + fuel : ", fuel not noted") + ".";
-  return { ok: true, sunday: "", body: body, words: words, stmts: stmts, quiet: true };
+  const words = busUsedWords(reg, body);
+  return { ok: true, sunday: "", body: body, words: words, stmts: stmts, busUsed: "Bus used" };
 }
 
 /* A correction or a withdrawal of one entry. The next due date is worked out
@@ -10320,8 +10326,14 @@ async function actVfix(env, me, act, id) {
   body.targets = targets;
   const words = origReg + ": " + orig.what + (withdraw ? " entry withdrawn" : " entry corrected") +
                 (!withdraw && body.next ? ". Next due " + rnUk(body.next) : "") + (why ? ". " + why : "") + ".";
-  /* Bus used is quiet, put right or not. */
-  return { ok: true, sunday: "", body: body, words: words, quiet: orig.what === "Bus used" };
+  /* Bus used put right or withdrawn is told too, from w2.126.0 (Asim, 11 Dec
+     2026), with the figures as they now stand. Other entries stay quiet. */
+  if (orig.what === "Bus used") {
+    const told = withdraw ? origReg + ": used " + rnUk(orig.done) + (orig.drove ? " by " + orig.drove : "") + (why ? ". " + why : "") + (/[.!?]$/.test(why) ? "" : ".")
+                          : busUsedWords(origReg, body) + (why ? " " + why + (/[.!?]$/.test(why) ? "" : ".") : "");
+    return { ok: true, sunday: "", body: body, words: words, busUsed: withdraw ? "Bus used withdrawn" : "Bus used corrected", told: told };
+  }
+  return { ok: true, sunday: "", body: body, words: words, quiet: true };
 }
 
 /* ONE ENTRY PUT RIGHT, once, from w2.112.0 (Asim, 25 Nov 2026). His Bus used
@@ -10648,12 +10660,20 @@ async function changeDriverNames(env, kind, r) {
 }
 
 async function changeTell(env, me, kind, id, r) {
-  if (CHANGE_TOLD.indexOf(kind) === -1 || !r || !r.words || r.quiet) return;
+  if (!r || !r.words || r.quiet) return;
+  if (CHANGE_TOLD.indexOf(kind) === -1 && !r.busUsed) return;
   try {
     /* r.title: a change the server made itself on a coordinator's earlier
-       say-so (the morning only hand back, w2.109.0), not "Change by". */
-    const msg = coordAlertOf({ id: "change-" + id, kind: "change", title: r.title || ("Change by " + me.name),
-                               body: r.words, not: [me.name] });
+       say-so (the morning only hand back, w2.109.0), not "Change by".
+       r.busUsed: a Bus used entry, its put right or withdrawal (w2.126.0),
+       from a driver as often as a coordinator, so titled for what it is;
+       "Saved by" only when who saved it is not who drove. */
+    const low = (n) => String(n || "").trim().toLowerCase();
+    const by = !r.busUsed ? "" : r.busUsed !== "Bus used" ? " " + r.busUsed.slice(9, 10).toUpperCase() + r.busUsed.slice(10) + " by " + me.name + "."
+      : r.body && r.body.drove && low(r.body.drove) !== low(me.name) ? " Saved by " + me.name + "." : "";
+    const msg = coordAlertOf({ id: "change-" + id, kind: "change",
+                               title: r.busUsed || r.title || ("Change by " + me.name),
+                               body: r.busUsed ? (r.told || r.words) + by : r.words, not: [me.name] });
     if (!msg) return;
     await coordLogAdd(env, msg);
     const heard = [];
