@@ -939,7 +939,14 @@ body.no-foot .trip-actions{padding-bottom:calc(10px + var(--safe-b))}
    what tells the two apart. */
 .stop-time{flex:0 0 52px;font-weight:400;font-variant-numeric:tabular-nums}
 .stop-time-eta{font-weight:700}
+/* From v1.218.0 (Asim, 13 Dec 2026): once bookings close the day is planned
+   on the booked stops. Their time, leave Church and Church are bold; a stop
+   nobody booked keeps its timetable time, faint. The next stop's name is
+   bold on its yellow line. */
+.stop-time.is-planned{font-weight:700}
+.stop-time.is-unbooked{opacity:.45}
 .stop-name{flex:1}
+.trip-next .stop-name{font-weight:700}
 .stop-pc{display:block;font-size:12px;color:var(--muted);margin-top:2px}
 /* The same badge, on the one stop he is driving to, when the sheet knows the
    address. Outlined rather than coloured in: it is a way out of the app, not
@@ -1864,7 +1871,7 @@ var QKEY = "fleet.queue.v1";
    whoever is debugging off after the wrong thing entirely. If these three
    ever disagree again, the highest one is the truth and the others were
    forgotten. */
-var APP_VERSION = "v1.217.0";
+var APP_VERSION = "v1.218.0";
 /* How often an open screen asks the live server again (v1.201.0, Asim
    6 Dec 2026: every app as live as it can be). */
 var POLL_LIVE_MS = 5000;
@@ -5889,7 +5896,7 @@ function tripView(route){
   return tripSeen[route] || { id:"", route:route, reg:"", started:0, ended:0,
                               served:{}, skipped:{}, lastAt:0, lastStop:"", offset:null };
 }
-var tripClosed = false, tripCutoff = "";
+var tripClosed = false, tripCutoff = "", tripClosedFor = "";
 /* When this route is timetabled to leave church, "HH:MM", or "" if the Bus
    Stops tab has no Depart row for it. Used only by the too-early guard. */
 var tripDepartWords = "";
@@ -7385,12 +7392,15 @@ function mapHref(where){
    is not drawn beside it. Two times on one row was a question about which
    one to go by. An estimate that happens to equal the timetable is still the
    estimate, and is bold like any other. */
-function stopTimeHtml(s, done){
+function stopTimeHtml(s, done, n, planned){
   var plan = esc(s.time);
+  /* After the close (v1.218.0): bold where booked, faint where nobody is. */
+  var cls = "stop-time";
+  if(planned) cls += (s.depart || s.arrival || n>0) ? " is-planned" : (n===0 ? " is-unbooked" : "");
   /* From v1.97.2 the church arrival takes the estimate too (Asim). */
-  if(done || s.depart) return '<span class="stop-time">'+plan+'</span>';
+  if(done || s.depart) return '<span class="'+cls+'">'+plan+'</span>';
   var at = rotaStopEtas ? rotaStopEtas[s.id] : null;
-  if(!at) return '<span class="stop-time">'+plan+'</span>';
+  if(!at) return '<span class="'+cls+'">'+plan+'</span>';
   return '<span class="stop-time stop-time-eta">'+esc(tripClock(Number(at)))+'</span>';
 }
 
@@ -8039,6 +8049,7 @@ function rotaCountsFetch(route,cb){
            asked about, so they are always taken. Everything below belongs to
            one route. */
         tripClosed  = !!tp.closed;
+        tripClosedFor = String(tp.date||out.date||"");
         tripCutoff  = tp.cutoff||"";
         if(typeof tp.departWords==="string") tripDepartWords=tp.departWords;
 
@@ -8877,6 +8888,8 @@ function rotaPaintStops(){
   /* Counts belong to one Sunday. Showing last week's against this week's
      stops would be worse than showing none at all. */
   var showCounts = rotaStopCountsFor && rotaStopCountsFor===rotaKey(rotaBaseSunday(0));
+  /* Bookings closed for the Sunday these counts are for (v1.218.0). */
+  var dayPlanned = !!(showCounts && tripClosed && tripClosedFor===rotaStopCountsFor);
 
   /* Which route is his. Wanted before the tabs are built, because the tab
      itself now carries the badge. */
@@ -9223,7 +9236,7 @@ function rotaPaintStops(){
       cls+=" pick-row"; dwAttr+=' data-callopen="'+esc(s.id)+'" data-callroute="'+esc(route)+'" role="button" tabindex="0"';
     }
     html+='<div class="'+cls+'"'+dwAttr+'>'+
-            stopTimeHtml(s, done)+
+            stopTimeHtml(s, done, n, dayPlanned)+
             '<span class="stop-name">'+esc(s.stop)+
               (s.arrival?' <b>(arrive)</b>':'')+
               /* The postcode badge becomes the way into a map, but only on
