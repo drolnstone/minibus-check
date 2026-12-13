@@ -1867,7 +1867,7 @@ var QKEY = "fleet.queue.v1";
    whoever is debugging off after the wrong thing entirely. If these three
    ever disagree again, the highest one is the truth and the others were
    forgotten. */
-var APP_VERSION = "v1.214.0";
+var APP_VERSION = "v1.215.0";
 /* How often an open screen asks the live server again (v1.201.0, Asim
    6 Dec 2026: every app as live as it can be). */
 var POLL_LIVE_MS = 5000;
@@ -10099,11 +10099,12 @@ var PICK_FAR_M = 1000;
 function pickDueWhy(s){
   if(pickMovedOn(s)) return "near";
   if(!pickLeft() || !pickCleared(s)) return "";
-  if(pickHere(s)) return "near";
-  var at = pickEta(s);
-  if(!at || Math.round((at - tripNow())/60000) > PICK_CLOSE_MIN) return "";
-  var m = pickFar(s);
-  return (m === null || m <= PICK_FAR_M) ? "eta" : "";
+  /* The Church fence at every stop, from v1.215.0 (Asim, 13 Dec 2026:
+     the Church countdown "started just at the right place"; the stop
+     pop-up came too early on Molyneux Road, three stops 150 m apart). No
+     "a minute away" trigger any more: on that road a minute is two stops.
+     Tapping the yellow line still opens it early. */
+  return pickHere(s) ? "near" : "";
 }
 
 /* STOPPED AT THE NEXT STOP, SO IT LEFT THE LAST ONE, from v1.142.0 (Asim,
@@ -10204,15 +10205,19 @@ function skipHereStop(){
   return Date.now() - skipNear.since >= 3000 ? found : null;
 }
 
+/* Inside the stop's fence, from v1.215.0: the Church fence's rule, 165
+   yards round the pin, counted only when the whole of the fix's margin of
+   error is inside too (geoFenceVerdict "in"). Moving or not, as at Church;
+   the pop-up's buttons wait while the bus moves. */
+var PICK_FENCE_YD = 165;
 function pickHere(s){
   var f = pickFix, ok = false;
   var lat = Number(s && s.lat), lng = Number(s && s.lng);
-  if(f && Date.now() - f.at <= 15000 && f.acc <= PICK_NEAR_M &&
-     f.speed !== null && f.speed <= TRIP_MOVING_MS && !tripMoving() &&
+  if(f && Date.now() - f.at <= 15000 && isFinite(Number(f.acc)) &&
      s && s.lat !== "" && s.lat != null && s.lng !== "" && s.lng != null &&
      isFinite(lat) && isFinite(lng)){
     var m = geoTo(f.lat, f.lng, { lat:lat, lng:lng });
-    ok = m !== null && m <= PICK_NEAR_M;
+    ok = m !== null && geoFenceVerdict(toYards(m), toYards(Number(f.acc)||0), PICK_FENCE_YD) === "in";
   }
   if(!ok){ pickNear = { id:"", since:0 }; return false; }
   if(pickNear.id !== s.id) pickNear = { id:s.id, since:Date.now() };

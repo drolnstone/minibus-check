@@ -815,8 +815,10 @@ if (want("T27")) {
   const early = await pop();
   const rowOpens = await me.pg.evaluate(() => !!document.querySelector('[data-pickopen="N01"]'));
   const rowBtns = await me.pg.evaluate(() => !!document.querySelector('[data-triptap="N01"]'));
-  /* A minute away. */
+  /* A minute away, and inside the stop's fence (v1.215.0: the fence, not
+     the estimate, puts it up). */
   await me.jump(9); await again();
+  for (let i = 0; i < 12; i++) { await me.emit({ lat: 53.4497, lng: -2.9365, acc: 8, speed: 11 }); await me.wait(500); }
   const due = await pop();
   await me.shot("T27-popup");
   await me.wait(11000);
@@ -979,15 +981,17 @@ if (want("T30")) {
   const far = await up();
   /* Long enough to count as moving (4 s), so the bus has left church
      (v1.128.0: the pop-up waits until it has). */
-  for (let i = 0; i < 12; i++) { await me.emit(Object.assign({ acc: 8, speed: 11 }, AT)); await me.wait(500); }
-  const passing = await up();
-  for (let i = 0; i < 8; i++) { await me.emit(Object.assign({ acc: 400, speed: 0 }, AT)); await me.wait(500); }
+  for (let i = 0; i < 12; i++) { await me.emit(Object.assign({ acc: 400, speed: 11 }, AT)); await me.wait(500); }
   const vague = await up();
+  for (let i = 0; i < 8; i++) { await me.emit(Object.assign({ acc: 8, speed: 11 }, AT)); await me.wait(500); }
+  const passing = await up();
   for (let i = 0; i < 8; i++) { await me.emit(Object.assign({ acc: 8, speed: 0 }, AT)); await me.wait(500); }
   const pulled = await up();
   const text = await me.pg.evaluate(() => document.getElementById("pickModal").textContent);
-  check("T30", "a bus ahead of its estimate gets the pickup pop-up when it pulls up at the stop",
-        !far && !passing && !vague && pulled && /Scarisbrick Drive/.test(text) && !me.errs.length,
+  check("T30", "a bus ahead of its estimate gets the pickup pop-up inside the stop's fence",
+        /* From v1.215.0 the Church fence's rule: inside it on a sure fix,
+           moving or not, as the Church countdown; never on a vague fix. */
+        !far && !vague && passing && /Scarisbrick Drive/.test(text) && !me.errs.length,
         JSON.stringify({ far, passing, vague, pulled, errs: me.errs }));
   await me.ctx.close();
 }
@@ -1066,7 +1070,7 @@ if (want("T57")) {
   const dbg = () => me.pg.evaluate(() => ({ id: pickStopId, why: pickWhy, fix: pickFix, served: Object.keys(trip.served||{}), next: pickNext && pickNext.id, t: document.getElementById("pickModal").textContent.slice(0,80) }));
   for (let k = 0; k < 12; k++) { await me.emit({ lat: 53.446071, lng: -2.970485, acc: 8, speed: 11 }); await me.wait(500); }
   const atBedford = await on(); const d1 = await dbg();
-  for (let k = 0; k < 6; k++) { await me.emit({ lat: 53.4428, lng: -2.9702, acc: 8, speed: 11 }); await me.wait(500); }
+  for (let k = 0; k < 10; k++) { await me.emit({ lat: 53.4418, lng: -2.9705, acc: 8, speed: 11 }); await me.wait(500); }
   const nearer = await on();
   check("T57", "the next stop's pop-up waits until the bus is nearer it than the stop just marked",
         tapped && !atBedford && nearer && !me.errs.length, JSON.stringify({ tapped, atBedford, nearer, d1, errs: me.errs }));
