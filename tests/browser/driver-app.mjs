@@ -1930,6 +1930,26 @@ if (want("T65")) {
   await me.ctx.close();
 }
 
+/* T66 — Back on the blue bar for Stops and bookings and the Driving rota
+   (v1.211.0, Asim, 13 Dec 2026); the row above the list is gone. */
+if (want("T66")) {
+  const me = await phone({ clock: "2026-09-27T09:20:00+01:00", world: { checks: okCheck() } });
+  const bar = () => me.pg.evaluate(() => {
+    const b = document.getElementById("dashBack"), s = document.getElementById("stopsBack");
+    return { bar: !!(b && b.offsetParent) ? b.textContent.trim() : "", row: !!(s && s.offsetParent), screen: (document.querySelector(".screen.is-on") || {}).id || "" };
+  });
+  const hub = await bar();
+  await me.click("Stops and bookings", "#s-hub"); await me.wait(1500); await me.close();
+  const stops = await bar();
+  await me.shot("T66-stops-back-on-bar");
+  await me.pg.evaluate(() => document.getElementById("dashBack").click()); await me.wait(800);
+  const after = await bar();
+  check("T66", "Back sits on the blue bar on Stops and bookings, not above the list, and takes him back",
+        hub.bar === "" && stops.screen === "s-stops" && /Home|Back/.test(stops.bar) && !stops.row && after.screen !== "s-stops" && !me.errs.length,
+        JSON.stringify({ hub, stops, after, errs: me.errs }));
+  await me.ctx.close();
+}
+
 await done();
 const bad = results.filter(r => !r.ok);
 console.log("\n  " + results.length + " checks, " + (results.length - bad.length) + " passed, " + bad.length + " failed");
