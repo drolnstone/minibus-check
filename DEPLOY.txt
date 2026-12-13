@@ -1,13 +1,14 @@
 MINIBUS
 =======
-  pages v1.216.0 · server w2.130.0 · sheet v1.159.0
+  pages v1.217.0 · server w2.130.0 · sheet v1.159.0
 
-YOU ARE ON   pages v1.215.0 · server w2.130.0 · sheet v1.159.0
+YOU ARE ON   pages v1.216.0 · server w2.130.0 · sheet v1.159.0
 MERGING      takes you to the line above. Nothing to run by hand.
 
 WHAT CHANGES
-  Driver App: when the iPhone keyboard closes, the bottom bar (Back /
-  Start the check and others) is put back at the bottom of the screen.
+  Driver App, Stops and bookings: the amber seat line under the Start trip
+  buttons ("Rota had ... seats 14 and 12 are booked.") is gone. The buttons
+  stay as they were.
 
 CHECK AFTER MERGING
-  A. App info reads v1.216.0.
+  A. App info reads v1.217.0.

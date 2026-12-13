@@ -916,10 +916,6 @@ body.no-foot .trip-actions{padding-bottom:calc(10px + var(--safe-b))}
 /* Start buttons stack rather than sit side by side: a registration is too
    long to read at half width on a phone, and a driver picking the wrong bus
    here would put the wrong one on the record for the whole morning. */
-/* Under the button, not beside it: it belongs to that one bus. Amber, so it
-   reads as something to weigh rather than something that has gone wrong. */
-.trip-otherbus{margin:-4px 0 8px;padding:0 2px;font-size:13px;line-height:1.4;
-  color:var(--warn)}
 /* The one note on this screen that is about the phone rather than the bus.
    Given its own colour so it does not read as another seat warning. */
 .trip-signin{color:var(--stop)}
@@ -1867,7 +1863,7 @@ var QKEY = "fleet.queue.v1";
    whoever is debugging off after the wrong thing entirely. If these three
    ever disagree again, the highest one is the truth and the others were
    forgotten. */
-var APP_VERSION = "v1.216.0";
+var APP_VERSION = "v1.217.0";
 /* How often an open screen asks the live server again (v1.201.0, Asim
    6 Dec 2026: every app as live as it can be). */
 var POLL_LIVE_MS = 5000;
@@ -2065,70 +2061,10 @@ function busAskClose(){
    given, and there is nothing to say. */
 function busAskNeeded(reg){ return !!myBusToday() && !isMyBus(reg); }
 
-/* What this registration means for today's seats, said under its own button.
-
-   It used to be drawn ONLY under a bus that was not the rota's, on the
-   reasoning that the rota's own bus needed no comment. That reasoning has a
-   hole in it the size of a Sunday: the bus the rota chose can be overbooked
-   too, and when it was, this screen said nothing at all. Eighteen people
-   booked onto a fourteen seat bus is the single most useful thing the app
-   knows at nine in the morning, and it was withheld precisely when the rota
-   had done nothing wrong.
-
-   It also NAMES THE BUS. The old wording opened "Rota had YS70 for South",
-   then continued "18 booked, this bus seats 14" — and "this bus" meant the
-   button it sat under, which is not how it reads on a phone when you are
-   scanning. A coordinator read it as a warning about the bus he was signed in
-   against. A registration cannot be misread that way.
-
-   Still never a block and never a confirm. The check gate already stops a bus
-   that should not run; a driver reaching for the other one has a reason, and
-   the only thing worth telling him is what it costs in seats. */
-/* off is a list of registrations that are NOT available right now: stopped by
-   today's check, or already out on the other route. Without it this happily
-   named a bus four lines above the screen's own note about a bus stopped by
-   today's check: the app contradicting itself on one screen, and pointing a
-   driver at a vehicle a driver had just condemned. Both notes now send him to
-   the coordinator instead of naming a replacement. */
-function busSeatNote(route, reg, off){
-  var s = SEATS[route] || {};
-  if(!reg) return "";
-  var mine   = busSeatsOf(reg);
-  var booked = Number(s.booked) || 0;
-
-  var wrong = !!(s.reg && String(s.reg).toUpperCase() !== String(reg).toUpperCase());
-  var over  = !!(booked && mine && booked > mine);
-
-  /* Silent on an ordinary morning. A line under every button every Sunday is
-     a line nobody reads by October. */
-  if(!wrong && !over) return "";
-
-  var bits = [];
-  if(wrong) bits.push("Rota had " + s.reg + " for " + route + ".");
-
-  if(booked && mine) bits.push(reg + " seats " + mine + " and " + booked + " are booked.");
-  else if(booked)    bits.push(booked + " booked on " + route + ".");
-  else if(mine && wrong) bits.push(reg + " seats " + mine + ".");
-
-  /* Where the rest could go, when another bus in the fleet would take them.
-     Naming it is the only part of this he can act on, and it is the sentence
-     he asked for: the other bus, and what it holds. */
-  if(over){
-    var bar={};
-    (off||[]).forEach(function(r){ if(r) bar[String(r).toUpperCase()]=true; });
-    var best="", bestSeats=0;
-    (BUSES||[]).forEach(function(b){
-      if(!b || !b.reg) return;
-      var R=String(b.reg).toUpperCase();
-      if(R===String(reg).toUpperCase()) return;
-      if(bar[R]) return;                     /* stopped, or out on the other route */
-      if(b.active===false) return;           /* retired, kept on the tab for its history */
-      if((b.seats||0) > bestSeats){ best=b.reg; bestSeats=b.seats||0; }
-    });
-    if(best && bestSeats > mine) bits.push(best + " seats " + bestSeats + ".");
-  }
-  return bits.join(" ");
-}
+/* The seat note that sat under each Start trip button ("Rota had YS70 PWE for
+   North. NH56 FWP seats 14 and 12 are booked.") was taken out in v1.217.0
+   (Asim, 13 Dec 2026): useless and confusing, and the second trip already
+   carries anyone a bus cannot seat. Don't put it back. */
 
 function scriptSeen(out){
   if(!out) return;
@@ -9891,18 +9827,6 @@ function tripBusButtonsHtml(){
     h+='<button class="btn '+(shown===1?"btn-main":"btn-ghost")+(off?" is-off":"")+'" '+
        'data-tripstart="'+esc(v.reg)+'">'+
        (one? startWord : startWord+" \u00B7 "+esc(v.reg))+'</button>';
-    /* Said under the button it belongs to, before he presses it. Never a
-       block and never a confirm: the check gate already stops a bus that
-       should not run, so a driver reaching for the other one has a reason,
-       and the only thing worth telling him is what it costs in seats. */
-    /* Every bus, not only the ones the rota did not pick. busSeatNote is
-       silent unless there is something to say, so the ordinary Sunday still
-       shows a bare button. */
-    /* stopped and taken are worked out a few lines above, for the buttons.
-       The same two facts decide what may be SUGGESTED, or the note would
-       recommend a bus this very screen refuses to draw a button for. */
-    var note = busSeatNote(route, v.reg, stopped.concat(papers, taken?[taken]:[]));
-    if(note) h+='<p class="trip-otherbus">'+esc(note)+'</p>';
   });
 
   /* No register at all: keep a way to start, with no reg on the row. Better
