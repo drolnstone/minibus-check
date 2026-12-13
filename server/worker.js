@@ -24,7 +24,7 @@
    which backend served a page without opening anything.
    ========================================================================== */
 
-const SCRIPT_VERSION = "w2.130.0";
+const SCRIPT_VERSION = "w2.131.0";
 
 /* THE SHEET'S OWN VERSION, so both apps can print all three numbers on one
    line and nobody has to open the spreadsheet to find the third.
@@ -6144,7 +6144,7 @@ async function fitBookingsToStops(env) {
       if (!(r && r.meta && r.meta.changes)) continue;
       n++;
       if (retime && Number(b.seats) > 0) {
-        try { await tellNewTime(env, b, stop, key); } catch (e) {}
+        try { if (!(await timeFixQuiet(env, b, stop))) await tellNewTime(env, b, stop, key); } catch (e) {}
       }
     }
   }
@@ -10406,6 +10406,56 @@ async function usedLeftFix(env) {
   } catch (e) {}
 }
 
+/* EVERY STOP 5 MINUTES EARLIER, once, from w2.131.0 (Asim, 13 Dec 2026):
+   five minutes in hand before Church. Each route's Depart, every pickup and
+   the Arrival move back 5 minutes on the Bus Stops tab, so the timetable
+   gaps stay as they were and the bus is due at Church 10:55. Saved as the
+   Coordinator App saves a stop time, one stop at a time from the top of each
+   route, but quiet: no "Change by", and no "New time at" to passengers
+   (fitBookingsToStops moves each booking's time without telling). Not on a
+   Sunday before 14:00 London. The times it started from are kept first
+   (TIME_FIX_KEY + "_base"), so a run cut short and run again moves no stop
+   twice. Stops switched off are left as they are. */
+const TIME_FIX_KEY = "fix_w2131_times";
+const TIME_FIX_MIN = 5;
+const TIME_FIX_QUIET_MS = 3 * 86400000;
+async function stopTimesFix(env, now) {
+  try {
+    if (await cacheGet(env, TIME_FIX_KEY)) return;
+    const t = londonParts(now || new Date());
+    if (t.dow === 0 && t.hh < 14) return;
+    await ensureCoord(env);
+    let base = await cacheGet(env, TIME_FIX_KEY + "_base");
+    if (!base || !base.times) {
+      const view = await coordStopsView(env);
+      if (!view || !view.stops.length) return;
+      const times = {}, order = [];
+      for (const s of view.stops) {
+        if (!s.active || !/^\d{1,2}:\d{2}$/.test(String(s.time || "").trim())) continue;
+        times[s.id] = s.time;
+        order.push(s.id);
+      }
+      if (!order.length) return;
+      base = { at: Date.now(), times: times, order: order };
+      await cachePut(env, TIME_FIX_KEY + "_base", base).run();
+    }
+    const me = { name: "Bro Asim", server: true };
+    for (const id of base.order) {
+      const out = await coordAct(env, me, { id: "fix-w2131-" + id, kind: "stop", stopId: id, quiet: true,
+        set: { time: hhmmLess(base.times[id], TIME_FIX_MIN) } });
+      const same = out && !out.ok && out.error === "Nothing to change.";
+      if (!out || (!out.ok && !same)) return;
+    }
+    await cachePut(env, TIME_FIX_KEY, Date.now()).run();
+  } catch (e) {}
+}
+/* A booking's time moved by that change alone, in the days after it. */
+async function timeFixQuiet(env, b, stop) {
+  const base = await cacheGet(env, TIME_FIX_KEY + "_base");
+  if (!base || !base.times || Date.now() - (Number(base.at) || 0) > TIME_FIX_QUIET_MS) return false;
+  return hhmmLess(b.sched, TIME_FIX_MIN) === String(stop.time || "");
+}
+
 /* THE ROTA FROM 13 DEC 2026, saved once, from w2.124.0 (Asim, 6 Dec 2026):
    the same four-week cycle from 6 Dec, week 1 being 6 Dec. Pst Kehinde comes
    off it as backup; Bro Moses now alternates routes, every other week, like
@@ -14636,6 +14686,9 @@ async function coordAct(env, me, act) {
   else if (kind === "parked") r = await actParked(env, me, act);
   else return { ok: false, error: "unknown kind" };
   if (!r || !r.ok) return r || { ok: false, error: "refused" };
+  /* The server's own one-off change, told to nobody (w2.131.0). me.server is
+     never set for a coordinator: coordAuth builds me from the drivers table. */
+  if (me && me.server === true && act.quiet === true) r.quiet = true;
 
   const stmts = (r.stmts || []).slice();
   /* A change that lives on this server alone (local) is done as it is made,
@@ -15051,6 +15104,7 @@ export default {
     await sheetVersionLoad(env);
     await usedLeftFix(env);
     await rotaPlanFix(env);
+    await stopTimesFix(env);
     await clockTick(env);
     /* What the clock itself changes on a Sunday morning (bookings closing at
        09:30, a run the server ends): every open app told once a minute,
