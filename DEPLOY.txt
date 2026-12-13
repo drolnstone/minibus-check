@@ -1,24 +1,17 @@
 MINIBUS
 =======
-  pages v1.210.0 · server w2.128.0 · sheet v1.159.0
+  pages v1.211.0 · server w2.128.0 · sheet v1.159.0
 
-YOU ARE ON   app v1.209.0 · server w2.127.0 · sheet v1.158.0
-GOING TO     app v1.210.0 · server w2.128.0 · sheet v1.159.0
+YOU ARE ON   app v1.210.0 · server w2.128.0 · sheet v1.159.0
+GOING TO     app v1.211.0 · server w2.128.0 · sheet v1.159.0
 
-Bookings close at 06:00 on Sunday (Asim, 13 Dec 2026), not 09:30. At the
-close the morning is planned on the booked stops (w2.127.0), and the 07:30
-"Your bus today" carries the planned time. Coordinators can still book
-after 06:00; a changed stop is told once.
+Driver App: Back on the blue bar (Asim, 13 Dec 2026). On Stops and bookings
+and the Driving rota the Back / Home button sits on the right of the blue
+bar, as in the Coordinator App; the row it had above the list is gone.
 
-- Server and sheet close bookings at 06:00; the pages say so.
-- The Sunday 08:00 booking nudge is gone (nothing left to book by then).
-- A second trip for overflow is worked out from 06:01 and passengers told
-  at 07:30 with "Your bus today"; never first worked out after 10:00.
-- From 06:00 until the run is over, a passenger's seat and a message to
-  booked passengers mean today's, not next week's.
-
-Merging is the whole deploy.
+Pages only. Merging is the whole deploy. An open Driver App takes the new
+version at a quiet moment; one mid-run is safest merged after the run.
 
 CHECKS
-A. Coordinator App, App info: v1.210.0 · w2.128.0 · v1.159.0.
-B. Sunday Bus booking page reads "Bookings close Sunday 06:00."
+A. Coordinator App, App info: v1.211.0 · w2.128.0 · v1.159.0.
+B. Driver App, Stops and bookings: Back on the blue bar, top right.

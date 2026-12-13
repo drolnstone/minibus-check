@@ -710,6 +710,12 @@ p.lede{color:var(--muted);margin:0 0 18px;font-size:15px}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 
 /* ---------- rolling driving rota ---------- */
+.dash-back{flex:none;min-height:44px;padding:0 12px;border:1.5px solid var(--dash-dim);border-radius:8px;
+  background:transparent;color:var(--dash-ink);font-family:"Barlow Condensed",sans-serif;font-weight:700;
+  font-size:16px;letter-spacing:.05em;text-transform:uppercase}
+.dash-back[hidden]{display:none}
+.dash-back:active{transform:scale(.98)}
+#s-stops .rota-top,#s-rota .rota-top{display:none}
 .rota-top{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;margin-bottom:14px}
 .rota-back{min-height:44px;padding:0 12px;border:1.5px solid var(--hair);border-radius:8px;background:var(--card);font-family:"Barlow Condensed",sans-serif;font-weight:700;font-size:16px;letter-spacing:.05em;text-transform:uppercase}
 .rota-back:active{transform:scale(.98)}
@@ -1127,6 +1133,9 @@ body.no-foot .trip-actions{padding-bottom:calc(10px + var(--safe-b))}
     <span class="lamps">
       <i class="lamp" id="lampA"></i><i class="lamp" id="lampB"></i><i class="lamp" id="lampC"></i>
     </span>
+    <!-- Back on the bar for Stops and bookings and the Driving rota
+         (v1.211.0, Asim, 13 Dec 2026), as the Coordinator App has it. -->
+    <button class="dash-back" id="dashBack" type="button" hidden></button>
   </div>
   <div class="bar"><i id="bar"></i></div>
   <div class="dash-alert">Do not run<small id="alertText"></small><a class="dash-call" id="dashCall" href="#">Call</a></div>
@@ -1852,7 +1861,7 @@ var QKEY = "fleet.queue.v1";
    whoever is debugging off after the wrong thing entirely. If these three
    ever disagree again, the highest one is the truth and the others were
    forgotten. */
-var APP_VERSION = "v1.210.0";
+var APP_VERSION = "v1.211.0";
 /* How often an open screen asks the live server again (v1.201.0, Asim
    6 Dec 2026: every app as live as it can be). */
 var POLL_LIVE_MS = 5000;
@@ -3431,7 +3440,7 @@ function show(n){
   SCREENS.forEach(function(x){ $("s-"+x).classList.toggle("is-on", x===n); });
   window.scrollTo(0,0);
   syncToTop();
-  paintDash(); paintFoot(); paintLinks();
+  paintDash(); paintFoot(); paintLinks(); dashBackSync();
   if(n==="hub") dwHubStart(); else dwHubStop();
   /* A hand over push opens Stops and bookings (v1.145.0). */
   if(n==="hub" && goStopsWanted && st.driver){ goStopsWanted=false; setTimeout(rotaOpenStops, 0); }
@@ -8819,6 +8828,19 @@ function stopsBackSay(){
   var word = to==="rota" ? "Driving rota" : to==="vehicle" ? "Vehicle check" : to==="sent" ? "Check"
            : to==="pending" ? "Waiting to send" : "Home";
   $("stopsBack").textContent = "\u2039 " + word;
+  dashBackSync();
+}
+
+/* The bar's Back says and does what the screen's own (now hidden) Back does. */
+function dashBackSrc(){
+  return st.screen==="stops" ? $("stopsBack") : st.screen==="rota" ? $("rotaBack") : null;
+}
+function dashBackSync(){
+  var b=$("dashBack"), src=dashBackSrc();
+  if(!b) return;
+  if(!src){ b.hidden=true; return; }
+  b.textContent=src.textContent;
+  b.hidden=false;
 }
 function stopsClose(){
   rotaStopsOpen=false;
@@ -11197,6 +11219,7 @@ $("toCheck").addEventListener("click",function(){
   try{ rotaCountsFetch(function(){ if(st.screen==="vehicle") renderVehicles(); }); }catch(e){}
 });
 $("stopsBack").addEventListener("click",stopsClose);
+$("dashBack").addEventListener("click",function(){ var src=dashBackSrc(); if(src) src.click(); });
 
 
 /* Back to top. The rota carries two years of Sundays, so scrolling out of it
