@@ -8,7 +8,8 @@ MERGING      takes you to the line above. Nothing to run by hand.
 WHAT CHANGES
   Driver App, Stops and bookings: the amber seat line under the Start trip
   buttons ("Rota had ... seats 14 and 12 are booked.") is gone. The buttons
-  stay as they were.
+  stay as they were, except the rota's bus now has a steady green
+  border (same green as "Yours today") when there are two buses to pick.
 
 CHECK AFTER MERGING
   A. App info reads v1.217.0.
