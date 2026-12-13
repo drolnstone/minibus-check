@@ -19,7 +19,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="Sunday Bus">
-<!-- BUILD v1.209.0 · keep in step with CACHE in sw.js and APP_VERSION in the
+<!-- BUILD v1.210.0 · keep in step with CACHE in sw.js and APP_VERSION in the
      driver app. Up here so a raw fetch of this file answers "which copy is
      live?" without running a line of it. -->
 <title>Sunday Bus · RCCG Dominion Assembly Liverpool</title>
@@ -758,7 +758,7 @@ h1{font-family:"Barlow Condensed",sans-serif;font-size:36px;font-weight:700;
    Bump alongside CACHE in sw.js and APP_VERSION in the driver app. All three
    are one number. It is also in a comment in the head of this file, so it can
    be read from the raw source without running anything. */
-var PAGE_VERSION = "v1.209.0";
+var PAGE_VERSION = "v1.210.0";
 
 /* THE OTHER TWO NUMBERS, so all three read at one glance and nobody has to
    open the spreadsheet to find the third.
@@ -2741,7 +2741,7 @@ function paint(){
           '<h2>'+(CLOSED? 'Not coming today?' : 'Not coming?')+'</h2>'+
           '<p>'+(CLOSED
             ? 'You cannot book again today.'
-            : 'You can book again before '+esc(CUTOFF||"Sunday 09:30")+'.')+'</p>'+
+            : 'You can book again before '+esc(CUTOFF||"Sunday 06:00")+'.')+'</p>'+
           '<div class="cancel-row">'+
             '<button type="button" class="btn btn-keep" id="cancelNo">Keep my seat</button>'+
             '<button type="button" class="btn btn-drop" id="cancelYes">Yes, I am not coming</button>'+
@@ -2766,7 +2766,7 @@ function paint(){
      stepper was written. */
   $("foot").innerHTML = (CLOSED
     ? "The Sunday bus for RCCG Dominion Assembly Liverpool."
-    : "<b>Bookings close "+esc(CUTOFF||"Sunday 09:30")+".</b>")+
+    : "<b>Bookings close "+esc(CUTOFF||"Sunday 06:00")+".</b>")+
     identityFoot()+
     /* Not offered to a phone that already has it. */
     (standalone() ? "" : "<br>"+idBtn("idInstall","Add to your phone"))+

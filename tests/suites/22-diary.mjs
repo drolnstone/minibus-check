@@ -34,7 +34,7 @@ import { seedSunday } from "../lib/seed.mjs";
 import { atTime } from "../lib/clock.mjs";
 
 /* Sunday 27 September 2026. North departs 09:52, Grace Rd at 10:15, back at
-   church 11:00. Bookings close 09:30. */
+   church 11:00. Bookings close 06:00 (09:30 until w2.128.0). */
 const TODAY = "2026-09-27";
 const NEXT  = "2026-10-04";
 const DEP   = "2026-09-27T09:52:00+01:00";
@@ -43,7 +43,7 @@ const DEP   = "2026-09-27T09:52:00+01:00";
 const HOURS = [
   ["07:00 before anything",    "2026-09-27T07:00:00+01:00", 0],
   ["07:45 morning message",    "2026-09-27T07:45:00+01:00", 0],
-  ["09:20 ten to the cutoff",  "2026-09-27T09:20:00+01:00", 0],
+  ["05:50 ten to the cutoff",  "2026-09-27T05:50:00+01:00", 0],
   ["09:40 bookings closed",    "2026-09-27T09:40:00+01:00", 0],
   ["09:53 just left church",   "2026-09-27T09:53:00+01:00", 1],
   ["10:10 on its way",         "2026-09-27T10:10:00+01:00", 1],
@@ -108,7 +108,7 @@ export default async function (root) {
   s.test("HE IS TOLD TO BE AT HIS STOP EARLY, ON THE MORNING ITSELF", async (a) => {
     const d = await day(TODAY);
     for (const h of ["07:00 before anything", "07:45 morning message",
-                     "09:20 ten to the cutoff", "09:40 bookings closed"]) {
+                     "05:50 ten to the cutoff", "09:40 bookings closed"]) {
       a.has(d[h].title, "today", h + ": " + d[h].title);
       a.has(d[h].title, "10:15", h + ": " + d[h].title);
       a.has(d[h].body, "early", h + ": " + d[h].body);
@@ -174,8 +174,10 @@ export default async function (root) {
 
   s.test("and inside the last day it is a deadline, not a fact about Sundays", async (a) => {
     const d = await day(null);
-    a.has(d["07:45 morning message"].title, "Last chance");
-    a.has(d["07:45 morning message"].body, "today", "the cutoff is today by then");
+    a.has(d["05:50 ten to the cutoff"].title, "Last chance");
+    a.has(d["05:50 ten to the cutoff"].body, "today", "the cutoff is today by then");
+    /* Closed at 06:00 (w2.128.0): by the morning message it is next week's. */
+    a.hasnt(d["07:45 morning message"].title, "Last chance");
     a.has(d["Wed 18:30 nudge window"].title, "Book your seat",
           "Wednesday is not a last chance: " + d["Wed 18:30 nudge window"].title);
   });
