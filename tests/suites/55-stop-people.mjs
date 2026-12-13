@@ -78,9 +78,17 @@ export default async function (root) {
     a.eq(south.ok, false); a.ok(!south.people, "numbers for a route he is not driving");
   });
 
-  s.test("no run out, or a run ended, gets no number", async (a) => {
+  s.test("before Start trip the rota driver gets his numbers; nobody else does (w2.130.0)", async (a) => {
     const none = await fresh(false);
-    a.eq((await ask(none.env, "Bro Adrian", ADRIAN)).error, "not your run");
+    const mine = await ask(none.env, "Bro Adrian", ADRIAN);
+    a.eq(mine.ok, true, JSON.stringify(mine));
+    a.eq(JSON.stringify(mine.people.N04), JSON.stringify([{ phone: "07700 900456", seats: 1 }]));
+    a.eq((await ask(none.env, "Bro Trevor", TREVOR)).error, "not your run");
+    a.eq((await ask(none.env, "Bro Adrian", ADRIAN, "South")).error, "not your run");
+    a.eq((await ask(none.env, "Bro Adrian", "9999")).ok, false);
+  });
+
+  s.test("a run ended gets no number", async (a) => {
     const ended = await fresh(true, true);
     a.eq((await ask(ended.env, "Bro Adrian", ADRIAN)).error, "not your run");
   });

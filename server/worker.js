@@ -24,7 +24,7 @@
    which backend served a page without opening anything.
    ========================================================================== */
 
-const SCRIPT_VERSION = "w2.129.0";
+const SCRIPT_VERSION = "w2.130.0";
 
 /* THE SHEET'S OWN VERSION, so both apps can print all three numbers on one
    line and nobody has to open the spreadsheet to find the third.
@@ -9294,9 +9294,16 @@ async function handleStopPeople(env, body) {
 
   const key = runSunday();
   const state = await tripState(env, key, route);
-  if (!state.started || state.ended || !sameName(state.driver, row.name)) {
-    return json({ ok: false, error: "not your run" });
+  /* Before Start trip too, from w2.130.0 (Asim, 13 Dec 2026: the driver
+     rings his passengers in advance): the coming Sunday's rota driver on
+     that route, cover first. */
+  let mine = state.started && !state.ended && sameName(state.driver, row.name);
+  if (!mine && !state.started) {
+    let rotaRow = null;
+    try { rotaRow = await getRotaRow(env, key); } catch (e) {}
+    mine = !!rotaRow && !routeCancelled(rotaRow, route) && sameName(rotaDriverFor(rotaRow, route), row.name);
   }
+  if (!mine) return json({ ok: false, error: "not your run" });
 
   const stops = pickupsAndArrivals(await getStops(env));
   const onRoute = {};
