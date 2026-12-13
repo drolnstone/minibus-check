@@ -4,8 +4,12 @@
    are worked back with drive times and their stand, leaving Church the same
    way, and no stop is ever earlier than its timetable time. */
 
+import { join } from "node:path";
 import { Suite } from "../lib/t.mjs";
-import { loadWorker, installGlobals } from "../lib/worker.mjs";
+import { makeDB } from "../lib/d1.mjs";
+import { loadWorker, env as makeEnv, installGlobals } from "../lib/worker.mjs";
+import { seedSunday, seedBookings } from "../lib/seed.mjs";
+import { atTime } from "../lib/clock.mjs";
 
 const KEY = "2026-12-13";
 const LINE = [
@@ -52,6 +56,21 @@ export default async function (root) {
 
   s.test("nobody booked: no plan", (a) => {
     a.eq(W.dayPlanTimes(KEY, LINE, new Set(), {}, SET), null);
+  });
+
+  s.test("a tap on a planned stop is early or late against its planned time, not the booked one", async (a) => {
+    const K = "2026-11-22", TT = (h) => K + "T" + h + ":00Z", at = (h) => new Date(TT(h)).getTime();
+    const db = makeDB(join(root, "server", "schema.sql"));
+    const env = makeEnv(db);
+    await seedSunday(db, K);
+    await seedBookings(db, K, [{ route: "North", stopId: "N01", seats: 2 }]);
+    const n01 = (await W.getStops(env, K)).find((x) => x.id === "N01");
+    const planned = W.hhmmOf(new Date(TT(n01.time)).getTime() + 30 * 60000);
+    await W.cachePut(env, "day_plan", { [K]: { North: { times: { N01: planned }, dep: "", called: ["N01"], frozen: 1 } } }).run();
+    await atTime(TT(planned), () => W.handleTrip(env, { trip: "t1", route: "North", driver: "Bro Adrian", reg: "YS70 PWE",
+      sunday: K, phone: "p1", events: [{ event: "pickup", stopId: "N01", at: at(planned) + 2 * 60000 }] }));
+    const r = db._rows("SELECT off_min, scheduled FROM trip_events WHERE stop_id='N01'")[0] || {};
+    a.eq(Number(r.off_min), 2, JSON.stringify(r));
   });
 
   return s;

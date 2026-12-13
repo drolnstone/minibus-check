@@ -24,7 +24,7 @@
    which backend served a page without opening anything.
    ========================================================================== */
 
-const SCRIPT_VERSION = "w2.128.0";
+const SCRIPT_VERSION = "w2.129.0";
 
 /* THE SHEET'S OWN VERSION, so both apps can print all three numbers on one
    line and nobody has to open the spreadsheet to find the third.
@@ -4097,7 +4097,9 @@ async function handleTrip(env, payload) {
     /* Early or late is from the time the passenger was given when they
        booked, where somebody booked; otherwise from the timetable now. */
     /* Trip 2 of a split route (w2.106.0) from Trip 2's own time. */
-    const anchor = stop ? ((stop.leg === 2 ? "" : promised[stopId]) || stop.time) : "";
+    /* A stop on the day's plan (w2.127.0) from its planned time: 13 Dec 2026
+       measured Scarisbrick from its booked 10:07 and read 34 min late. */
+    const anchor = stop ? ((stop.leg === 2 || stop.planned ? "" : promised[stopId]) || stop.time) : "";
     const sched = anchor ? londonMoment(key, anchor) : null;
     const off = sched ? Math.round((at - sched.getTime()) / 60000) : null;
 
@@ -13398,7 +13400,7 @@ async function coordRuns(env, me, sundayIn) {
           /* The time early or late is measured from: the one on the tap, or
              the one the passenger was given, before today's timetable. */
           const time = (tap && /^\d{1,2}:\d{2}$/.test(String(tap.scheduled || "")) && tap.scheduled) ||
-                       (leg === 2 ? (split.times || {})[s.id] : promised[s.id]) || s.time;
+                       (leg === 2 ? (split.times || {})[s.id] : s.planned ? s.time : promised[s.id]) || s.time;
           /* Skipped (w2.116.0), and whether Go to Church followed. */
           const sk = tr.find((r) => r.event === "skip" && r.stop_id === s.id) || null;
           const gone = tr.find((r) => r.event === "tochurch" && r.stop_id === s.id) || null;

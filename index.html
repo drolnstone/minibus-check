@@ -1861,7 +1861,7 @@ var QKEY = "fleet.queue.v1";
    whoever is debugging off after the wrong thing entirely. If these three
    ever disagree again, the highest one is the truth and the others were
    forgotten. */
-var APP_VERSION = "v1.211.0";
+var APP_VERSION = "v1.212.0";
 /* How often an open screen asks the live server again (v1.201.0, Asim
    6 Dec 2026: every app as live as it can be). */
 var POLL_LIVE_MS = 5000;
@@ -3630,6 +3630,7 @@ function btn(label,cls,fn,dis,why,line){
         if(st.screen === "driver" && !pinGateNeeded() && st.driver.trim()){
           try{ if($("pin")) $("pin").blur(); }catch(e){}
           if(handToCheck){ handToCheck = false; renderVehicles(); show("vehicle"); }
+          else if(handToStops){ handToStops = false; show("hub"); rotaOpenStops(); }
           else show("hub");
         }
       }, 550);
@@ -11169,7 +11170,7 @@ $("toUsed").addEventListener("click",usedOpen);
    check. A no leaves him on this screen with the name in and the PIN box
    saying so, which is where he would have been anyway. */
 var DRIVER_HAND_KEY = "fleet.hand.v1";
-var handToCheck = false;
+var handToCheck = false, handToStops = false;
 
 function driverHandTake(){
   var h = null;
@@ -11187,6 +11188,7 @@ function driverHandTake(){
   if($("driver")) $("driver").value = name;
 
   handToCheck = (h.to === "check");
+  handToStops = (h.to === "stops");
   st.pin = String(h.pin).replace(/\D/g,"").slice(0,4);
   if($("pin")) $("pin").value = st.pin;
   st.pinOk = false;
@@ -11196,6 +11198,7 @@ function driverHandTake(){
      above. He is ready now. */
   if(!pinNeeded() && st.screen === "driver"){
     if(handToCheck){ handToCheck = false; renderVehicles(); show("vehicle"); }
+    else if(handToStops){ handToStops = false; show("hub"); rotaOpenStops(); }
     else show("hub");
   }
 }
@@ -12360,6 +12363,17 @@ if("serviceWorker" in navigator){
     if(swReloaded) return;
     if(!swQuiet()){ setTimeout(swReloadQuiet, 5000); return; }
     swReloaded = true;
+    /* Still signed in after it (v1.212.0, Asim, 13 Dec 2026: the 10:41
+       update signed him out mid-run). The name and PIN go over the reload
+       in this tab's own session storage, for one minute, the way the
+       Coordinator App's Driver app link hands them over, and he comes back
+       to Stops and bookings if that is where he was. */
+    try{
+      if(st.driver && st.driver.trim() && /^\d{4,8}$/.test(String(st.pin||"")) && st.pinOk){
+        sessionStorage.setItem(DRIVER_HAND_KEY, JSON.stringify({ name: st.driver, pin: String(st.pin),
+          to: st.screen === "stops" ? "stops" : "hub", at: Date.now() }));
+      }
+    }catch(e){}
     location.reload();
   };
   navigator.serviceWorker.addEventListener("controllerchange", function(){
