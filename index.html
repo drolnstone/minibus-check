@@ -1861,7 +1861,7 @@ var QKEY = "fleet.queue.v1";
    whoever is debugging off after the wrong thing entirely. If these three
    ever disagree again, the highest one is the truth and the others were
    forgotten. */
-var APP_VERSION = "v1.212.0";
+var APP_VERSION = "v1.213.0";
 /* How often an open screen asks the live server again (v1.201.0, Asim
    6 Dec 2026: every app as live as it can be). */
 var POLL_LIVE_MS = 5000;
@@ -5910,6 +5910,17 @@ function tripSig(){
 
 /* The state to draw a given route from: the live run when it is this one,
    otherwise whatever the board last said about it. */
+/* No Skip on the last booked stop still to call at (v1.213.0, Asim, 13 Dec
+   2026): there is nothing to skip on to, and Nobody here covers it. True
+   when no other booked stop on his route is unmarked and not given up. */
+function skipIsLast(id){
+  var sv = trip.served || {}, sk = trip.skipped || {};
+  return !(rotaStops || []).some(function(s){
+    return s.route === trip.route && s.id !== id && !s.arrival && !s.depart &&
+           (rotaStopCounts[s.id] || 0) > 0 && !sv[s.id] && !(sk[s.id] && sk[s.id].gone);
+  });
+}
+
 function tripView(route){
   if(trip.route===route) return trip;
   return tripSeen[route] || { id:"", route:route, reg:"", started:0, ended:0,
@@ -9282,7 +9293,7 @@ function rotaPaintStops(){
               : '')+
             /* SKIP, on the next stop's own line (v1.196.0, Asim: a button he
                can see, not a tap he has to guess). */
-            (!done&&mayTap&&onThis&&showCounts&&nextStop&&s.id===nextStop.id&&!skips[s.id]
+            (!done&&mayTap&&onThis&&showCounts&&nextStop&&s.id===nextStop.id&&!skips[s.id]&&!skipIsLast(s.id)
               ? '<button class="trip-undo trip-skip" data-tripskip="'+esc(s.id)+'" '+
                 'aria-label="Skip '+esc(s.stop)+'">Skip</button>'
               : '')+
@@ -10279,7 +10290,7 @@ function pickPaint(s){
     h += '<button class="btn btn-tap" type="button" data-pick="pickup">Picked up</button>'+
          '<button class="btn btn-ghost" type="button" data-pick="empty">Nobody here</button>'+
          /* Skip (v1.196.0): not for a stop already skipped once. */
-         (!ask && !(trip.skipped && trip.skipped[s.id])
+         (!ask && !(trip.skipped && trip.skipped[s.id]) && !skipIsLast(s.id)
            ? '<button class="btn btn-ghost" type="button" data-pickskip="1">Skip</button>' : '')+
          '</div>';
     $("pickBody").innerHTML = h;
