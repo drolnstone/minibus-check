@@ -261,9 +261,13 @@ export default async function (root) {
                     pickFix: { lat: 53.3894, lng: -2.8531, acc: 20, at: now } });
     a.eq(c.pickDueWhy(OTTLEY), "");
     c.pickFix = { lat: 53.4135, lng: -2.9455, acc: 20, at: now };
-    a.eq(c.pickDueWhy(OTTLEY), "eta", "within 1 km");
+    /* v1.215.0: the Church fence's rule (pickHere), not the estimate. */
+    a.eq(c.pickDueWhy(OTTLEY), "", "a minute away within 1 km");
+    c.pickHere = () => true;
+    a.eq(c.pickDueWhy(OTTLEY), "near", "inside the stop's fence");
+    c.pickHere = () => false;
     c.pickFix = null;
-    a.eq(c.pickDueWhy(OTTLEY), "eta", "no fix: the estimate alone");
+    a.eq(c.pickDueWhy(OTTLEY), "", "no fix: the estimate no longer puts it up");
   });
 
   s.test("the pop-up: a tap drops the estimates until the server has it", async (a) => {

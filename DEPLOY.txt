@@ -1,16 +1,16 @@
 MINIBUS
 =======
-  pages v1.214.0 · server w2.130.0 · sheet v1.159.0
+  pages v1.215.0 · server w2.130.0 · sheet v1.159.0
 
-YOU ARE ON   pages v1.213.0 · server w2.129.0 · sheet v1.159.0
+YOU ARE ON   pages v1.214.0 · server w2.130.0 · sheet v1.159.0
 MERGING      takes you to the line above. Nothing to run by hand.
 
 WHAT CHANGES
-  Driver App, Stops and bookings: tap any booked stop not yet marked, before
-  or during your run, to see who is booked there with Call passenger and
-  their number. The next stop keeps its pick-up pop-up. Only the rota
-  driver (or cover) for that route sees the numbers.
+  Driver App pick-up pop-up uses the Church fence rule: it comes up once
+  the bus is inside 165 yards of the stop's pin, with the phone's whole
+  margin of error inside too, and nearer that stop than the one just
+  marked. The "a minute away" trigger is gone. Tapping the yellow line
+  still opens it early.
 
 CHECK AFTER MERGING
-  A. App info reads v1.214.0; health report w2.130.0.
-  B. On your route's Stops and bookings, tap a booked stop: its numbers show.
+  A. App info reads v1.215.0.
