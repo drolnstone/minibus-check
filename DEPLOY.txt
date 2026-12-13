@@ -10,6 +10,7 @@ WHAT CHANGES
   buttons ("Rota had ... seats 14 and 12 are booked.") is gone. The buttons
   stay as they were, except the rota's bus now has a steady green
   border (same green as "Yours today") when there are two buses to pick.
+  "Tap each stop as you pull away." under the buttons is gone too.
 
 CHECK AFTER MERGING
   A. App info reads v1.217.0.

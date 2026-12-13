@@ -9888,7 +9888,8 @@ function tripBusButtonsHtml(){
     h+='<p class="trip-note">'+esc(taken)+' is out on '+esc(takenOn)+'.</p>';
   }
 
-  h+='<p class="trip-note">Tap each stop as you pull away.</p>';
+  /* "Tap each stop as you pull away." taken out in v1.217.0: an instruction
+     the screen does not need (Asim, 13 Dec 2026). */
   return h;
 }
 
