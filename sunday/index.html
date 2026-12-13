@@ -19,7 +19,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="Sunday Bus">
-<!-- BUILD v1.217.0 · keep in step with CACHE in sw.js and APP_VERSION in the
+<!-- BUILD v1.218.0 · keep in step with CACHE in sw.js and APP_VERSION in the
      driver app. Up here so a raw fetch of this file answers "which copy is
      live?" without running a line of it. -->
 <title>Sunday Bus · RCCG Dominion Assembly Liverpool</title>
@@ -330,6 +330,11 @@ h1{font-family:"Barlow Condensed",sans-serif;font-size:36px;font-weight:700;
    the bus is out. Same rule as the driver's list. */
 .stop-time{flex:0 0 52px;font-weight:400;font-variant-numeric:tabular-nums;color:var(--accent-ink)}
 .stop-time-eta{font-weight:700}
+/* From v1.218.0 (Asim, 13 Dec 2026): once bookings close the day is planned
+   on the booked stops. Their time is bold; a stop nobody booked keeps its
+   timetable time, faint. Before the close every time is plain. */
+.stop-time.is-planned{font-weight:700}
+.stop-time.is-unbooked{opacity:.45}
 .stop-body{flex:1;min-width:0}
 /* These three stack. As inline spans they ran together into one unreadable
    line, which is what the postcode was doing welded to the stop name. */
@@ -758,7 +763,7 @@ h1{font-family:"Barlow Condensed",sans-serif;font-size:36px;font-weight:700;
    Bump alongside CACHE in sw.js and APP_VERSION in the driver app. All three
    are one number. It is also in a comment in the head of this file, so it can
    be read from the raw source without running anything. */
-var PAGE_VERSION = "v1.217.0";
+var PAGE_VERSION = "v1.218.0";
 
 /* THE OTHER TWO NUMBERS, so all three read at one glance and nobody has to
    open the spreadsheet to find the third.
@@ -2412,7 +2417,17 @@ function paintStopTimes(){
     var est = !!etaId && id===etaId;
     t.textContent = est ? etaWords : st.time;
     t.classList.toggle("stop-time-eta", est);
+    t.className = stopTimeClass(st, est);
   });
+}
+
+/* The time's class on a stop row (v1.218.0): after the close, bold where
+   somebody booked, faint where nobody did. Church is bold too. */
+function stopTimeClass(s, est){
+  var c = "stop-time"+(est ? " stop-time-eta" : "");
+  if(!CLOSED || OFF.indexOf(s.route)>=0 || est) return c;
+  if(s.arrival) return c+" is-planned";
+  return c+((COUNTS[s.id]||0)>0 ? " is-planned" : " is-unbooked");
 }
 
 /* How far off the timetable the run is, in the words the ruling asked for. */
@@ -2663,7 +2678,7 @@ function paint(){
     html+='<button class="stop'+(on?' is-on':'')+
             '" type="button" '+attr+
             (dead?' disabled':'')+' aria-pressed="'+on+'">'+
-            '<span class="stop-time">'+esc(s.time)+'</span>'+
+            '<span class="'+stopTimeClass(s)+'">'+esc(s.time)+'</span>'+
             '<span class="stop-body">'+
               '<span class="stop-name">'+esc(s.stop)+'</span>'+
               (s.postcode?'<span class="stop-pc">'+esc(s.postcode)+'</span>':'')+
@@ -2685,7 +2700,7 @@ function paint(){
     html+='<div class="group-label">Arriving at Church</div>';
     arr.forEach(function(s){
       html+='<div class="stop stop-arrival">'+
-              '<span class="stop-time">'+esc(s.time)+'</span>'+
+              '<span class="'+stopTimeClass(s)+'">'+esc(s.time)+'</span>'+
               '<span class="stop-body"><span class="stop-name">'+esc(s.stop)+'</span>'+
               (s.postcode?'<span class="stop-pc">'+esc(s.postcode)+'</span>':'')+'</span>'+
             '</div>';

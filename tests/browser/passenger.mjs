@@ -468,6 +468,34 @@ if (want("P17")) {
   await me.ctx.close();
 }
 
+/* P18 (v1.218.0, Asim 13 Dec 2026): after the close a booked stop's time is
+   bold, a stop nobody booked is faint, Church bold; before it all plain. */
+if (want("P18")) {
+  const look = async (o) => {
+    const me = await passenger(o);
+    await me.pg.evaluate(() => { const b = document.getElementById("alertAskNot"); if (b) b.click(); });
+    await me.pg.click('[data-route="South"]').catch(() => {});
+    await me.pg.waitForTimeout(500);
+    const r = await me.pg.evaluate(() => {
+      const row = (sel) => { const n = document.querySelector(sel + " .stop-time"); return n ? { w: getComputedStyle(n).fontWeight, o: getComputedStyle(n).opacity } : null; };
+      const free = Array.prototype.find.call(document.querySelectorAll("#body [data-stop], #body [data-watch]"),
+        (b) => /Nobody booked/.test(b.textContent));
+      const f = free && free.querySelector(".stop-time");
+      return { booked: row('[data-stop="S03"],[data-watch="S03"]'), church: row(".stop-arrival"),
+               free: f ? { w: getComputedStyle(f).fontWeight, o: getComputedStyle(f).opacity } : null };
+    });
+    if (o.closed) await me.shot("P18-planned-bold");
+    await me.ctx.close();
+    return r;
+  };
+  const open = await look({});
+  const shut = await look({ closed: true });
+  check("P18", "after the close: booked and Church times bold, unbooked faint; before it plain",
+        open.booked && open.booked.w === "400" && open.free.o === "1" &&
+        shut.booked.w === "700" && shut.church.w === "700" && shut.free.w === "400" && Number(shut.free.o) < 0.6,
+        JSON.stringify({ open, shut }));
+}
+
 const bad = results.filter((r) => !r.ok);
 console.log("\n  " + results.length + " checks, " + (results.length - bad.length) + " passed, " + bad.length + " failed");
 console.log("  photographs in " + OUT);

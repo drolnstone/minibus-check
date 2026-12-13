@@ -1985,6 +1985,35 @@ if (want("T67")) {
   await me.ctx.close();
 }
 
+/* T68 (v1.218.0, Asim 13 Dec 2026): after the close a booked stop's time is
+   bold (leave Church and Church too) and a stop nobody booked is faint;
+   before it all plain. */
+if (want("T68")) {
+  const look = async (closed) => {
+    const world = { checks: okCheck(), closed, etas: { North: {}, South: {} }, trips: { North: null, South: null } };
+    const me = await phone({ clock: "2026-09-27T08:30:00+01:00", world });
+    await me.load(); await me.close(["howDone"]);
+    await me.signIn(); await me.close();
+    await me.toStops(); await me.close(); await me.wait(1200);
+    const r = await me.pg.evaluate(() => [...document.querySelectorAll("#stopsBody .stop-row")].map(row => {
+      const t = row.querySelector(".stop-time"), n = row.querySelector(".stop-n");
+      return { booked: !!(n && n.classList.contains("has")), church: /^Church/.test((row.querySelector(".stop-name") || {}).textContent || ""),
+               w: getComputedStyle(t).fontWeight, o: Number(getComputedStyle(t).opacity) };
+    }));
+    if (closed) await me.shot("T68-planned-bold");
+    const errs = me.errs.slice();
+    await me.ctx.close();
+    return { r, errs };
+  };
+  const open = await look(false), shut = await look(true);
+  const booked = shut.r.filter(x => x.booked), free = shut.r.filter(x => !x.booked && !x.church);
+  check("T68", "after the close: booked and Church times bold, unbooked faint; before it plain",
+        booked.length > 0 && free.length > 0 && booked.every(x => x.w === "700") && free.every(x => x.o < 0.6) &&
+        shut.r.filter(x => x.church).every(x => x.w === "700") &&
+        open.r.every(x => x.w === "400" && x.o === 1) && !open.errs.length && !shut.errs.length,
+        JSON.stringify({ open, shut }));
+}
+
 await done();
 const bad = results.filter(r => !r.ok);
 console.log("\n  " + results.length + " checks, " + (results.length - bad.length) + " passed, " + bad.length + " failed");
