@@ -145,6 +145,8 @@ export default async function (root) {
   s.test("the clock runs it every minute", async (a) => {
     await atTime(AT("09:57"), async () => {
       const { db, env, key } = await live();
+      /* The day's plan (w2.127.0) held off, so the timetable's 09:55 stands. */
+      await W.cachePut(env, "day_plan", { [key]: { North: { frozen: 1 }, South: { frozen: 1 } } }).run();
       await W.clockTick(env);
       a.eq(lastOf(db, PAX_N), "late|" + key + "|North");
     });

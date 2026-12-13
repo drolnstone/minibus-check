@@ -1,19 +1,27 @@
 MINIBUS
 =======
-  pages v1.209.0 · server w2.126.0 · sheet v1.158.0
+  pages v1.209.0 · server w2.127.0 · sheet v1.158.0
 
-YOU ARE ON   app v1.208.0 · server w2.126.0 · sheet v1.158.0
-GOING TO     app v1.209.0 · server w2.126.0 · sheet v1.158.0
+YOU ARE ON   app v1.209.0 · server w2.126.0 · sheet v1.158.0
+GOING TO     app v1.209.0 · server w2.127.0 · sheet v1.158.0
 
-Coordinator App takes a new version without signing out (Asim, 11 Dec
-2026). At a quiet moment (out of view, or untouched 30 seconds with no
-pop-up open and nothing being typed) it reloads, still signed in, on the
-same screen. Before this, a signed-in app kept the old copy until closed.
+Plan the morning from booked stops (Asim, 13 Dec 2026). Once bookings
+have closed, each route is planned on the stops somebody booked. The last
+booked stop keeps its timetable time; each booked stop before it is worked
+back with Google's drive time and its stand; leaving Church the same way.
+No stop is ever earlier than its timetable time. The ETAs, the Driver App,
+the leave-Church alerts and the vehicle check follow the plan.
 
-Merging is the whole deploy. This version itself still needs one close
-and reopen; every later one comes in by itself.
+After 07:30 each stop whose time changed is told once ("Your bus today at
+HH:MM"), and the driver once ("North: Leave Church HH:MM" with the booked
+stops and times). A coordinator booking that adds a stop re-plans it until
+the run starts. Not on a route split into two trips.
+
+Server only. Merging is the whole deploy. Bookings still close 09:30; the
+06:00 close follows in the next PR.
 
 CHECKS
-A. Coordinator App, App info: v1.209.0 · w2.126.0 · v1.158.0.
-B. Next merge: leave the app open and signed in; within about two minutes
-   App info shows the new version with no sign-in asked.
+A. Coordinator App, App info: v1.209.0 · w2.127.0 · v1.158.0.
+B. Within two minutes of the merge on a Sunday morning, passengers whose
+   time changed get "Your bus today at ..." and each driver gets "Leave
+   Church ...".
