@@ -1,18 +1,16 @@
 MINIBUS
 =======
-  pages v1.213.0 · server w2.129.0 · sheet v1.159.0
+  pages v1.214.0 · server w2.130.0 · sheet v1.159.0
 
-YOU ARE ON   app v1.212.0 · server w2.129.0 · sheet v1.159.0
-GOING TO     app v1.213.0 · server w2.129.0 · sheet v1.159.0
+YOU ARE ON   pages v1.213.0 · server w2.129.0 · sheet v1.159.0
+MERGING      takes you to the line above. Nothing to run by hand.
 
-Driver App: Skip only on the next stop's yellow line (Asim, 13 Dec 2026).
-The pick-up pop-up comes when the bus is almost at the stop; a passenger
-asks to be skipped before that. So the pop-up has Call passenger, Picked up
-and Nobody here; Skip stays beside the postcode on the next booked stop,
-every stop including the last.
+WHAT CHANGES
+  Driver App, Stops and bookings: tap any booked stop not yet marked, before
+  or during your run, to see who is booked there with Call passenger and
+  their number. The next stop keeps its pick-up pop-up. Only the rota
+  driver (or cover) for that route sees the numbers.
 
-Pages only. Merging is the whole deploy.
-
-CHECKS
-A. Coordinator App, App info: v1.213.0 · w2.129.0 · v1.159.0.
-B. Next Sunday: pop-up has no Skip; the yellow next stop has Skip.
+CHECK AFTER MERGING
+  A. App info reads v1.214.0; health report w2.130.0.
+  B. On your route's Stops and bookings, tap a booked stop: its numbers show.

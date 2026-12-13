@@ -1529,6 +1529,12 @@ body.no-foot .trip-actions{padding-bottom:calc(10px + var(--safe-b))}
   <div class="rota-sheet pick-sheet" role="dialog" aria-modal="true" aria-labelledby="pickTitle" id="pickBody"></div>
 </div>
 
+<!-- Call ahead, from v1.214.0: a booked stop's line, tapped. Filled by
+     aheadPaint. -->
+<div class="rota-modal pick-modal" id="aheadModal" aria-hidden="true">
+  <div class="rota-sheet pick-sheet" role="dialog" aria-modal="true" aria-labelledby="aheadTitle" id="aheadBody"></div>
+</div>
+
 <!-- The church pop-up, from v1.127.0 (Asim, 17 Oct 2026). Once every booked
      stop is answered: "Do not close or lock until Church", "Church about 10:58",
      kept up to date, then "Due at Church 10:58", and Cancel (v1.129.0). It
@@ -1861,7 +1867,7 @@ var QKEY = "fleet.queue.v1";
    whoever is debugging off after the wrong thing entirely. If these three
    ever disagree again, the highest one is the truth and the others were
    forgotten. */
-var APP_VERSION = "v1.213.0";
+var APP_VERSION = "v1.214.0";
 /* How often an open screen asks the live server again (v1.201.0, Asim
    6 Dec 2026: every app as live as it can be). */
 var POLL_LIVE_MS = 5000;
@@ -3434,6 +3440,7 @@ window.addEventListener("orientationchange", function(){ setTimeout(dashHeightSy
 var goStopsWanted = (location.hash === "#stops");
 if(goStopsWanted){ try{ history.replaceState(null, "", location.pathname + location.search); }catch(e){} }
 function show(n){
+  if(typeof aheadClose==="function") aheadClose();
   /* Just given the default PIN: asked once, on the way to the hub. */
   if(n==="hub" && pinKeepDue()){ pinKeepAsked[st.driver]=true; pinScreenSet("ask"); n="pin"; }
   st.screen=n;
@@ -9241,6 +9248,13 @@ function rotaPaintStops(){
       }
       else if(skips[s.id]) cls+=" trip-skipped";
     }
+    /* Call ahead, from v1.214.0 (Asim, 13 Dec 2026: "tap on a booked stop
+       and see the passengers phone number so they can speak with them in
+       advance"). Any booked stop not yet marked, before or during his own
+       run. The next stop keeps its pop-up, which has Call passenger. */
+    if(!s.arrival && mayTap && n>0 && !done && !view.ended && dwAttr.indexOf("data-pickopen")<0){
+      cls+=" pick-row"; dwAttr+=' data-callopen="'+esc(s.id)+'" data-callroute="'+esc(route)+'" role="button" tabindex="0"';
+    }
     html+='<div class="'+cls+'"'+dwAttr+'>'+
             stopTimeHtml(s, done)+
             '<span class="stop-name">'+esc(s.stop)+
@@ -9344,6 +9358,13 @@ function rotaPaintStops(){
       pickStopId=this.getAttribute("data-pickopen");
       pickWhy="tap";
       pickSync();
+    });
+  });
+
+  Array.prototype.forEach.call(document.querySelectorAll("[data-callopen]"),function(r){
+    r.addEventListener("click",function(e){
+      if(e.target && e.target.closest && e.target.closest("a,button")) return;
+      aheadOpen(this.getAttribute("data-callopen"), this.getAttribute("data-callroute"));
     });
   });
 
@@ -10336,6 +10357,81 @@ function pickFetch(){
 }
 
 setInterval(function(){ if(rotaStopsOpen) pickSync(); }, 10000);
+
+/* ---- call ahead, from v1.214.0 (Asim, 13 Dec 2026) ----------------------
+   A booked stop's line, tapped: who is booked there, with Call passenger,
+   so the driver can ring before he gets there. Same numbers as the pop-up,
+   from the same server call, which allows today's rota driver before Start
+   trip too. */
+var aheadPeople = null, aheadStopId = "", aheadOn = "";
+function aheadRoute(){ return aheadOn; }
+function aheadFetch(route, cb){
+  if(!LIVE_ENDPOINT || !navigator.onLine || pinGateNeeded()){ cb(); return; }
+  callFetch(LIVE_ENDPOINT, {
+    method:"POST", redirect:"follow",
+    headers:{ "Content-Type":"text/plain;charset=utf-8" },
+    body: JSON.stringify({ token: CFG.token||"", action:"stoppeople",
+                           who:{ driver: st.driver, pin: st.pin, route: route } })
+  }, POLL_TIMEOUT)
+    .then(function(r){ return r.text(); })
+    .then(function(t){
+      var out = JSON.parse(t);
+      aheadPeople = { route: route, at: Date.now(),
+                      people: (out && out.ok === true && out.people) ? out.people : {} };
+      cb();
+    })
+    .catch(function(){ cb(); });
+}
+function aheadClose(){
+  var box = $("aheadModal");
+  aheadStopId = "";
+  if(!box) return;
+  box.classList.remove("is-on");
+  box.setAttribute("aria-hidden","true");
+  $("aheadBody").innerHTML = "";
+}
+function aheadPaint(){
+  var s = null, id = aheadStopId;
+  (rotaStops||[]).forEach(function(x){ if(x.id===id) s = x; });
+  if(!s){ aheadClose(); return; }
+  var n = rotaStopCounts[s.id] || 0;
+  var fresh = aheadPeople && aheadPeople.route === aheadRoute();
+  var list = ((fresh && aheadPeople.people[s.id]) || []).filter(function(p){ return p && p.phone; });
+  var h = '<p class="eyebrow">'+esc(s.time)+'</p>'+
+          '<h2 id="aheadTitle">'+esc(s.stop)+'</h2>'+
+          '<p class="pick-n"><b>'+n+(n===1?' person':' people')+'</b> booked</p>'+
+          '<div class="pick-btns">';
+  if(!fresh) h += '<p class="pick-n">Loading…</p>';
+  else if(!list.length) h += '<p class="pick-n">No number</p>';
+  list.forEach(function(p){
+    h += '<button class="btn btn-ghost pick-call" type="button" data-aheadcall="'+esc(pickPhoneHref(p.phone))+'">'+
+           'Call passenger<small>'+esc(p.phone)+(p.seats>1 ? ' · '+p.seats+' seats' : '')+'</small></button>';
+  });
+  h += '<button class="btn btn-ghost" type="button" id="aheadShut">Close</button></div>';
+  var box = $("aheadModal");
+  $("aheadBody").innerHTML = h;
+  Array.prototype.forEach.call(box.querySelectorAll("[data-aheadcall]"), function(b){
+    b.addEventListener("click", function(){
+      if(trip.started && !trip.ended && tripMoving()){ toast("Not while the bus is moving.", true); return; }
+      window.location.href = this.getAttribute("data-aheadcall");
+    });
+  });
+  $("aheadShut").addEventListener("click", aheadClose);
+  box.onclick = function(e){ if(e.target === box) aheadClose(); };
+  box.classList.add("is-on");
+  box.setAttribute("aria-hidden","false");
+}
+function aheadOpen(id, route){
+  aheadStopId = id;
+  aheadOn = route;
+  if(!(aheadPeople && aheadPeople.route === route && Date.now() - aheadPeople.at < 60000)) aheadPeople = null;
+  aheadPaint();
+  if(!aheadPeople) aheadFetch(route, function(){
+    if(aheadStopId !== id) return;
+    if(!aheadPeople) aheadPeople = { route: route, at: 0, people: {} };
+    aheadPaint();
+  });
+}
 
 /* ---- the church pop-up, from v1.127.0 (Asim, 17 Oct 2026) ---------------
    On the phone driving the run, once the last booked stop is answered. The

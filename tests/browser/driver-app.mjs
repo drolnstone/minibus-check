@@ -1953,6 +1953,34 @@ if (want("T66")) {
   await me.ctx.close();
 }
 
+/* T67 — call ahead (v1.214.0, Asim, 13 Dec 2026): before Start trip, a
+   booked stop's line opens who is booked there with Call passenger; Close
+   takes it down. */
+if (want("T67")) {
+  const asked = [];
+  const world = { checks: okCheck(), etas: { North: {}, South: {} }, trips: { North: null, South: null },
+    people: (post) => { asked.push(post.who || {}); return { ok: true, route: "North", people: {
+      N01: [{ phone: "07700 900123", seats: 1 }], N02: [{ phone: "07700 900456", seats: 2 }] } }; } };
+  const me = await phone({ clock: "2026-09-27T08:30:00+01:00", world });
+  await me.load(); await me.close(["howDone"]);
+  await me.signIn(); await me.close();
+  await me.toStops(); await me.close(); await me.wait(1200);
+  const rows = await me.pg.evaluate(() => [...document.querySelectorAll("[data-callopen]")].map(r => r.getAttribute("data-callopen")));
+  await me.pg.evaluate(() => { const r = document.querySelector("[data-callopen]"); if (r) r.click(); });
+  await me.wait(1500);
+  const sheet = await me.pg.evaluate(() => { const m = document.getElementById("aheadModal");
+    return { up: m.classList.contains("is-on"), text: m.textContent.replace(/\s+/g, " ").trim(),
+      calls: [...m.querySelectorAll("[data-aheadcall]")].map(x => x.getAttribute("data-aheadcall")) }; });
+  await me.shot("T67-call-ahead");
+  await me.pg.evaluate(() => document.getElementById("aheadShut").click()); await me.wait(400);
+  const shut = await me.pg.evaluate(() => document.getElementById("aheadModal").classList.contains("is-on"));
+  check("T67", "before Start trip a booked stop's line shows its passengers' numbers with Call passenger",
+        rows.length > 0 && sheet.up && /booked/.test(sheet.text) && sheet.calls.length === 1 && /^tel:07700900/.test(sheet.calls[0]) &&
+        asked.length > 0 && asked[0].route === "North" && !shut && !me.errs.length,
+        JSON.stringify({ rows, sheet, asked, shut, errs: me.errs }));
+  await me.ctx.close();
+}
+
 await done();
 const bad = results.filter(r => !r.ok);
 console.log("\n  " + results.length + " checks, " + (results.length - bad.length) + " passed, " + bad.length + " failed");
