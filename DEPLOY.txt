@@ -1,17 +1,22 @@
 MINIBUS
 =======
-  pages v1.211.0 · server w2.128.0 · sheet v1.159.0
+  pages v1.212.0 · server w2.129.0 · sheet v1.159.0
 
-YOU ARE ON   app v1.210.0 · server w2.128.0 · sheet v1.159.0
-GOING TO     app v1.211.0 · server w2.128.0 · sheet v1.159.0
+YOU ARE ON   app v1.211.0 · server w2.128.0 · sheet v1.159.0
+GOING TO     app v1.212.0 · server w2.129.0 · sheet v1.159.0
 
-Driver App: Back on the blue bar (Asim, 13 Dec 2026). On Stops and bookings
-and the Driving rota the Back / Home button sits on the right of the blue
-bar, as in the Coordinator App; the row it had above the list is gone.
+Two fixes from the 13 Dec run (Asim).
 
-Pages only. Merging is the whole deploy. An open Driver App takes the new
-version at a quiet moment; one mid-run is safest merged after the run.
+1. "Behind schedule" and the estimates go by the day's plan. A stop tap was
+   measured from the time the passenger booked (Scarisbrick 10:07), so a
+   pick up at 10:41 against a planned 10:35 read 34 min late, and every
+   estimate after it was 34 min out (Bedford 11:18).
+2. Driver App stays signed in over an update. Reloading onto a new version
+   carries the name and PIN over in the tab for one minute, as the
+   Coordinator App does, and goes back to Stops and bookings if he was on it.
+
+Merging is the whole deploy. Best merged with no run on the road.
 
 CHECKS
-A. Coordinator App, App info: v1.211.0 · w2.128.0 · v1.159.0.
-B. Driver App, Stops and bookings: Back on the blue bar, top right.
+A. Coordinator App, App info: v1.212.0 · w2.129.0 · v1.159.0.
+B. Next Sunday: "behind schedule" near 0 when on the plan's times.
