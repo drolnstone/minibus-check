@@ -1,16 +1,26 @@
 MINIBUS
 =======
-  pages v1.217.0 · server w2.130.0 · sheet v1.159.0
+  pages v1.217.0 · server w2.131.0 · sheet v1.159.0
 
-YOU ARE ON   pages v1.216.0 · server w2.130.0 · sheet v1.159.0
+YOU ARE ON   pages v1.217.0 · server w2.130.0 · sheet v1.159.0
 MERGING      takes you to the line above. Nothing to run by hand.
 
 WHAT CHANGES
-  Driver App, Stops and bookings: the amber seat line under the Start trip
-  buttons ("Rota had ... seats 14 and 12 are booked.") is gone. The buttons
-  stay as they were, except the rota's bus now has a steady green
-  border (same green as "Yours today") when there are two buses to pick.
-  "Tap each stop as you pull away." under the buttons is gone too.
+  Every stop on the Bus Stops tab moves 5 minutes earlier, once: each
+  route's Depart, every pickup and the Arrival. The gaps between stops stay
+  as they were, so the bus is due at Church at 10:55.
+    North: Depart 09:55 to 09:50 ... Wilburn Street 10:48 to 10:43,
+           Church 11:00 to 10:55.
+    South: Depart 09:50 to 09:45 ... St Andrew Road 10:53 to 10:48,
+           Church 11:00 to 10:55.
+  Saved by the server within a minute of merging (not on a Sunday before
+  14:00), one stop at a time, as the Coordinator App saves a stop time.
+  Nobody is alerted: no "Change by", and no "New time at" to passengers.
+  Bookings already made take the new time without a message. The 06:00
+  day plan, 07:30 "Your bus today", the Wednesday 18:00 duty alert, ETAs
+  and the vehicle check time all follow the new times.
 
 CHECK AFTER MERGING
-  A. App info reads v1.217.0.
+  A. Health report or App info reads server w2.131.0.
+  B. Bus Stops tab: every time 5 minutes earlier, switched-off rows as
+     they were.
