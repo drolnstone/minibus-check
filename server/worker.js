@@ -24,7 +24,7 @@
    which backend served a page without opening anything.
    ========================================================================== */
 
-const SCRIPT_VERSION = "w2.126.0";
+const SCRIPT_VERSION = "w2.127.0";
 
 /* THE SHEET'S OWN VERSION, so both apps can print all three numbers on one
    line and nobody has to open the spreadsheet to find the third.
@@ -1013,6 +1013,9 @@ function segmentSaving(key, ordered, pIdx, qIdx, set) {
   const floor = Math.min(dwell * skipped.length, whole);
   const ceiling = Math.min(set.maxSkipMinutes * skipped.length, whole);
 
+  /* Both on the day's plan (w2.127.0): its times already leave out the
+     stops nobody booked, so there is nothing more to take off. */
+  if (P.planned && Q.planned) return 0;
   const pinned = hasPin(P) && hasPin(Q) && skipped.every(hasPin);
   if (pinned) return clamp(whole - driveMinutes(P, Q, set), floor, ceiling);
 
@@ -1716,6 +1719,8 @@ async function getStops(env, key, opt) {
   let moves = [];
   try { moves = await stopMovesOn(env, k); } catch (e) { moves = []; }
   if (moves.length) list = applyStopMoves(list, moves);
+  /* The day's plan from booked stops (w2.127.0), once bookings have closed. */
+  if (!(opt && opt.noPlan)) { try { list = await applyDayPlansFor(env, k, list); } catch (e) {} }
   /* A second trip for overflow (w2.106.0), unless asked for without it. */
   if (!(opt && opt.noSplit)) { try { list = await applySplitsFor(env, k, list); } catch (e) {} }
   return list;
@@ -4758,6 +4763,10 @@ async function cachedRota(env, from, weeks) {
     const mv = await stopMovesOn(env, runSunday());
     if (mv.length && Array.isArray(out.stops)) out.stops = applyStopMoves(out.stops, mv);
   } catch (e) { /* the shelf as it stands */ }
+  /* And the day's plan from booked stops (w2.127.0). */
+  try {
+    if (Array.isArray(out.stops)) out.stops = await applyDayPlansFor(env, runSunday(), out.stops);
+  } catch (e) { /* the shelf as it stands */ }
   out.from = want;
   out.weeks = n;
 
@@ -6159,6 +6168,7 @@ async function tellNewTime(env, b, stop, key) {
 async function sweeps(env) {
   try { await fitBookingsToStops(env); } catch (e) {}
   try { await sweepTripSplit(env); } catch (e) {}
+  try { await sweepDayPlan(env); } catch (e) {}
   try { await sweepHandBack(env); } catch (e) {}
   try { await wakeCancelled(env); } catch (e) {}
   try { await wakeDrivers(env); } catch (e) {}
@@ -8017,6 +8027,7 @@ function sentTitle(tag, driver, where) {
   if (k === "empty") return pre("Nobody there");
   if (k === "fix") return pre("Corrected after an Undo");
   if (k === "morn") return pre("Your bus today");
+  if (k === "plan") return pre("New time today");
   if (k === "book") return "Book your seat(s) for Sunday";
   if (k === "booked") return "You are booked for Sunday";
   /* Audit 30 Nov 2026 (Asim): the seats and the Sunday, not "Passenger alert". */
@@ -11591,6 +11602,271 @@ async function splitStopMoved(env, key, x, from, to, trip, home) {
 function splitMovedBody(day, route, when, home) {
   return day + ": the " + route + " bus picks you up on its second trip" + (when ? ", about " + when : "") + "." +
          (home ? " After service, the " + home + " bus home." : "");
+}
+
+/* ---- THE DAY'S PLAN FROM BOOKED STOPS, from w2.127.0 -----------------------
+
+   Asim, 13 Dec 2026: bookings close at 06:00, and then the morning is planned
+   on the stops somebody booked. The last booked stop keeps its timetable time.
+   Each booked stop before it is worked back from the next one: Google's drive
+   time between them (the sheet's routeLeg, the same as the live estimate),
+   less its own stand (dwellAt). No stop is ever earlier than its timetable
+   time, only the same or later. Leaving Church is worked back from the first
+   booked stop the same way, never earlier than the Depart row.
+
+   Laid over the timetable in getStops for that Sunday and route, so the
+   "Your bus today" message at 07:30, the estimates, the Driver App, the
+   leave-Church alerts and the vehicle check all follow it. A stop nobody
+   booked takes the later of its own time and the planned stop before it.
+
+   Kept in settings "day_plan" as { sunday: { route: rec } }. Worked out
+   again each minute until the run starts, when the booked stops change (a
+   coordinator booking after 06:00). After 07:30 a stop whose time changed
+   is told once, and the driver once. Not on a route split into two trips,
+   which has its own times. */
+const DAY_PLAN_KEY = "day_plan";
+const DAY_PLAN_KEEP_WEEKS = 8;
+const DAY_PLAN_LEGS_RETRY_MS = 10 * 60000;
+
+async function dayPlanAll(env) {
+  const v = await cacheGet(env, DAY_PLAN_KEY);
+  return v && typeof v === "object" && !Array.isArray(v) ? v : {};
+}
+
+async function dayPlanDay(env, key) {
+  const all = await dayPlanAll(env);
+  return all[key] && typeof all[key] === "object" ? all[key] : null;
+}
+
+async function dayPlanPut(env, key, route, rec) {
+  const all = await dayPlanAll(env);
+  const keep = keyAddWeeks(runSunday(), -DAY_PLAN_KEEP_WEEKS);
+  for (const k of Object.keys(all)) if (k < keep) delete all[k];
+  all[key] = Object.assign({}, all[key] || {});
+  if (rec) all[key][route] = rec; else delete all[key][route];
+  await cachePut(env, DAY_PLAN_KEY, all).run();
+  return rec;
+}
+
+const dayPlanOn = (rec) => !!(rec && rec.times && Object.keys(rec.times).length);
+
+/* The plan laid over the list: planned stops carry planned:true and their
+   timetable time as ttTime. */
+function applyDayPlan(list, route, rec) {
+  if (!dayPlanOn(rec)) return list;
+  const times = rec.times || {};
+  return list.map((s) => {
+    if (s.route !== route) return s;
+    /* The shelf's stops (Driver App) name the row by type. */
+    const dep = s.depart || /^depart/i.test(String(s.type || ""));
+    const arr = s.arrival || /^arriv/i.test(String(s.type || ""));
+    if (dep) return rec.dep ? Object.assign({}, s, { time: rec.dep, ttTime: s.time, planned: true }) : s;
+    if (arr) return s;
+    return times[s.id] ? Object.assign({}, s, { time: times[s.id], ttTime: s.time, planned: true }) : s;
+  });
+}
+
+async function applyDayPlansFor(env, key, list) {
+  const day = await dayPlanDay(env, key);
+  if (!day) return list;
+  let out = list;
+  for (const route of Object.keys(day)) out = applyDayPlan(out, route, day[route]);
+  return out;
+}
+
+/* The pickups somebody booked on the route, in run order, and the Church. */
+function dayPlanChain(line, booked) {
+  const church = line.find((s) => s.arrival) || null;
+  const called = line.filter((s) => !s.depart && !s.arrival && booked.has(String(s.id)));
+  return { church, called };
+}
+
+/* Google's drive times for church > first > ... > last, by liveLegKey. */
+async function dayPlanLegs(env, key, chain) {
+  const steps = [];
+  const pts = [chain.church].concat(chain.called);
+  for (let i = 1; i < pts.length; i++) {
+    const a = pts[i - 1], b = pts[i];
+    if (!a || !b || !hasPin(a) || !hasPin(b)) continue;
+    const at = londonMoment(key, b.time);
+    steps.push({ key: liveLegKey(a, b), from: { lat: a.lat, lng: a.lng }, to: { lat: b.lat, lng: b.lng },
+                 depart: at ? at.getTime() - 15 * 60000 : Date.now() + 60000 });
+  }
+  const legs = {};
+  let ok = true;
+  for (let i = 0; i < steps.length; i += 7) {
+    const part = steps.slice(i, i + 7);
+    let got = null;
+    try {
+      got = await sheetAsk(env, { action: "route", from: part[0].from, to: part[0].to, depart: part[0].depart,
+                                  legs: part.slice(1) }, LIVE_ROUTE_MS);
+    } catch (e) { got = null; }
+    if (got && got.ok === true && got.next && Number(got.next.sec) >= 0) {
+      legs[part[0].key] = Number(got.next.sec);
+      const back = got.legs && typeof got.legs === "object" ? got.legs : {};
+      for (const k of Object.keys(back)) if (back[k] && Number(back[k].sec) >= 0) legs[k] = Number(back[k].sec);
+    }
+    for (const s of part) if (!(s.key in legs)) ok = false;
+  }
+  return { legs, ok };
+}
+
+/* The plan itself, from the timetable, the booked stops and the legs. Pure. */
+function dayPlanTimes(key, line, booked, legs, set) {
+  const { church, called } = dayPlanChain(line, booked);
+  const dep = line.find((s) => s.depart) || null;
+  if (!called.length) return null;
+  const tt = (s) => { const m = londonMoment(key, s.time); return m ? m.getTime() : null; };
+  /* Seconds from a to b: Google's, else the straight-line estimate, else null. */
+  const drive = (a, b) => {
+    const g = legs[liveLegKey(a, b)];
+    if (typeof g === "number" && g >= 0) return g;
+    const d = driveMinutes(a, b, set);
+    return d > 0 ? d * 60 : null;
+  };
+  const at = {};
+  const last = called[called.length - 1];
+  if (tt(last) === null) return null;
+  at[last.id] = tt(last);
+  for (let i = called.length - 2; i >= 0; i--) {
+    const a = called[i], b = called[i + 1];
+    const own = tt(a);
+    if (own === null) return null;
+    const g = drive(a, b);
+    const back = g === null ? own : at[b.id] - (g + dwellAt(set, a)) * 1000;
+    /* Rounded down to the minute, then never earlier than the timetable. */
+    at[a.id] = Math.max(own, Math.floor(back / 60000) * 60000);
+  }
+  let depAt = null;
+  if (dep && tt(dep) !== null) {
+    const first = called[0];
+    const g = church ? drive(church, first) : null;
+    depAt = g === null ? tt(dep) : Math.max(tt(dep), Math.floor((at[first.id] - g * 1000) / 60000) * 60000);
+  }
+  const times = {};
+  let prev = depAt;
+  for (const s of line) {
+    if (s.depart || s.arrival) continue;
+    if (s.id in at) { prev = at[s.id]; times[s.id] = hhmmOf(at[s.id]); continue; }
+    const own = tt(s);
+    if (own === null) continue;
+    const t = prev !== null ? Math.max(own, prev) : own;
+    if (t !== own) times[s.id] = hhmmOf(t);
+  }
+  /* Only what moved: a stop at its own time is left as the timetable has it. */
+  const out = {};
+  for (const id of Object.keys(times)) {
+    const s = line.find((x) => x.id === id);
+    if (s && (s.id in at || times[id] !== s.time)) out[id] = times[id];
+  }
+  return { times: out, dep: depAt !== null ? hhmmOf(depAt) : "", called: called.map((s) => s.id) };
+}
+
+/* The words for the driver: leave Church, then each booked stop and time. */
+function dayPlanDriverBody(line, rec) {
+  const parts = [];
+  for (const id of rec.called || []) {
+    const s = line.find((x) => x.id === id);
+    if (s) parts.push(s.stop + " " + ((rec.times || {})[id] || s.time));
+  }
+  return parts.join(", ") + ".";
+}
+
+/* Every minute on a Sunday from 06:01 until each route's run starts. */
+async function sweepDayPlan(env) {
+  const now = Date.now();
+  const key = londonKey(new Date(now));
+  if (londonParts(new Date(now)).dow !== 0 || key !== runSunday()) return 0;
+  const cut = cutoffMs(key);
+  if (!cut || now < cut + 60000) return 0;
+  const backstop = londonMoment(key, p2(RUN_BACKSTOP_HOUR) + ":" + p2(RUN_BACKSTOP_MIN));
+  if (backstop && now >= backstop.getTime()) return 0;
+
+  const raw = await getStops(env, key, { noSplit: true, noPlan: true });
+  let rotaRow = null;
+  try { rotaRow = await getRotaRow(env, key); } catch (e) {}
+  const day = (await dayPlanDay(env, key)) || {};
+  const booked = await bookedStopIds(env, key);
+  const set = await etaSettings(env);
+  let morning = null;
+  try { morning = await cacheGet(env, "morning_done"); } catch (e) {}
+  const told = !!(morning && morning.key === key);
+  let n = 0;
+
+  for (const route of routeNames(pickupsAndArrivals(raw))) {
+    let rec = day[route] || null;
+    if (rec && rec.frozen) continue;
+    let st = null;
+    try { st = await tripState(env, key, route, "latest"); } catch (e) {}
+    if (st && st.started) {
+      if (rec) await dayPlanPut(env, key, route, Object.assign({}, rec, { frozen: now }));
+      continue;
+    }
+    let split = null;
+    try { split = await splitActive(env, key, route); } catch (e) {}
+    if (routeCancelled(rotaRow, route) || split) {
+      if (rec) await dayPlanPut(env, key, route, null);
+      continue;
+    }
+    const line = stopsOnRoute(raw, route);
+    const chain = dayPlanChain(line, booked);
+    const sig = chain.called.map((s) => s.id + "@" + s.time).join(",");
+    const retry = rec && !rec.legsOk && now - (Number(rec.at) || 0) >= DAY_PLAN_LEGS_RETRY_MS;
+    if (!rec || rec.sig !== sig || retry) {
+      if (!chain.called.length) {
+        rec = await dayPlanPut(env, key, route, { sig, at: now, times: {}, dep: "", called: [], legsOk: true,
+                                                   told: (rec && rec.told) || {}, driverTold: (rec && rec.driverTold) || "" });
+      } else {
+        const got = await dayPlanLegs(env, key, chain);
+        const p = dayPlanTimes(key, line, booked, got.legs, set);
+        if (!p) continue;
+        rec = await dayPlanPut(env, key, route, Object.assign({}, p, {
+          sig, at: now, legsOk: got.ok, legs: got.legs,
+          told: (rec && rec.told) || {}, driverTold: (rec && rec.driverTold) || "",
+          base: rec ? rec.base : (told ? "" : "morning") }));
+      }
+    }
+    if (!told) continue;
+
+    /* After 07:30. A plan made before the morning message went out was
+       carried by it; from then on only a stop whose time has changed is
+       told, once. A plan first made after it is told against the timetable. */
+    const said = Object.assign({}, rec.told || {});
+    if (rec.base === "morning" && !rec.toldInit) {
+      for (const id of rec.called || []) said[id] = (rec.times || {})[id] || "";
+    }
+    let changed = false;
+    for (const id of rec.called || []) {
+      const s = line.find((x) => x.id === id);
+      if (!s) continue;
+      const now2 = (rec.times || {})[id] || s.time;
+      const was = said[id] || s.time;
+      if (now2 === was) { said[id] = now2; continue; }
+      said[id] = now2;
+      changed = true;
+      try {
+        n += await wake(env, await subsAtStop(env, key, id), "plan|" + key + "|" + id + "|" + now2,
+                        { route, stop: s.stop });
+      } catch (e) {}
+    }
+    const dsig = (rec.dep || "") + "|" + (rec.called || []).map((id) => id + "@" + ((rec.times || {})[id] || "")).join(",");
+    const depTT = (line.find((s) => s.depart) || {}).time || "";
+    const driverDue = rec.called && rec.called.length && rec.driverTold !== dsig &&
+                      (rec.base !== "morning" || rec.toldInit) && (changed || rec.driverTold || (rec.dep && rec.dep !== depTT));
+    rec = await dayPlanPut(env, key, route, Object.assign({}, rec, { told: said, toldInit: now,
+                                                                       driverTold: driverDue ? dsig : (rec.driverTold || (rec.base === "morning" ? dsig : "")) }));
+    if (driverDue) {
+      const driver = await splitDriver(env, key, route, rotaRow);
+      if (driver) {
+        try {
+          await tellDriversEach(env, { name: "" },
+            [{ name: driver, title: route + ": Leave Church " + (rec.dep || depTT), body: dayPlanDriverBody(line, rec) }], "plan", false, true);
+          n++;
+        } catch (e) {}
+      }
+    }
+  }
+  return n;
 }
 
 async function actStopMove(env, me, act) {
