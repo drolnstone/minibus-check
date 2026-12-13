@@ -548,7 +548,7 @@ export default async function (root) {
     /* A nudge to book that does not say by when is a nudge to do it later,
        and later is a morning where the list has already gone to the driver. */
     const out = await words(WHEN.wednesdayEvening, async () => {});
-    a.has(out.body, "09:30", "got: " + out.body);
+    a.has(out.body, "06:00", "got: " + out.body);
     a.has(out.body, "Sunday", "got: " + out.body);
   });
 
@@ -566,14 +566,14 @@ export default async function (root) {
        information is the whole message. */
     const out = await words(WHEN.saturdayEvening, async () => {});
     a.eq(out.title, "Last chance to book for Sunday", "got: " + out.title);
-    a.has(out.body, "09:30", "got: " + out.body);
+    a.has(out.body, "06:00", "got: " + out.body);
     a.has(out.body, "tomorrow", "got: " + out.body);
   });
 
   s.test("read on Sunday morning, the same push says today", async (a) => {
     /* From the record, never from the tag. A Saturday push that sat in a
-       tunnel until eight on Sunday must not still be saying tomorrow. */
-    const out = await words("2026-10-04T08:10:00+01:00", async () => {});
+       tunnel until twenty to six on Sunday must not still be saying tomorrow. */
+    const out = await words("2026-10-04T05:40:00+01:00", async () => {});
     a.eq(out.title, "Last chance to book for Sunday", "got: " + out.title);
     a.has(out.body, "today", "got: " + out.body);
     a.hasnt(out.body, "tomorrow", "got: " + out.body);

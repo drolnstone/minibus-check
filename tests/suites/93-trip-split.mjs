@@ -1,10 +1,10 @@
 /* A SECOND TRIP FOR OVERFLOW. 22 November 2026. server w2.106.0.
 
    Asim: a route booked over its bus's seats when bookings close is split at
-   09:31 into Trip 1 (farthest stops first, until the next would not fit) and
+   06:01 into Trip 1 (farthest stops first, until the next would not fit) and
    Trip 2 (the rest), the same bus going back out once Trip 1 has ended at
-   Church. Coordinators and the driver told at 09:31; a coordinator can call
-   it off or move a stop until 09:45; Trip 2's passengers told at 09:45 with
+   Church. Coordinators and the driver told at 06:01; a coordinator can call
+   it off or move a stop until 07:30; Trip 2's passengers told at 07:30 with
    an estimated time; Trip 2 then runs like Trip 1. Also: a morning only hand
    over goes back after the morning's last trip. */
 
@@ -58,18 +58,18 @@ export default async function (root) {
     act: Object.assign({ id: "split-act-" + (++n), kind: "tripsplit" }, a) }));
   const box = async (env) => ((await W.cacheGet(env, W.coordBoxKey("https://push.test/p"))) || []);
 
-  s.test("at 09:31 an overbooked route splits: Trip 1 the farthest stops until full, Trip 2 the rest", async (a) => {
+  s.test("at 06:01 an overbooked route splits: Trip 1 the farthest stops until full, Trip 2 the rest", async (a) => {
     const { env } = await fresh();
-    await atTime(T("09:30"), () => W.sweepTripSplit(env));
-    a.eq((await W.splitDay(env, KEY)), null, "nothing before 09:31");
-    await atTime(T("09:31"), () => W.sweepTripSplit(env));
+    await atTime(T("06:00"), () => W.sweepTripSplit(env));
+    a.eq((await W.splitDay(env, KEY)), null, "nothing before 06:01");
+    await atTime(T("06:01"), () => W.sweepTripSplit(env));
     const day = await W.splitDay(env, KEY);
     a.ok(day && day.North && day.North.t2, JSON.stringify(day));
     a.eq(day.North.t1.join(","), "N01,N02,N03,N04");
     a.eq(day.North.t2.join(","), "N05,N06,N07,N08");
     a.eq(day.North.b1, 15); a.eq(day.North.b2, 7);
     a.eq(day.South.none, "fits", "South fits its bus");
-    const list = await atTime(T("09:32"), () => W.getStops(env));
+    const list = await atTime(T("06:02"), () => W.getStops(env));
     a.eq(ids(list, "North"), "N01,N02,N03,N04", "Trip 1 is the run");
     a.eq(ids(list, "North~2"), "N05,N06,N07,N08");
     a.hasnt(W.routeNames(list).join(","), "~");
@@ -77,28 +77,28 @@ export default async function (root) {
     a.ok(day.North.times.N05 > day.North.dep && day.North.times.N06 >= day.North.times.N05, JSON.stringify(day.North.times));
   });
 
-  s.test("a passenger on Trip 2 is told at 09:45 with a time, and not before", async (a) => {
+  s.test("a passenger on Trip 2 is told at 07:30 with a time, and not before", async (a) => {
     const { env } = await fresh();
-    await atTime(T("09:31"), () => W.sweepTripSplit(env));
-    const before = await atTime(T("09:40"), async () => W.tripPayload(env, "dev", "", "", await W.passengerId(env, PH)));
+    await atTime(T("06:01"), () => W.sweepTripSplit(env));
+    const before = await atTime(T("06:10"), async () => W.tripPayload(env, "dev", "", "", await W.passengerId(env, PH)));
     a.eq(before.trip, 0); a.eq(before.scheduled, "10:39", "the timetable time until told");
     a.eq(before.route, "North");
     a.eq((await box(env)).length, 0);
-    await atTime(T("09:45"), () => W.sweepTripSplit(env));
+    await atTime(T("07:30"), () => W.sweepTripSplit(env));
     const m = await box(env);
     a.eq(m.length, 1, JSON.stringify(m));
     a.eq(m[0].title, "Second trip");
     a.has(m[0].body, "You are on the second trip. Your bus is due about ");
-    const after = await atTime(T("09:46"), async () => W.tripPayload(env, "dev", "", "", await W.passengerId(env, PH)));
+    const after = await atTime(T("07:31"), async () => W.tripPayload(env, "dev", "", "", await W.passengerId(env, PH)));
     a.eq(after.trip, 2);
     a.eq(after.scheduled, (await W.splitDay(env, KEY)).North.times.N05);
-    await atTime(T("09:47"), () => W.sweepTripSplit(env));
+    await atTime(T("07:32"), () => W.sweepTripSplit(env));
     a.eq((await box(env)).length, 1, "told once");
   });
 
   s.test("Trip 1 ends at Church, then Trip 2 is the route's run on its own times", async (a) => {
     const { env } = await fresh();
-    await atTime(T("09:31"), () => W.sweepTripSplit(env));
+    await atTime(T("06:01"), () => W.sweepTripSplit(env));
     await atTime(T("09:52"), () => tap(env, [{ event: "start", at: at("09:52") }]));
     await atTime(T("10:40"), () => tap(env, [{ event: "end", at: at("10:40"), auto: 1 }]));
     const gap = await atTime(T("10:41"), () => W.tripState(env, KEY, "North"));
@@ -124,7 +124,7 @@ export default async function (root) {
 
   s.test("the driver is reminded once, ten minutes after Trip 1 ended", async (a) => {
     const { env } = await fresh();
-    await atTime(T("09:31"), () => W.sweepTripSplit(env));
+    await atTime(T("06:01"), () => W.sweepTripSplit(env));
     await atTime(T("09:52"), () => tap(env, [{ event: "start", at: at("09:52") }]));
     await atTime(T("10:40"), () => tap(env, [{ event: "end", at: at("10:40"), auto: 1 }]));
     await atTime(T("10:49"), () => W.sweepTripSplit(env));
@@ -133,25 +133,25 @@ export default async function (root) {
     a.ok((await W.splitDay(env, KEY)).North.reminded);
   });
 
-  s.test("a coordinator calls it off before 09:45; after 09:45 it stands", async (a) => {
+  s.test("a coordinator calls it off before 07:30; after 07:30 it stands", async (a) => {
     const { env } = await fresh();
-    await atTime(T("09:31"), () => W.sweepTripSplit(env));
-    const moved = await atTime(T("09:35"), () => act(env, { route: "North", op: "move", stopId: "N05" }));
+    await atTime(T("06:01"), () => W.sweepTripSplit(env));
+    const moved = await atTime(T("06:05"), () => act(env, { route: "North", op: "move", stopId: "N05" }));
     a.ok(moved.ok, JSON.stringify(moved));
     a.eq((await W.splitDay(env, KEY)).North.t2.join(","), "N06,N07,N08");
-    const off = await atTime(T("09:36"), () => act(env, { route: "North", op: "stop" }));
+    const off = await atTime(T("06:06"), () => act(env, { route: "North", op: "stop" }));
     a.ok(off.ok, JSON.stringify(off));
-    const list = await atTime(T("09:37"), () => W.getStops(env));
+    const list = await atTime(T("06:07"), () => W.getStops(env));
     a.eq(ids(list, "North"), "N01,N02,N03,N04,N05,N06,N07,N08");
-    await atTime(T("09:45"), () => W.sweepTripSplit(env));
+    await atTime(T("07:30"), () => W.sweepTripSplit(env));
     a.eq((await box(env)).length, 0, "nobody told of a split called off");
-    const late = await atTime(T("09:46"), () => act(env, { route: "North", op: "split" }));
-    a.ok(!late.ok); a.has(late.error, "Passengers were told at 09:45.");
+    const late = await atTime(T("07:31"), () => act(env, { route: "North", op: "split" }));
+    a.ok(!late.ok); a.has(late.error, "Passengers were told at 07:30.");
   });
 
   s.test("morning only: the run goes back after the morning's last trip", async (a) => {
     const { db, env } = await fresh();
-    await atTime(T("09:31"), () => W.sweepTripSplit(env));
+    await atTime(T("06:01"), () => W.sweepTripSplit(env));
     await atTime(T("09:52"), () => tap(env, [{ event: "start", at: at("09:52") }]));
     await W.handBackAdd(env, { sunday: KEY, route: "North", trip: "t1", to: "Bro Moses", back: "Bro Adrian",
                                cover: "", field: "northCover", by: "Bro Asim", at: at("10:00") });
@@ -186,10 +186,10 @@ export default async function (root) {
   const move = async (env, a) => J(await post(env, { action: "coord", who: "Bro Asim", pin: PIN, op: "act",
     act: Object.assign({ id: "mv-act-" + (++n), kind: "stopmove", op: "move" }, a) }));
 
-  s.test("moved onto a split route after 09:45: Trip 2 picked, its passengers told with a time", async (a) => {
+  s.test("moved onto a split route after 07:30: Trip 2 picked, its passengers told with a time", async (a) => {
     const { env } = await freshSouth();
-    await atTime(T("09:31"), () => W.sweepTripSplit(env));
-    await atTime(T("09:45"), () => W.sweepTripSplit(env));
+    await atTime(T("06:01"), () => W.sweepTripSplit(env));
+    await atTime(T("07:30"), () => W.sweepTripSplit(env));
     const none = await atTime(T("10:00"), () => move(env, { stopId: "S02", after: "N06", time: "10:43" }));
     a.ok(!none.ok); a.eq(none.error, "Pick Trip 1 or Trip 2.");
     const r = await atTime(T("10:00"), () => move(env, { stopId: "S02", after: "N06", trip: 2 }));
@@ -207,29 +207,29 @@ export default async function (root) {
     a.eq(p.trip, 2); a.eq(p.route, "North"); a.eq(p.scheduled, rec.times.S02);
   });
 
-  s.test("moved onto Trip 2 before 09:45: told once, at 09:45; the card cannot swap it", async (a) => {
+  s.test("moved onto Trip 2 before 07:30: told once, at 07:30; the card cannot swap it", async (a) => {
     const { env } = await freshSouth();
-    await atTime(T("09:31"), () => W.sweepTripSplit(env));
-    const r = await atTime(T("09:35"), () => move(env, { stopId: "S02", after: "", trip: 2 }));
+    await atTime(T("06:01"), () => W.sweepTripSplit(env));
+    const r = await atTime(T("06:05"), () => move(env, { stopId: "S02", after: "", trip: 2 }));
     a.ok(r.ok, JSON.stringify(r));
-    a.eq((await box(env)).length, 0, "not before 09:45");
-    const sw = await atTime(T("09:36"), () => act(env, { route: "North", op: "move", stopId: "S02" }));
+    a.eq((await box(env)).length, 0, "not before 07:30");
+    const sw = await atTime(T("06:06"), () => act(env, { route: "North", op: "move", stopId: "S02" }));
     a.ok(!sw.ok); a.has(sw.error, "Put it back");
-    await atTime(T("09:45"), () => W.sweepTripSplit(env));
+    await atTime(T("07:30"), () => W.sweepTripSplit(env));
     const m = await box(env);
     a.eq(m.length, 1, JSON.stringify(m));
     a.eq(m[0].title, "North bus at Vicar Rd");
     a.has(m[0].body, "on its second trip, about ");
-    await atTime(T("09:46"), () => W.sweepTripSplit(env));
+    await atTime(T("07:31"), () => W.sweepTripSplit(env));
     a.eq((await box(env)).length, 1, "once");
   });
 
   s.test("moved onto Trip 1 of a split route: typed time, told at once; Put back takes it off", async (a) => {
     const { env } = await freshSouth();
-    await atTime(T("09:31"), () => W.sweepTripSplit(env));
-    const bad = await atTime(T("09:40"), () => move(env, { stopId: "S02", after: "N05", trip: 1, time: "10:40" }));
+    await atTime(T("06:01"), () => W.sweepTripSplit(env));
+    const bad = await atTime(T("06:10"), () => move(env, { stopId: "S02", after: "N05", trip: 1, time: "10:40" }));
     a.ok(!bad.ok); a.eq(bad.error, "Pick a stop on Trip 1.");
-    const r = await atTime(T("09:40"), () => move(env, { stopId: "S02", after: "N03", trip: 1, time: "10:28" }));
+    const r = await atTime(T("06:10"), () => move(env, { stopId: "S02", after: "N03", trip: 1, time: "10:28" }));
     a.ok(r.ok, JSON.stringify(r));
     const rec = (await W.splitDay(env, KEY)).North;
     a.eq(rec.t1.join(","), "N01,N02,N03,S02,N04"); a.eq(rec.b1, 17);
@@ -243,7 +243,7 @@ export default async function (root) {
 
   s.test("not onto a trip that is over", async (a) => {
     const { env } = await freshSouth();
-    await atTime(T("09:31"), () => W.sweepTripSplit(env));
+    await atTime(T("06:01"), () => W.sweepTripSplit(env));
     await atTime(T("09:52"), () => tap(env, [{ event: "start", at: at("09:52") }]));
     await atTime(T("10:40"), () => tap(env, [{ event: "end", at: at("10:40"), auto: 1 }]));
     const r = await atTime(T("10:41"), () => move(env, { stopId: "S02", after: "N03", trip: 1, time: "10:28" }));
@@ -255,11 +255,11 @@ export default async function (root) {
   /* w2.109.0, the 22 Nov audit. */
   s.test("split day: Run record per trip, late Trip 1 tap kept, Fix on Trip 1, reports count both trips", async (a) => {
     const { env } = await fresh();
-    await atTime(T("09:31"), () => W.sweepTripSplit(env));
-    const rb = await atTime(T("09:32"), () => W.reportBookings(env));
+    await atTime(T("06:01"), () => W.sweepTripSplit(env));
+    const rb = await atTime(T("06:02"), () => W.reportBookings(env));
     a.eq(rb.lead, "24 people booked.");
     a.eq(rb.sections[0].head, "North Liverpool, 22 booked, two trips");
-    const rs = await atTime(T("09:32"), () => W.reportSeats(env));
+    const rs = await atTime(T("06:02"), () => W.reportSeats(env));
     a.has(rs.sections[0].lines[0], "22 booked");
     a.has(rs.sections[0].lines[0], "Two trips: Trip 1 15, Trip 2 7.");
     a.eq(rs.lead, "Nobody is over.");
@@ -278,13 +278,13 @@ export default async function (root) {
     a.ok(fx.ok, JSON.stringify(fx));
   });
 
-  s.test("after 09:31 a second trip is made, and ended, until Trip 1 starts", async (a) => {
+  s.test("after 06:01 a second trip is made, and ended, until Trip 1 starts", async (a) => {
     const { db, env } = await fresh([{ route: "North", stopId: "N01", seats: 7 }, { route: "North", stopId: "N02", seats: 5 },
                                      { route: "North", stopId: "N03", seats: 3 }]);
-    await atTime(T("09:31"), () => W.sweepTripSplit(env));
+    await atTime(T("06:01"), () => W.sweepTripSplit(env));
     a.eq((await W.splitDay(env, KEY)).North.none, "fits");
     await seedBookings(db, KEY, [{ route: "North", stopId: "N05", seats: 4 }]);
-    await atTime(T("09:35"), () => W.sweepTripSplit(env));
+    await atTime(T("06:05"), () => W.sweepTripSplit(env));
     const rec = (await W.splitDay(env, KEY)).North;
     a.ok(W.splitOn(rec), JSON.stringify(rec));
     a.eq(rec.t2.join(","), "N05,N06,N07,N08");
@@ -304,7 +304,7 @@ export default async function (root) {
     a.ok(hb.ok, JSON.stringify(hb));
     a.eq(hb.tell.join(","), "Bro Adrian,Bro Moses");
     a.eq(hb.title, "North handed back");
-    await atTime(T("09:31"), () => W.sweepTripSplit(env));
+    await atTime(T("06:01"), () => W.sweepTripSplit(env));
     await atTime(T("09:52"), () => tap(env, [{ event: "start", at: at("09:52") }]));
     await atTime(T("10:40"), () => tap(env, [{ event: "end", at: at("10:40"), auto: 1 }]));
     const cv = await atTime(T("10:41"), () => W.actRota(env, { name: "Bro Asim" }, { sunday: KEY, set: { northCover: "Bro Moses" }, span: "morning" }));

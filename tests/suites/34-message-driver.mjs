@@ -115,7 +115,7 @@ export default async function (root) {
 
   s.test("before bookings close, nobody is given a number", async (a) => {
     const { W, env } = await fresh();
-    a.eq(await driverAt(W, env, WHEN.sundayMorning, "pid-north"), null);
+    a.eq(await driverAt(W, env, "2026-09-27T05:45:00+01:00", "pid-north"), null);
   });
 
   s.test("a phone with no seat is given nothing, even on the morning", async (a) => {

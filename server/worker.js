@@ -24,7 +24,7 @@
    which backend served a page without opening anything.
    ========================================================================== */
 
-const SCRIPT_VERSION = "w2.127.0";
+const SCRIPT_VERSION = "w2.128.0";
 
 /* THE SHEET'S OWN VERSION, so both apps can print all three numbers on one
    line and nobody has to open the spreadsheet to find the third.
@@ -211,7 +211,9 @@ const saltOf = (env) => (env && env.PHONE_SALT) || SALT_FALLBACK;
 const TZ = "Europe/London";
 
 /* All the same numbers as Code.gs, and they must stay the same numbers. */
-const BOOKING_CUTOFF_DAY = 0, BOOKING_CUTOFF_HOUR = 9, BOOKING_CUTOFF_MIN = 30;
+/* 06:00 from w2.128.0 (Asim, 13 Dec 2026): the morning is planned on the
+   booked stops at the close, so the close comes before anybody sets off. */
+const BOOKING_CUTOFF_DAY = 0, BOOKING_CUTOFF_HOUR = 6, BOOKING_CUTOFF_MIN = 0;
 const RUN_BACKSTOP_HOUR = 12, RUN_BACKSTOP_MIN = 0;
 const TRIP_MAX_EARLY = 12;
 const TRIP_IMMINENT_MINUTES = 1;
@@ -1962,7 +1964,10 @@ function nextCutoffMs() {
   let key = sunday;
   if (BOOKING_CUTOFF_DAY !== 0) key = shiftDays(sunday, -(7 - BOOKING_CUTOFF_DAY));
   const c = londonMoment(key, p2(BOOKING_CUTOFF_HOUR) + ":" + p2(BOOKING_CUTOFF_MIN));
-  return c && c.getTime() > Date.now() ? c.getTime() : 0;
+  if (c && c.getTime() > Date.now()) return c.getTime();
+  /* Sunday after the close (06:00 from w2.128.0): next week's. */
+  const n = londonMoment(keyAddWeeks(key, 1), p2(BOOKING_CUTOFF_HOUR) + ":" + p2(BOOKING_CUTOFF_MIN));
+  return n ? n.getTime() : 0;
 }
 
 function shiftDays(key, n) {
@@ -1976,6 +1981,21 @@ function bookingsClosed(key) {
   if (BOOKING_CUTOFF_DAY !== 0) cutKey = shiftDays(key, -(7 - BOOKING_CUTOFF_DAY));
   const cutoff = londonMoment(cutKey, p2(BOOKING_CUTOFF_HOUR) + ":" + p2(BOOKING_CUTOFF_MIN));
   return cutoff ? Date.now() > cutoff.getTime() : false;
+}
+
+/* The Sunday a passenger's seat, or a message to passengers, is about
+   (w2.128.0). With bookings closing at 06:00, the run Sunday's morning is
+   still today's from the close until the run is over (the backstop, or
+   every route ended), not next week's. Otherwise the Sunday bookings are
+   open for. */
+function seatSunday() {
+  const now = runSunday();
+  if (!bookingsClosed(now)) return now;
+  if (londonKey(new Date()) === now) {
+    const backstop = londonMoment(now, p2(RUN_BACKSTOP_HOUR) + ":" + p2(RUN_BACKSTOP_MIN));
+    if (backstop && Date.now() < backstop.getTime()) return now;
+  }
+  return keyAddWeeks(now, 1);
 }
 
 function cutoffClock() {
@@ -7671,14 +7691,23 @@ async function driverRouteToday(env, sub, key, stops) {
    for the 4th, and told on the 27th that your bus was today at 10:15 and to get
    to your stop. The answer has to carry its own date or the caller has nothing
    honest to compare. */
-async function seatFor(env, sub) {
+async function seatFor(env, sub, afterRun) {
   if (!sub) return null;
-  const now = runSunday();
-  const target = bookingsClosed(now) ? keyAddWeeks(now, 1) : now;
-  let rows = [];
-  try { rows = await liveBookings(env, target); } catch (e) { return null; }
-  const mine = rows.find((b) => Number(b.seats) > 0 &&
-    ((sub.ref && !b.pid && b.device === sub.ref) || (sub.pid && b.pid === sub.pid)));
+  /* The morning over (the run ended): next week's, as before w2.128.0. */
+  let target = afterRun && bookingsClosed(runSunday()) ? keyAddWeeks(runSunday(), 1) : seatSunday();
+  const mineOn = async (k) => {
+    let rows = [];
+    try { rows = await liveBookings(env, k); } catch (e) { return null; }
+    return rows.find((b) => Number(b.seats) > 0 &&
+      ((sub.ref && !b.pid && b.device === sub.ref) || (sub.pid && b.pid === sub.pid))) || null;
+  };
+  let mine = await mineOn(target);
+  /* No seat this morning: one already booked for next week is his. */
+  if (!mine && target === runSunday() && bookingsClosed(target)) {
+    const nx = keyAddWeeks(target, 1);
+    mine = await mineOn(nx);
+    if (mine) target = nx;
+  }
   if (!mine) return null;
   let stop = null;
   try {
@@ -8699,7 +8728,7 @@ async function pushWhat(env, endpoint, opts) {
      simply never read it: grep the file before this change and the word does
      not appear once below the payload that sets it. */
   if (p.ended) {
-    return seatWords(await seatFor(env, sub));
+    return seatWords(await seatFor(env, sub, true));
   }
 
   const stop = String(p.stop || "your stop");
@@ -11112,9 +11141,10 @@ async function sweepHandBack(env) {
    learned stand, else the timetable's gaps; worked out every minute until
    Trip 2 starts, then kept. */
 const SPLIT_KEY = "trip_split";
-const SPLIT_AFTER_MIN = 1;       /* 09:31 */
-const SPLIT_TELL_MIN = 15;       /* 09:45 */
-const SPLIT_LATEST_MIN = 30;     /* never first worked out after 10:00 */
+/* Minutes after the close, which is 06:00 from w2.128.0. */
+const SPLIT_AFTER_MIN = 1;       /* 06:01 */
+const SPLIT_TELL_MIN = 90;       /* 07:30, with "Your bus today" */
+const SPLIT_LATEST_MIN = 240;    /* never first worked out after 10:00 */
 const SPLIT_UNLOAD_MIN = 5;
 const SPLIT_REMIND_MIN = 10;
 const SPLIT_LEGS_EVERY_MS = 10 * 60000;
@@ -12945,8 +12975,7 @@ const MESSAGE_MAX = 200;
 
 /* The Sunday bookings are open for, as the booking reminder works it out. */
 function messageSunday() {
-  const now = runSunday();
-  return bookingsClosed(now) ? keyAddWeeks(now, 1) : now;
+  return seatSunday();
 }
 
 async function actMessage(env, me, act, id) {

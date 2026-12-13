@@ -47,7 +47,7 @@
    script the copy I last pasted? Both apps print it beside their own.
 
    Reported by "Is everything working?" and stamped on every reply. */
-var SCRIPT_VERSION = "v1.158.0";
+var SCRIPT_VERSION = "v1.159.0";
 
 var TOKEN = "minibusapp";                   // must match config.js
 
@@ -118,8 +118,9 @@ var RUN_BACKSTOP_HOUR = 12;
 var RUN_BACKSTOP_MIN  = 0;
 
 var BOOKING_CUTOFF_DAY = 0;
-var BOOKING_CUTOFF_HOUR = 9;
-var BOOKING_CUTOFF_MIN = 30;
+/* 06:00 from v1.159.0 (Asim, 13 Dec 2026); was 09:30. */
+var BOOKING_CUTOFF_HOUR = 6;
+var BOOKING_CUTOFF_MIN = 0;
 
 var BOOKINGS_SHEET = "Bus Bookings";
 
@@ -716,12 +717,9 @@ var BOOKING_RULES = {
   windows: [
     { day: 0, from: 15, to: 16 },
     { day: 3, from: 18, to: 19 },
-    { day: 6, from: 18, to: 19, booked: true },
-    /* Sunday morning, from v1.113.0 (Asim, 11 Oct 2026, after Saturday's
-       went nowhere): a second last chance before bookings close at 09:30,
-       to people with no seat only. Not before 08:00, the end of the quiet
-       hours. */
-    { day: 0, from: 8, to: 9 }
+    { day: 6, from: 18, to: 19, booked: true }
+    /* The Sunday 08:00 window (v1.113.0) went in v1.159.0: bookings close
+       at 06:00, so on Sunday morning there is nothing left to book. */
   ]
 };
 

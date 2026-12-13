@@ -38,9 +38,9 @@ export default async function (root) {
   const ask = async (env, hhmm, rt, stop) => atTime(T(hhmm), async () => J(await W.default.fetch(new Request(
     "https://worker.test/?trip=1&pid=nobody" + (stop ? "&s=" + stop : "") + (rt ? "&rt=" + rt : "")), env, {})));
 
-  s.test("before 09:30 nothing, as before", async (a) => {
+  s.test("before 06:00 nothing, as before", async (a) => {
     const { env } = await fresh();
-    const out = await ask(env, "09:00", "North");
+    const out = await ask(env, "05:30", "North");
     a.eq(out.live, false); a.eq(out.why, "open");
   });
 
