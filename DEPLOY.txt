@@ -1,14 +1,15 @@
 MINIBUS
 =======
-  pages v1.219.0 · server w2.131.0 · sheet v1.159.0
+  pages v1.219.0 · server w2.131.0 · sheet v1.160.0
 
-YOU ARE ON   pages v1.218.0 · server w2.131.0 · sheet v1.159.0
+YOU ARE ON   pages v1.219.0 · server w2.131.0 · sheet v1.159.0
 MERGING      takes you to the line above. Nothing to run by hand.
 
 WHAT CHANGES
-  Sunday Bus and Coordinator App: when the iPhone keyboard closes, the
-  bottom bar (Booked. / Not coming / Confirm and others) is put back at the
-  bottom of the screen, as the Driver App does since v1.216.0.
+  Sheet: the note on the Drivers tab Phone heading says the driver's number
+  goes to booked passengers after 06:00 (it said 09:30). README: bookings
+  close at 06:00 wherever it describes the close.
 
 CHECK AFTER MERGING
-  A. App info reads v1.219.0.
+  A. App info reads sheet v1.160.0.
+  B. Drivers tab: the Phone heading's note says "after 06:00".

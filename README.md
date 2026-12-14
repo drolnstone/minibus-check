@@ -1476,7 +1476,7 @@ moment:
 - the bus has gone past and nothing was recorded at your stop
 - nobody there at your stop (from w2.57.0, when the driver marks it)
 - you are booked for Sunday, or: book your seat for Sunday, bookings close
-  Sunday 09:30 — and on the Saturday, *last chance to book*
+  Sunday 06:00 — and on the Saturday, *last chance to book*
 
 ### Hearing at every stop, without being buzzed to death
 
@@ -1544,14 +1544,14 @@ these are the three moments a seat actually gets decided:
 | **Saturday, 6–7pm** | the last one that can do anything, and it says so |
 
 **Every one of them says when bookings close.** "There is room on the bus.
-Bookings close Sunday 09:30." The words are built from the cutoff the server
+Bookings close Sunday 06:00." The words are built from the cutoff the server
 actually keeps, not typed beside it, so the phone cannot promise a deadline the
 server does not hold.
 
 **The Saturday one is a deadline, not a detail.** Inside the last day the title
 changes to **Last chance to book for Sunday** and the body to "Bookings close at
-09:30 tomorrow." That is worked out from the clock when the phone asks, never
-from the tag — so a push that sat in a tunnel until eight on Sunday morning
+06:00 tomorrow." That is worked out from the clock when the phone asks, never
+from the tag — so a push that sat in a tunnel until five on Sunday morning
 arrives saying *today*, not *tomorrow*.
 
 **It used to be two, and it was really one.** Sunday and Thursday, with
@@ -1595,7 +1595,7 @@ Drivers get five, and **only ever one at a time**:
 |---|---|
 | **Your route is not running today** | the Rota's Status says so. Above the stopped bus, because a morning can be called off for reasons that have nothing to do with a defect, and a driver who turns up to a cancelled run has wasted it for nothing |
 | **Your bus was stopped by the check** | a walkaround stopped the bus the rota puts on his route, and he has not set off. It tells him to ring the coordinator, which is what every other stopped-bus message in the app says. The app does not choose a replacement vehicle |
-| **The bus has not gone out** | ten minutes past **the departure time on the Bus Stops tab**, with nothing started. Twice, then it stops. Not the 09:30 booking cutoff: a route with no Depart row gets no nudge at all rather than a guess |
+| **The bus has not gone out** | ten minutes past **the departure time on the Bus Stops tab**, with nothing started. Twice, then it stops. Not the 06:00 booking cutoff: a route with no Depart row gets no nudge at all rather than a guess |
 | **You are driving today** | Sunday between 07:30 and 08:30, when nothing else is wrong |
 
 From w2.118.0, apart from these, **You are driving on Sunday** goes on Wednesday
@@ -1713,9 +1713,9 @@ full email already.
 | What | When | Why | Held |
 |---|---|---|---|
 | Book your seat | Sun 15:00–16:00, Wed 18:00–19:00, Sat 18:00–19:00 | three chances, and the bus needs to know | yes |
-| Last chance to book | those windows, inside 24h of the cutoff | 09:30 Sunday is final | yes |
+| Last chance to book | those windows, inside 24h of the cutoff | 06:00 Sunday is final | yes |
 | You are booked | a nudge window, already booked | confirms instead of nagging | yes |
-| Your bus today at HH:MM | Sunday 07:30–08:30 | the plan for the morning | yes |
+| Your bus today at HH:MM | Sunday 07:30–08:30 | the plan for the morning: from w2.127.0 the time is the day's plan, worked out at the 06:00 close from the booked stops only | yes |
 | No bus to your stop today | route called off | before anything else, and instead of everything else | yes |
 | No word yet that your bus has left church | 5–60 min past departure, no start tap, from w2.27.0 | says only what is known: Start is the one signal, and a driver who forgot to tap it is already on the road | yes |
 | The bus has left church | the start tap | it is real and it is moving | yes |
