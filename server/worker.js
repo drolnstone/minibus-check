@@ -24,7 +24,7 @@
    which backend served a page without opening anything.
    ========================================================================== */
 
-const SCRIPT_VERSION = "w2.131.0";
+const SCRIPT_VERSION = "w2.132.0";
 
 /* THE SHEET'S OWN VERSION, so both apps can print all three numbers on one
    line and nobody has to open the spreadsheet to find the third.
@@ -11714,6 +11714,14 @@ function splitMovedBody(day, route, when, home) {
    is told once, and the driver once. Not on a route split into two trips,
    which has its own times. */
 const DAY_PLAN_KEY = "day_plan";
+/* TIME IN HAND, from w2.132.0 (audit 14 Dec 2026, Asim said go): Google's
+   drive times run short of the bus. On 13 Dec both runs left Church on or
+   ahead of the plan and still came in late: North took 32 min from Church to
+   Wilburn Street against a plan of 22, South 33 to St Andrew against 18. So
+   each leg is Google's time half as long again, plus a minute, before the
+   stop's own stand. Sized on that day: North would have had 35 min, South 29. */
+const DAY_PLAN_DRIVE_X = 1.5;
+const DAY_PLAN_LEG_PAD_S = 60;
 const DAY_PLAN_KEEP_WEEKS = 8;
 const DAY_PLAN_LEGS_RETRY_MS = 10 * 60000;
 
@@ -11806,12 +11814,15 @@ function dayPlanTimes(key, line, booked, legs, set) {
   const dep = line.find((s) => s.depart) || null;
   if (!called.length) return null;
   const tt = (s) => { const m = londonMoment(key, s.time); return m ? m.getTime() : null; };
-  /* Seconds from a to b: Google's, else the straight-line estimate, else null. */
+  /* Seconds from a to b: Google's, else the straight-line estimate, else
+     null; with the time in hand (w2.132.0) on top. */
   const drive = (a, b) => {
-    const g = legs[liveLegKey(a, b)];
-    if (typeof g === "number" && g >= 0) return g;
-    const d = driveMinutes(a, b, set);
-    return d > 0 ? d * 60 : null;
+    let g = legs[liveLegKey(a, b)];
+    if (!(typeof g === "number" && g >= 0)) {
+      const d = driveMinutes(a, b, set);
+      g = d > 0 ? d * 60 : null;
+    }
+    return g === null ? null : g * DAY_PLAN_DRIVE_X + DAY_PLAN_LEG_PAD_S;
   };
   const at = {};
   const last = called[called.length - 1];

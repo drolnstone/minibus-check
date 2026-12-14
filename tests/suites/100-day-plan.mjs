@@ -32,10 +32,17 @@ export default async function (root) {
     const legs = { "N01>N06": 600, "N06>N08": 120, "N09>N01": 480 };
     const p = W.dayPlanTimes(KEY, LINE, new Set(["N01", "N06", "N08"]), legs, SET);
     a.eq(p.times.N08, "10:48");
-    a.eq(p.times.N06, "10:45");            /* 10:48 - 2 min - 1 min */
-    a.eq(p.times.N01, "10:34");            /* 10:45 - 10 min - 1 min */
-    a.eq(p.dep, "10:26");                  /* 10:34 - 8 min */
-    a.eq(p.times.N02, "10:34", "an unbooked stop between takes the planned time before it");
+    /* Each leg Google's time x 1.5 + 1 min, then the stand (w2.132.0). */
+    a.eq(p.times.N06, "10:43");            /* 10:48 - (3 + 1) min - 1 min */
+    a.eq(p.times.N01, "10:26");            /* 10:43 - (15 + 1) min - 1 min */
+    a.eq(p.dep, "10:13");                  /* 10:26 - (12 + 1) min */
+    a.eq(p.times.N02, "10:26", "an unbooked stop between takes the planned time before it");
+  });
+
+  s.test("time in hand: 13 Dec North took 32 min Church to the last stop, the plan now allows more", (a) => {
+    const legs = { "N01>N06": 600, "N06>N08": 120, "N09>N01": 480 };
+    const p = W.dayPlanTimes(KEY, LINE, new Set(["N01", "N06", "N08"]), legs, SET);
+    a.ok(mins(p.times.N08) - mins(p.dep) >= 32, p.dep + " to " + p.times.N08);
   });
 
   s.test("never earlier than the timetable", (a) => {
