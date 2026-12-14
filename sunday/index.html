@@ -19,7 +19,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="Sunday Bus">
-<!-- BUILD v1.219.0 · keep in step with CACHE in sw.js and APP_VERSION in the
+<!-- BUILD v1.220.0 · keep in step with CACHE in sw.js and APP_VERSION in the
      driver app. Up here so a raw fetch of this file answers "which copy is
      live?" without running a line of it. -->
 <title>Sunday Bus · RCCG Dominion Assembly Liverpool</title>
@@ -763,7 +763,7 @@ h1{font-family:"Barlow Condensed",sans-serif;font-size:36px;font-weight:700;
    Bump alongside CACHE in sw.js and APP_VERSION in the driver app. All three
    are one number. It is also in a comment in the head of this file, so it can
    be read from the raw source without running anything. */
-var PAGE_VERSION = "v1.219.0";
+var PAGE_VERSION = "v1.220.0";
 
 /* THE OTHER TWO NUMBERS, so all three read at one glance and nobody has to
    open the spreadsheet to find the third.
@@ -3748,10 +3748,16 @@ try{
    apps behave alike. Safari can leave a fixed bar where the keyboard's top
    was until the page moves, so when a box loses focus or the visible area
    grows back, the page is nudged and the fixed pieces at the foot redrawn. */
+/* Not while the page is scrolling (v1.220.0): a nudge then stops a smooth
+   scroll part way, and a page that is scrolling redraws the bar anyway. */
+var footScrollAt = 0;
+window.addEventListener("scroll", function(){ footScrollAt = Date.now(); }, { passive: true });
 function footSettle(){
   var y = window.pageYOffset || 0;
-  window.scrollTo(window.pageXOffset || 0, y + 1);
-  window.scrollTo(window.pageXOffset || 0, y);
+  if(Date.now() - footScrollAt > 250){
+    window.scrollTo(window.pageXOffset || 0, y + 1);
+    window.scrollTo(window.pageXOffset || 0, y);
+  }
   Array.prototype.forEach.call(document.querySelectorAll("#bar, .totop"), function(f){
     f.style.transform = "translateZ(0)";
     void f.offsetHeight;

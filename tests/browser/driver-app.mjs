@@ -329,12 +329,15 @@ if (want("T10")) {
     const t = r.querySelector(".stop-time");
     return { name: (r.querySelector(".stop-name") || {}).textContent || "",
              time: t ? t.textContent.trim() : "", weight: t ? Number(getComputedStyle(t).fontWeight) : 0,
-             plan: !!r.querySelector(".stop-time-plan") };
+             plan: !!r.querySelector(".stop-time-plan"), planned: !!(t && t.classList.contains("is-planned")) };
   }));
   const grace = rows.find(r => /^Grace Road/.test(r.name)) || {};
   const lither = rows.find(r => /Fountains Road/.test(r.name)) || {};
-  check("T10", "the estimate stands alone in bold and a timetabled time is plain",
-        grace.time === "10:27" && grace.weight >= 700 && !grace.plan && lither.time && lither.weight < 600,
+  /* After the 06:00 close a booked stop's time is the day's plan, bold
+     (v1.218.0); before it, or unbooked, a timetabled time is not bold. */
+  check("T10", "the estimate stands alone in bold and a timetabled time is plain, or bold as the day's plan",
+        grace.time === "10:27" && grace.weight >= 700 && !grace.plan && lither.time &&
+        (lither.planned ? lither.weight >= 700 : lither.weight < 600),
         "Grace Rd " + JSON.stringify(grace) + ", Fountains Rd " + JSON.stringify(lither));
   const strip = await me.text("#s-stops .trip-note");
   check("T11", "the run is '5 minutes behind schedule'", /5 minutes behind schedule/.test(strip),
