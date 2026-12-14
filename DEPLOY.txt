@@ -1,18 +1,21 @@
 MINIBUS
 =======
-  pages v1.219.0 · server w2.132.0 · sheet v1.160.0
+  pages v1.220.0 · server w2.133.0 · sheet v1.160.0
 
-YOU ARE ON   pages v1.219.0 · server w2.131.0 · sheet v1.160.0
+YOU ARE ON   pages v1.219.0 · server w2.132.0 · sheet v1.160.0
 MERGING      takes you to the line above. Nothing to run by hand.
 
 WHAT CHANGES
-  Server: the Sunday day plan (from the 06:00 close) allows more time
-  between booked stops: each leg is Google's drive time half as long again,
-  plus a minute, before the stop's stand. Times are still never earlier than
-  the Bus Stops tab. Sized on 13 Dec: both runs left on plan and came in
-  late; North needed 32 min to its last stop against a plan of 22.
+  Server: on a two-trip Sunday, coordinators can call the second trip off
+  or move stops from 06:01 until 09:30 (was 07:30). Trip 2's passengers are
+  told at 09:30, or when Trip 1 starts if that is sooner. If the second trip
+  is called off after 07:30, Trip 2's passengers get "Your bus today" then,
+  with the day plan's time.
+  All three apps: the bottom-bar fix after the keyboard (v1.216.0, v1.219.0)
+  no longer stops a page part way through scrolling (the Driver App's
+  vehicle check now moves fully to the next item after a note).
 
 CHECK AFTER MERGING
-  A. Health report reads server w2.132.0.
-  B. Sunday 20 Dec after 06:00: planned times on Sunday Bus and the Driver
-     App sit earlier than before, and the bus reaches Church by 10:55.
+  A. Health report reads server w2.133.0; App info reads v1.220.0.
+  B. On a two-trip Sunday, the Coordinator App's split card reads
+     "Passengers told at 09:30."
