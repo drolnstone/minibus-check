@@ -8,7 +8,7 @@
 <meta name="apple-mobile-web-app-title" content="Coordinator App">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
-<!-- BUILD v1.218.0 · THE COORDINATOR'S APP.
+<!-- BUILD v1.219.0 · THE COORDINATOR'S APP.
 
      What the coordinator used to open the spreadsheet for, on his phone: the
      rota, rota requests, bookings, defects, each bus's dates and records (from
@@ -818,7 +818,7 @@ details.more summary{font-size:14px;font-weight:600;color:var(--muted);padding:8
 
 /* Bump with APP_VERSION in index.html, CACHE in sw.js and the passenger
    page's two. One number for every page in the release. */
-var PAGE_VERSION = "v1.218.0";
+var PAGE_VERSION = "v1.219.0";
 
 var CFG = window.CONFIG || {};
 var LIVE = String(CFG.liveEndpoint || "").replace(/\/+$/, "");
@@ -1251,6 +1251,37 @@ function barHeight(){
   if(b && b.offsetHeight) document.documentElement.style.setProperty("--bar-h", b.offsetHeight + "px");
 }
 window.addEventListener("resize", barHeight);
+
+/* THE BOTTOM BAR AFTER THE KEYBOARD, from v1.219.0 (Asim, 14 Dec 2026:
+   Sunday Bus's bottom bar sat mid-screen once the iPhone keyboard
+   closed; the alert strip and back-to-top button here sit at the foot too). The Driver App's fix from v1.216.0, the same here, so the three
+   apps behave alike. Safari can leave a fixed bar where the keyboard's top
+   was until the page moves, so when a box loses focus or the visible area
+   grows back, the page is nudged and the fixed pieces at the foot redrawn. */
+function footSettle(){
+  var y = window.pageYOffset || 0;
+  window.scrollTo(window.pageXOffset || 0, y + 1);
+  window.scrollTo(window.pageXOffset || 0, y);
+  Array.prototype.forEach.call(document.querySelectorAll(".astrip, .totop"), function(f){
+    f.style.transform = "translateZ(0)";
+    void f.offsetHeight;
+    f.style.transform = "";
+  });
+}
+document.addEventListener("focusout", function(e){
+  var t = e.target;
+  if(t && /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName)){
+    setTimeout(footSettle, 60); setTimeout(footSettle, 350);
+  }
+});
+if(window.visualViewport){
+  var footVvH = window.visualViewport.height;
+  window.visualViewport.addEventListener("resize", function(){
+    var h = window.visualViewport.height;
+    if(h > footVvH + 80) setTimeout(footSettle, 60);
+    footVvH = h;
+  });
+}
 
 /* Back to top. Shown on every screen but the sign-in once the page is well
    down, at the driver app's 230 (half of 460 from v1.164.0, Asim). route() calls it too, because a screen

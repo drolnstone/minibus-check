@@ -19,7 +19,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="Sunday Bus">
-<!-- BUILD v1.218.0 · keep in step with CACHE in sw.js and APP_VERSION in the
+<!-- BUILD v1.219.0 · keep in step with CACHE in sw.js and APP_VERSION in the
      driver app. Up here so a raw fetch of this file answers "which copy is
      live?" without running a line of it. -->
 <title>Sunday Bus · RCCG Dominion Assembly Liverpool</title>
@@ -763,7 +763,7 @@ h1{font-family:"Barlow Condensed",sans-serif;font-size:36px;font-weight:700;
    Bump alongside CACHE in sw.js and APP_VERSION in the driver app. All three
    are one number. It is also in a comment in the head of this file, so it can
    be read from the raw source without running anything. */
-var PAGE_VERSION = "v1.218.0";
+var PAGE_VERSION = "v1.219.0";
 
 /* THE OTHER TWO NUMBERS, so all three read at one glance and nobody has to
    open the spreadsheet to find the third.
@@ -3741,6 +3741,37 @@ try{
   b.addEventListener("click",function(){ jumpTop(); b.classList.remove("is-on"); });
   sync();
 })();
+
+/* THE BOTTOM BAR AFTER THE KEYBOARD, from v1.219.0 (Asim, 14 Dec 2026:
+   on an iPhone the Booked. / Not coming / Confirm bar sat mid-screen over
+   the stop list once the keyboard closed). The Driver App's fix from v1.216.0, the same here, so the three
+   apps behave alike. Safari can leave a fixed bar where the keyboard's top
+   was until the page moves, so when a box loses focus or the visible area
+   grows back, the page is nudged and the fixed pieces at the foot redrawn. */
+function footSettle(){
+  var y = window.pageYOffset || 0;
+  window.scrollTo(window.pageXOffset || 0, y + 1);
+  window.scrollTo(window.pageXOffset || 0, y);
+  Array.prototype.forEach.call(document.querySelectorAll("#bar, .totop"), function(f){
+    f.style.transform = "translateZ(0)";
+    void f.offsetHeight;
+    f.style.transform = "";
+  });
+}
+document.addEventListener("focusout", function(e){
+  var t = e.target;
+  if(t && /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName)){
+    setTimeout(footSettle, 60); setTimeout(footSettle, 350);
+  }
+});
+if(window.visualViewport){
+  var footVvH = window.visualViewport.height;
+  window.visualViewport.addEventListener("resize", function(){
+    var h = window.visualViewport.height;
+    if(h > footVvH + 80) setTimeout(footSettle, 60);
+    footVvH = h;
+  });
+}
 
 load();
 hubOpen();
