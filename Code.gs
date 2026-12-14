@@ -47,7 +47,7 @@
    script the copy I last pasted? Both apps print it beside their own.
 
    Reported by "Is everything working?" and stamped on every reply. */
-var SCRIPT_VERSION = "v1.159.0";
+var SCRIPT_VERSION = "v1.160.0";
 
 var TOKEN = "minibusapp";                   // must match config.js
 
@@ -10792,7 +10792,7 @@ var DRIVERS_PHONE_NOTE =
   "morning once bookings have closed. READ THIS BEFORE FILLING IT IN. The\n" +
   "number of whoever is driving that Sunday is sent to the passenger page,\n" +
   "which is public and has no login. It goes out only on the day, only\n" +
-  "after 09:30, only to a passenger holding a booking, and only for that\n" +
+  "after 06:00, only to a passenger holding a booking, and only for that\n" +
   "one route — but it does go out. Ask the driver first.\n\n" +
   "Leave blank and that driver simply has no button. Nothing breaks.";
 
@@ -10821,6 +10821,10 @@ function ensureDrivers(ss) {
         sh.getRange(2, dc.route, 199, 1).setDataValidation(pickRule(ROUTES)); });
     }
     if (!hadPhone) sh.getRange(1, dc.phone).setNote(DRIVERS_PHONE_NOTE);
+    /* The note as it stands (v1.160.0, audit 14 Dec 2026: it still said
+       09:30 after bookings moved to close at 06:00). */
+    else if (sh.getRange(1, dc.phone).getNote() !== DRIVERS_PHONE_NOTE)
+      sh.getRange(1, dc.phone).setNote(DRIVERS_PHONE_NOTE);
   }
 
   if (!existing) {
