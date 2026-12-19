@@ -9,6 +9,7 @@
    Church." Coordinators see "Skipped". The clock is fixed in every check. */
 
 import { join } from "node:path";
+import vm from "node:vm";
 import { Suite } from "../lib/t.mjs";
 import { makeDB } from "../lib/d1.mjs";
 import { loadWorker, env as makeEnv, installGlobals } from "../lib/worker.mjs";
@@ -210,6 +211,52 @@ export default async function (root) {
     a.ok(end.indexOf('tochurch') < end.indexOf('event:"end"'), "Go to Church after the end");
     a.ok(page.includes('tripQueue({ event:"skipgo", stopId:s.id, at:at });'));
     a.ok(coord.includes('if(ae && /^(INPUT|SELECT|TEXTAREA)$/.test(ae.tagName) && ae.id !== "signPin") return;'));
+  });
+
+  /* v1.221.0 (Asim, 19 Dec 2026): Halsbury Road and Hannan Road are 155 m
+     apart, closer than the 150 m "stopped at its pin" allows for GPS drift.
+     A Skip pressed on Hannan while still standing at Halsbury must not bring
+     Hannan's pop-up straight back; stopping at Hannan still does. Live pins. */
+  s.test("the pages: a skipped stop comes back only once clear of the stop last marked", (a) => {
+    const grab = (name) => {
+      const i = page.indexOf("function " + name + "(");
+      let depth = 0;
+      for (let k = page.indexOf("{", i); k < page.length; k++) {
+        if (page[k] === "{") depth++;
+        else if (page[k] === "}") { depth--; if (!depth) return page.slice(i, k + 1); }
+      }
+      return "";
+    };
+    let now = 1e12;
+    const HALS = { id: "S03", route: "South", lat: 53.414732, lng: -2.946951 };
+    const HANN = { id: "S04", route: "South", lat: 53.414313, lng: -2.949187 };
+    const ctx = vm.createContext({
+      Number, Math, isFinite, Object,
+      Date: { now: () => now },
+      PICK_NEAR_M: 150, PICK_CLEAR_M: 150, TRIP_MOVING_MS: 2.2,
+      tripMoving: () => false, skipNear: { id: "", since: 0 },
+      rotaStops: [HALS, HANN],
+      trip: { started: 1, ended: 0, route: "South", served: { S03: { at: 5 } }, skipped: { S04: { at: 6 } } },
+      pickFix: null,
+      geoTo: (lat, lng, b) => {
+        const r = Math.PI / 180, dLat = (b.lat - lat) * r, dLng = (b.lng - lng) * r;
+        const h = Math.sin(dLat / 2) ** 2 + Math.cos(lat * r) * Math.cos(b.lat * r) * Math.sin(dLng / 2) ** 2;
+        return 2 * 6371000 * Math.asin(Math.sqrt(h));
+      }
+    });
+    vm.runInContext(["pickAtPin", "pickCleared", "skipHereStop"].map(grab).join("\n"), ctx);
+    const stopAt = (lat, lng) => {
+      ctx.skipNear = { id: "", since: 0 };
+      ctx.pickFix = { lat, lng, acc: 10, speed: 0, at: now };
+      ctx.skipHereStop(); now += 3500; ctx.pickFix.at = now;
+      return ctx.skipHereStop();
+    };
+    /* Standing at Halsbury, the fix drifted 10 m towards Hannan: 145 m off its pin. */
+    const drift = 10 / 155;
+    const r1 = stopAt(HALS.lat + (HANN.lat - HALS.lat) * drift, HALS.lng + (HANN.lng - HALS.lng) * drift);
+    a.eq(r1, null, "still at Halsbury: Hannan stays skipped");
+    const r2 = stopAt(HANN.lat, HANN.lng);
+    a.ok(r2 && r2.id === "S04", "stopped at Hannan: it comes back");
   });
 
   return s;

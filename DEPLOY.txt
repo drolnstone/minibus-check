@@ -1,17 +1,15 @@
 MINIBUS
 =======
-  pages v1.220.0 · server w2.134.0 · sheet v1.161.0
+  pages v1.221.0 · server w2.134.0 · sheet v1.161.0
 
-YOU ARE ON   pages v1.220.0 · server w2.133.0 · sheet v1.160.0
+YOU ARE ON   pages v1.220.0 · server w2.134.0 · sheet v1.161.0
 MERGING      takes you to the line above. Nothing to run by hand.
 
 WHAT CHANGES
-  Server: on Sunday, "Your bus today" goes to passengers at 07:00 (was
-  07:30), with the day plan's time worked out at the 06:00 close. "You are
-  driving today" goes to the drivers at the same time, as before.
-  Sheet: if "Your bus today" has not gone by 07:10 (was 07:40), the
-  coordinators are told "07:00 message not sent".
+  Driver App: a stop the driver skipped only comes back as a pop-up once
+  the bus has left the stop it last marked. Skipping Hannan Road while
+  still standing at Halsbury Road (155 m apart) no longer brings Hannan
+  straight back. Stopping at Hannan still does.
 
 CHECK AFTER MERGING
-  A. Health report reads server w2.134.0 and sheet v1.161.0.
-  B. Sunday from 07:00: the Alerts list shows "Your bus today".
+  A. App info in the Driver App reads v1.221.0.
