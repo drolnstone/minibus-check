@@ -1871,7 +1871,7 @@ var QKEY = "fleet.queue.v1";
    whoever is debugging off after the wrong thing entirely. If these three
    ever disagree again, the highest one is the truth and the others were
    forgotten. */
-var APP_VERSION = "v1.220.0";
+var APP_VERSION = "v1.221.0";
 /* How often an open screen asks the live server again (v1.201.0, Asim
    6 Dec 2026: every app as live as it can be). */
 var POLL_LIVE_MS = 5000;
@@ -10156,7 +10156,10 @@ function pickFar(s){
    Asim): a Skip pressed by mistake is put right where it matters. Only
    stopped within PICK_NEAR_M of its pin, for three seconds, on a sure fix:
    never the estimate, so driving past it or near it does nothing. Its
-   pop-up then comes up as any stop's does, Picked up and Nobody here. */
+   pop-up then comes up as any stop's does, Picked up and Nobody here.
+   From v1.221.0 (Asim, 19 Dec 2026: Halsbury Road and Hannan Road are
+   155 m apart) also clear of the stop last marked (pickCleared): a Skip
+   pressed while still standing at the stop before never brings it back. */
 var skipNear = { id:"", since:0 };
 function pickAtPin(s){
   var f = pickFix;
@@ -10175,7 +10178,7 @@ function skipHereStop(){
       if(found || x.route !== trip.route || x.arrival) return;
       var k = sk[x.id];
       if(!k || k.gone || (trip.served && trip.served[x.id])) return;
-      if(pickAtPin(x)) found = x;
+      if(pickAtPin(x) && pickCleared(x)) found = x;
     });
   }
   if(!found){ skipNear = { id:"", since:0 }; return null; }
