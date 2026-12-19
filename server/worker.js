@@ -24,7 +24,7 @@
    which backend served a page without opening anything.
    ========================================================================== */
 
-const SCRIPT_VERSION = "w2.136.0";
+const SCRIPT_VERSION = "w2.137.0";
 
 /* THE SHEET'S OWN VERSION, so both apps can print all three numbers on one
    line and nobody has to open the spreadsheet to find the third.
@@ -11732,11 +11732,24 @@ async function actTripSplit(env, me, act) {
            after: async () => { await splitPatch(env, key, route, () => next); return 0; } };
 }
 
+/* The seats of the bus on the route now, so a bus swapped after 06:01 counts
+   (w2.137.0); the split's own figure if the bus is not known. */
+async function splitSeatsNow(env, key, route, rec) {
+  try {
+    let rotaRow = null;
+    try { rotaRow = await getRotaRow(env, key); } catch (e) {}
+    const bus = await busFor(env, key, route, await getBuses(env), rotaRow);
+    if (Number(bus && bus.seats) > 0) return Number(bus.seats);
+  } catch (e) {}
+  return Number(rec.seats) || 0;
+}
+
 async function splitRoomAlert(env, key, route, rec, raw, phase) {
   const counts = bookingCounts(await liveBookings(env, key));
   let b1 = 0;
   for (const y of rec.t1 || []) b1 += Number(counts[y]) || 0;
-  const free = rec.seats - b1;
+  const seats = await splitSeatsNow(env, key, route, rec);
+  const free = seats - b1;
   if (free <= 0) return 0;
   const order = stopsOnRoute(raw, route).filter((s) => !s.depart && !s.arrival);
   let t = null;
@@ -11750,7 +11763,12 @@ async function splitRoomAlert(env, key, route, rec, raw, phase) {
     /* BEFORE TRIP 1 LEAVES CHURCH IT MOVES BY ITSELF (Asim, 19 Dec 2026:
        seamless, not bureaucracy). The time comes earlier, so only while
        there is notice; passengers, driver and coordinators told once. */
-    if (!phase.t1) {
+    /* Only until 15 minutes before Trip 1 is due to leave Church
+       (w2.137.0): a Start trip tapped with no signal reaches the server
+       late, and the moved stop would not be on the Driver App's list. */
+    const depS = departStopFor(raw, route);
+    const depM = depS ? londonMoment(key, depS.time) : null;
+    if (!phase.t1 && depM && Date.now() < depM.getTime() - 15 * 60000) {
       const r = await splitPullToTrip1(env, { name: "" }, key, route, rec, x.id);
       if (!r || !r.ok) return 0;
       await r.after();
@@ -11797,8 +11815,9 @@ async function splitPullToTrip1(env, me, key, route, rec, id) {
   let b1 = 0, b2 = 0;
   for (const y of t1) b1 += Number(counts[y]) || 0;
   for (const y of t2) b2 += Number(counts[y]) || 0;
-  if (rec.seats && b1 > rec.seats) {
-    const left = Math.max(0, rec.seats - (b1 - n));
+  const seatsNow = await splitSeatsNow(env, key, route, rec);
+  if (seatsNow && b1 > seatsNow) {
+    const left = Math.max(0, seatsNow - (b1 - n));
     return { ok: false, error: "Trip 1: " + left + (left === 1 ? " seat" : " seats") + " left, " + x.stop + " has " + n + "." };
   }
   const empty = !b2;

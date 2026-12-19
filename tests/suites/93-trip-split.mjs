@@ -333,6 +333,19 @@ export default async function (root) {
     a.eq(ids(list, "North"), "N01,N02,N03,N04,N05");
   });
 
+  s.test("within 15 minutes of Trip 1's departure: an alert, not a move (w2.137.0)", async (a) => {
+    const { db, env } = await fresh();
+    await atTime(T("06:01"), () => W.sweepTripSplit(env));
+    await atTime(T("07:00"), () => W.sweepTripSplit(env));
+    await db.prepare("UPDATE bookings SET status='Cancelled' WHERE stop_id='N02'").run();
+    const dep = (await W.getStops(env, KEY, { noSplit: true })).find((x) => x.route === "North" && x.depart).time;
+    const late = W.hhmmOf(new Date(T(dep)).getTime() - 10 * 60000);
+    await atTime(T(late), () => W.sweepTripSplit(env));
+    a.eq((await W.splitDay(env, KEY)).North.t2.join(","), "N05,N06,N07,N08", "not moved by itself");
+    const al = (await atTime(T(late), () => W.coordAlertsFor(env, "Bro Asim"))).list.filter((x) => /Trip 1 has/.test(x.title));
+    a.eq(al.length, 1, JSON.stringify(al));
+  });
+
   s.test("not once Trip 1 has gone past the stop", async (a) => {
     const { db, env } = await fresh();
     await atTime(T("06:01"), () => W.sweepTripSplit(env));
