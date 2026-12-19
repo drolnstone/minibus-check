@@ -24,7 +24,7 @@
    which backend served a page without opening anything.
    ========================================================================== */
 
-const SCRIPT_VERSION = "w2.133.0";
+const SCRIPT_VERSION = "w2.134.0";
 
 /* THE SHEET'S OWN VERSION, so both apps can print all three numbers on one
    line and nobody has to open the spreadsheet to find the third.
@@ -5930,7 +5930,7 @@ async function handleDrain(env, body) {
                 clockAgoSec: clockAgoSec, poke: poke, pinSalt: !!pinSaltOf(env),
                 /* From w2.66.0, for the sheet's health check. */
                 keyRefused: await keyRefusedLines(env),
-                /* The Sunday whose 07:30 message last went, and whether that
+                /* The Sunday whose 07:00 message last went, and whether that
                    message is switched off, for the sheet's watch on it. */
                 morning: await morningSeen(env),
                 /* Where it knocks, so the sheet can say whether that is its own
@@ -7179,13 +7179,19 @@ async function wakeBookingReminders(env) {
    Worker has no clock and runs when Apps Script calls in every five minutes.
    The tag sees to it that the first sweep inside the window is the only one
    that sends. */
+/* 07:00 from w2.134.0 (Asim, 19 Dec 2026): bookings close at 06:00 and the
+   day plan is made in the minute after, so the morning message and "You are
+   driving today" go at 07:00, not 07:30. Until 08:30 as before. */
+const MORNING_FROM_MIN = 7 * 60;
+const MORNING_TO_MIN = 8 * 60 + 30;
+
 async function wakeMorning(env) {
   const rules = await passengerRules(env);
   if (!rules.morningMessage) return 0;
 
   const p = londonParts(new Date());
   const mins = p.hh * 60 + p.mi;
-  if (p.dow !== 0 || mins < 7 * 60 + 30 || mins > 8 * 60 + 30) return 0;
+  if (p.dow !== 0 || mins < MORNING_FROM_MIN || mins > MORNING_TO_MIN) return 0;
 
   const key = runSunday();
   const all = await getStops(env);
@@ -7215,7 +7221,7 @@ async function wakeMorning(env) {
     await trail(env, { once: "p|morn|" + key, title: "Your bus today", body: words.join(" ") });
   }
   /* Done for this Sunday, for the sheet's watch on it (morningWatch in
-     Code.gs, from w2.61.0): the sheet emails if this is missing by 07:40. */
+     Code.gs, from w2.61.0): the sheet emails if this is missing by 07:10. */
   try { await cachePut(env, "morning_done", { key: key, at: Date.now(), phones: n }).run(); } catch (e) {}
   return n;
 }
@@ -7528,7 +7534,7 @@ async function driverNudgeFor(env, key, route, all, stops, rotaRow, buses) {
   if (!t.started) {
     const p = londonParts(new Date());
     const mins = p.hh * 60 + p.mi;
-    if (p.dow === 0 && mins >= 7 * 60 + 30 && mins <= 8 * 60 + 30) {
+    if (p.dow === 0 && mins >= MORNING_FROM_MIN && mins <= MORNING_TO_MIN) {
       return { who, tag: "duty|" + key + "|" + route };
     }
   }
@@ -11571,7 +11577,7 @@ async function sweepTripSplit(env) {
   return n;
 }
 
-/* A SECOND TRIP CALLED OFF AFTER 07:30 (w2.133.0). At 07:30 "Your bus
+/* A SECOND TRIP CALLED OFF AFTER 07:00 (w2.133.0). At 07:00 "Your bus
    today" went to the route's Trip 1 stops only, Trip 2's waiting for 09:30.
    Once the route is one trip again before its passengers were told, the
    stops that missed it get it now, with the route's own tag, so a phone that
@@ -11740,13 +11746,13 @@ function splitMovedBody(day, route, when, home) {
    booked stop the same way, never earlier than the Depart row.
 
    Laid over the timetable in getStops for that Sunday and route, so the
-   "Your bus today" message at 07:30, the estimates, the Driver App, the
+   "Your bus today" message at 07:00, the estimates, the Driver App, the
    leave-Church alerts and the vehicle check all follow it. A stop nobody
    booked takes the later of its own time and the planned stop before it.
 
    Kept in settings "day_plan" as { sunday: { route: rec } }. Worked out
    again each minute until the run starts, when the booked stops change (a
-   coordinator booking after 06:00). After 07:30 a stop whose time changed
+   coordinator booking after 06:00). After 07:00 a stop whose time changed
    is told once, and the driver once. Not on a route split into two trips,
    which has its own times. */
 const DAY_PLAN_KEY = "day_plan";
@@ -11964,7 +11970,7 @@ async function sweepDayPlan(env) {
     }
     if (!told) continue;
 
-    /* After 07:30. A plan made before the morning message went out was
+    /* After 07:00. A plan made before the morning message went out was
        carried by it; from then on only a stop whose time has changed is
        told, once. A plan first made after it is told against the timetable. */
     const said = Object.assign({}, rec.told || {});

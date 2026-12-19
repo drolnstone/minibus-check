@@ -1460,7 +1460,7 @@ event, and they are not.
 | Sent when | Who |
 |---|---|
 | the Rota marks that route not running | everybody booked on it |
-| Sunday morning, 07:30-08:30 | everybody booked, at the same time the drivers are told. *From v1.72.0* |
+| Sunday morning, 07:00-08:30 (07:30 until w2.134.0) | everybody booked, at the same time the drivers are told. *From v1.72.0* |
 | the driver taps **Start trip** | everybody booked on that route, once each |
 | the driver marks a stop | **every booked stop still in front of it**, plus any earlier stop he went past unmarked. *From v1.72.0; before that, only the next one* |
 | Sunday afternoon and midweek | anybody with no seat for the Sunday that is open. *From v1.72.0* |
@@ -1596,7 +1596,7 @@ Drivers get five, and **only ever one at a time**:
 | **Your route is not running today** | the Rota's Status says so. Above the stopped bus, because a morning can be called off for reasons that have nothing to do with a defect, and a driver who turns up to a cancelled run has wasted it for nothing |
 | **Your bus was stopped by the check** | a walkaround stopped the bus the rota puts on his route, and he has not set off. It tells him to ring the coordinator, which is what every other stopped-bus message in the app says. The app does not choose a replacement vehicle |
 | **The bus has not gone out** | ten minutes past **the departure time on the Bus Stops tab**, with nothing started. Twice, then it stops. Not the 06:00 booking cutoff: a route with no Depart row gets no nudge at all rather than a guess |
-| **You are driving today** | Sunday between 07:30 and 08:30, when nothing else is wrong |
+| **You are driving today** | Sunday between 07:00 and 08:30, when nothing else is wrong |
 
 From w2.118.0, apart from these, **You are driving on Sunday** goes on Wednesday
 from 18:00 (until 21:00 if a sweep is late), once per route, to the driver on
@@ -1715,7 +1715,7 @@ full email already.
 | Book your seat | Sun 15:00–16:00, Wed 18:00–19:00, Sat 18:00–19:00 | three chances, and the bus needs to know | yes |
 | Last chance to book | those windows, inside 24h of the cutoff | 06:00 Sunday is final | yes |
 | You are booked | a nudge window, already booked | confirms instead of nagging | yes |
-| Your bus today at HH:MM | Sunday 07:30–08:30 | the plan for the morning: from w2.127.0 the time is the day's plan, worked out at the 06:00 close from the booked stops only | yes |
+| Your bus today at HH:MM | Sunday 07:00–08:30 | the plan for the morning: from w2.127.0 the time is the day's plan, worked out at the 06:00 close from the booked stops only | yes |
 | No bus to your stop today | route called off | before anything else, and instead of everything else | yes |
 | No word yet that your bus has left church | 5–60 min past departure, no start tap, from w2.27.0 | says only what is known: Start is the one signal, and a driver who forgot to tap it is already on the road | yes |
 | The bus has left church | the start tap | it is real and it is moving | yes |
@@ -1781,7 +1781,7 @@ now. A check counts them, because the cheap version and the expensive one are
 four lines apart and behave identically.
 
 **And the same sweep found two more of the family.** Firing every alert and then
-asking the phone what it says turned up the morning message — sent 07:30–08:30,
+asking the phone what it says turned up the morning message — sent 07:00–08:30,
 read through the same early return, and therefore saying *"You are booked for
 Sunday"* on a Sunday morning instead of *"Your bus today at 10:15 — be at your
 stop a few minutes early."* The wording it wanted already existed forty lines

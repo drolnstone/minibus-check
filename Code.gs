@@ -47,7 +47,7 @@
    script the copy I last pasted? Both apps print it beside their own.
 
    Reported by "Is everything working?" and stamped on every reply. */
-var SCRIPT_VERSION = "v1.160.0";
+var SCRIPT_VERSION = "v1.161.0";
 
 var TOKEN = "minibusapp";                   // must match config.js
 
@@ -6335,17 +6335,18 @@ function watchServer(nowMs) {
   return fault;
 }
 
-/* THE 07:30 MESSAGE, WATCHED FROM HERE, from v1.119.0 (Asim, 14 Oct 2026).
+/* THE 07:00 MESSAGE, WATCHED FROM HERE, from v1.119.0 (Asim, 14 Oct 2026).
+   07:00 and 07:10 from v1.161.0 (Asim, 19 Dec 2026); were 07:30 and 07:40.
 
    "Your bus today" is sent by the live server's clock. On 10 Oct a booking
    reminder died there with nothing said to anybody. This sheet runs on
    Google, not Cloudflare, so it can see the morning's message go missing
-   when the server cannot: from 07:40 on a Sunday, if the last drain did not
+   when the server cannot: from 07:10 on a Sunday, if the last drain did not
    show this Sunday's message as sent (or the server has stopped answering),
    the coordinators are emailed, once. Not when the message is switched
    off. Email only: a push would go through the server
    that has failed. */
-var MORNING_WATCH_FROM = "07:40", MORNING_WATCH_TO = "09:30";
+var MORNING_WATCH_FROM = "07:10", MORNING_WATCH_TO = "09:30";
 
 function morningWatch() {
   var now = new Date(), tz = "Europe/London";
@@ -6371,11 +6372,11 @@ function morningWatch() {
     : "\u201cYour bus today\u201d not confirmed: the live server last answered at " +
       Utilities.formatDate(new Date(Number(w.seen || 0)), tz, "HH:mm") + ", " + day + ".";
   /* The Coordinator App from v1.145.0, and from v1.155.0 the email only to
-     a coordinator with alerts on no phone. Urgent: 07:40 is inside the
+     a coordinator with alerts on no phone. Urgent: 07:10 is inside the
      quiet hours, which end at 08:00. */
   tellCoordinatorsOnce({ id: "morning|" + key, kind: "morning", urgent: true,
-    title: "07:30 message not sent", body: body },
-    function (to) { sendMail({ to: to, subject: "07:30 message not sent", body: body }); });
+    title: "07:00 message not sent", body: body },
+    function (to) { sendMail({ to: to, subject: "07:00 message not sent", body: body }); });
   props.setProperty("morningAlarm", key);
 }
 

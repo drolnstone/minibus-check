@@ -1,21 +1,17 @@
 MINIBUS
 =======
-  pages v1.220.0 · server w2.133.0 · sheet v1.160.0
+  pages v1.220.0 · server w2.134.0 · sheet v1.161.0
 
-YOU ARE ON   pages v1.219.0 · server w2.132.0 · sheet v1.160.0
+YOU ARE ON   pages v1.220.0 · server w2.133.0 · sheet v1.160.0
 MERGING      takes you to the line above. Nothing to run by hand.
 
 WHAT CHANGES
-  Server: on a two-trip Sunday, coordinators can call the second trip off
-  or move stops from 06:01 until 09:30 (was 07:30). Trip 2's passengers are
-  told at 09:30, or when Trip 1 starts if that is sooner. If the second trip
-  is called off after 07:30, Trip 2's passengers get "Your bus today" then,
-  with the day plan's time.
-  All three apps: the bottom-bar fix after the keyboard (v1.216.0, v1.219.0)
-  no longer stops a page part way through scrolling (the Driver App's
-  vehicle check now moves fully to the next item after a note).
+  Server: on Sunday, "Your bus today" goes to passengers at 07:00 (was
+  07:30), with the day plan's time worked out at the 06:00 close. "You are
+  driving today" goes to the drivers at the same time, as before.
+  Sheet: if "Your bus today" has not gone by 07:10 (was 07:40), the
+  coordinators are told "07:00 message not sent".
 
 CHECK AFTER MERGING
-  A. Health report reads server w2.133.0; App info reads v1.220.0.
-  B. On a two-trip Sunday, the Coordinator App's split card reads
-     "Passengers told at 09:30."
+  A. Health report reads server w2.134.0 and sheet v1.161.0.
+  B. Sunday from 07:00: the Alerts list shows "Your bus today".
