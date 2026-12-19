@@ -1,4 +1,4 @@
-/* BOOKINGS FOLLOW THE TIMETABLE, and the 07:30 message is watched.
+/* BOOKINGS FOLLOW THE TIMETABLE, and the morning message is watched.
    server w2.61.0, pages v1.118.0, sheet v1.119.0 (Asim, 14 Oct 2026).
 
    On 12 Oct the Bus Stops tab was reshuffled after bookings for the next
@@ -7,7 +7,8 @@
    moves the first to the stop with the same name and gives the second the
    new time, telling the passenger once; a stop with no namesake is listed in
    the coordinator app. And the sheet emails the coordinators if Sunday's
-   07:30 message has not gone by 07:40. */
+   morning message has not gone by 07:10 (07:00 and 07:10 from w2.134.0
+   and sheet v1.161.0; were 07:30 and 07:40). */
 
 import { join } from "node:path";
 import { Suite } from "../lib/t.mjs";
@@ -115,15 +116,15 @@ export default async function (root) {
     a.eq(row(db, "devB").sched, "10:49");
   });
 
-  s.test("the 07:30 message is recorded and the drain says so", async (a) => {
+  s.test("the 07:00 message is recorded and the drain says so", async (a) => {
     const { env } = await fresh();
-    await atTime(SUN("07:31"), () => W.wakeMorning(env));
-    const out = await atTime(SUN("07:35"), async () => J(await W.handleDrain(env, {})));
+    await atTime(SUN("07:01"), () => W.wakeMorning(env));
+    const out = await atTime(SUN("07:05"), async () => J(await W.handleDrain(env, {})));
     a.eq(out.morning && out.morning.key, KEY, "the drain does not carry the morning");
     a.eq(out.morning.off, false);
   });
 
-  s.test("the sheet emails the coordinators once if the 07:30 message has not gone", async (a) => {
+  s.test("the sheet emails the coordinators once if the 07:00 message has not gone", async (a) => {
     const watch = (when, morning, props) => atTime(when, () => {
       const g = loadCodeGs(root, { props: Object.assign({ COORDINATOR_EMAIL: "c1@test, c2@test",
         workerMorning: JSON.stringify(Object.assign({ seen: Date.now() }, morning)) }, props || {}) });
@@ -133,13 +134,13 @@ export default async function (root) {
     });
     let g = await watch(SUN("07:45"), { m: { key: "2026-10-11" } });
     a.eq(g.mail.length, 1, "not emailed exactly once");
-    a.eq(g.mail[0].subject, "07:30 message not sent");
+    a.eq(g.mail[0].subject, "07:00 message not sent");
     a.ok(/had not gone to passengers by 07:45, Sun 18 Oct\./.test(g.mail[0].body), g.mail[0].body);
     a.ok(/c1@test/.test(g.mail[0].to) && /c2@test/.test(g.mail[0].to), "not every coordinator");
 
     a.eq((await watch(SUN("07:45"), { m: { key: KEY } })).mail.length, 0, "emailed though it went");
     a.eq((await watch(SUN("07:45"), { m: { key: "", off: true } })).mail.length, 0, "emailed though it is switched off");
-    a.eq((await watch(SUN("07:35"), { m: { key: "" } })).mail.length, 0, "emailed before 07:40");
+    a.eq((await watch(SUN("07:05"), { m: { key: "" } })).mail.length, 0, "emailed before 07:10");
     a.eq((await watch(WED("07:45"), { m: { key: "" } })).mail.length, 0, "emailed on a Wednesday");
     g = await watch(SUN("07:50"), { seen: Date.parse(SUN("07:20")), m: { key: KEY } });
     a.eq(g.mail.length, 1, "a server that stopped answering was not reported");
