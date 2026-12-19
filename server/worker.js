@@ -24,7 +24,7 @@
    which backend served a page without opening anything.
    ========================================================================== */
 
-const SCRIPT_VERSION = "w2.134.0";
+const SCRIPT_VERSION = "w2.135.0";
 
 /* THE SHEET'S OWN VERSION, so both apps can print all three numbers on one
    line and nobody has to open the spreadsheet to find the third.
@@ -8661,9 +8661,12 @@ async function pushWhat(env, endpoint, opts) {
 
            It shortens on its own when the spreadsheet has no Depart row for
            the route, and the short form is still a sentence. */
+        /* "Two trips." on a split route (w2.135.0, Asim, 19 Dec 2026). */
+        let two = false;
+        try { two = !!(await splitActive(env, key, route)); } catch (e) {}
         return { ok: true, tag: "duty", url: "./",
                  title: "You are driving today",
-                 body: route + "." + (ck && ck.check ? " Vehicle check " + ck.check + "." : "") +
+                 body: route + "." + (two ? " Two trips." : "") + (ck && ck.check ? " Vehicle check " + ck.check + "." : "") +
                        (when ? " Depart " + when + "." : "") };
       }
 
@@ -11189,8 +11192,8 @@ async function sweepHandBack(env) {
    order, farthest out first, until the next stop would not fit, then goes to
    Church as now; Trip 2 is the rest, in the same order, and starts once Trip 1
    has ended at Church. The coordinators and the route's driver are told at
-   06:01; until 09:30 (and before Trip 1 starts) a coordinator can call it off
-   or move a stop between the trips; at 09:30, or when Trip 1 starts, Trip 2's
+   06:01; until 07:00 (and before Trip 1 starts) a coordinator can call it off
+   or move a stop between the trips; at 07:00, or when Trip 1 starts, Trip 2's
    passengers are told,
    with their stop's estimated time. No third trip.
 
@@ -11209,10 +11212,11 @@ async function sweepHandBack(env) {
 const SPLIT_KEY = "trip_split";
 /* Minutes after the close, which is 06:00 from w2.128.0. */
 const SPLIT_AFTER_MIN = 1;       /* 06:01 */
-/* 09:30 from w2.133.0 (Asim, 14 Dec 2026): coordinators have from 06:01
-   to 09:30 to call a second trip off or move stops; Trip 2's passengers are
-   told at 09:30, or when Trip 1 starts if that is sooner. Was 07:30. */
-const SPLIT_TELL_MIN = 210;      /* 09:30 */
+/* 07:00 from w2.135.0 (Asim, 19 Dec 2026): Trip 2's passengers are told at
+   07:00, with "Your bus today", so they can make plans or give up the seat;
+   coordinators have from 06:01 to 07:00 to call a second trip off or move
+   stops. Told sooner if Trip 1 starts first. Was 09:30 (w2.133.0). */
+const SPLIT_TELL_MIN = 60;       /* 07:00 */
 const SPLIT_LATEST_MIN = 240;    /* never first worked out after 10:00 */
 const SPLIT_UNLOAD_MIN = 5;
 const SPLIT_REMIND_MIN = 10;
@@ -11578,7 +11582,7 @@ async function sweepTripSplit(env) {
 }
 
 /* A SECOND TRIP CALLED OFF AFTER 07:00 (w2.133.0). At 07:00 "Your bus
-   today" went to the route's Trip 1 stops only, Trip 2's waiting for 09:30.
+   today" went to the route's Trip 1 stops only, Trip 2's told with it from w2.135.0.
    Once the route is one trip again before its passengers were told, the
    stops that missed it get it now, with the route's own tag, so a phone that
    had it already is not woken twice. Once per change. */
@@ -11689,7 +11693,7 @@ async function actTripSplit(env, me, act) {
 
 /* A stop moved onto a split route goes into the trip picked; one moved off it
    comes out. Trip 2's times are worked out again at once. Returns, for a stop
-   on Trip 2, whether its passengers are told now (after 09:30) and its time. */
+   on Trip 2, whether its passengers are told now (after 07:00) and its time. */
 function splitCount(rec, counts) {
   let b1 = 0, b2 = 0;
   for (const y of rec.t1 || []) b1 += Number(counts[y]) || 0;
@@ -12159,7 +12163,7 @@ async function actStopMove(env, me, act) {
            after: async () => {
              let p2 = null;
              try { p2 = await splitStopMoved(env, key, x, from, to, trip, back ? "" : home); } catch (e) {}
-             /* Trip 2 before 09:30: told then, with Trip 2's other passengers. */
+             /* Trip 2 before 07:00: told then, with Trip 2's other passengers. */
              const body2 = p2 && p2.told ? splitMovedBody(day, to, p2.when, back ? "" : home) : "";
              for (const pid of pids) {
                if (trip === 2 && p2 && !p2.told) break;

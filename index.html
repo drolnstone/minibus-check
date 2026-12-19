@@ -1871,7 +1871,7 @@ var QKEY = "fleet.queue.v1";
    whoever is debugging off after the wrong thing entirely. If these three
    ever disagree again, the highest one is the truth and the others were
    forgotten. */
-var APP_VERSION = "v1.221.0";
+var APP_VERSION = "v1.222.0";
 /* How often an open screen asks the live server again (v1.201.0, Asim
    6 Dec 2026: every app as live as it can be). */
 var POLL_LIVE_MS = 5000;
@@ -9538,6 +9538,13 @@ function tripHeaderHtml(route,mayTap,onThis,queued,view){
          idea what was holding it. Above them it was at least read. The sheet
          settles that argument by being the only thing on the screen. */
       if(tripClosed && pinGateNeeded()) pinWhy="Key your PIN.";
+      /* TWO TRIPS TODAY (v1.222.0, Asim, 19 Dec 2026): said before Start
+         trip, so the driver knows from the start that the bus goes out twice. */
+      var spT=tripSplit[route];
+      if(tripClosed && spT && !spT.t1Started){
+        h+='<p class="trip-note"><b>Two trips today.</b> Trip 2: '+esc((spT.trip2||[]).filter(function(x){ return x.booked>0; })
+             .map(function(x){ return x.stop; }).join(", "))+'.</p>';
+      }
       h+= tripClosed
         ? tripBusButtonsHtml()
         /* NAMES THE CUTOFF AS A CUTOFF AND STOPS.
