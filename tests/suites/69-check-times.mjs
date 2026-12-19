@@ -60,6 +60,14 @@ export default async function (root) {
     a.eq(r.body, "North. Vehicle check 09:32. Depart 09:52.");
   });
 
+  s.test("a split route: the morning push says Two trips (w2.135.0)", async (a) => {
+    const { env } = await fresh();
+    await W.splitPatch(env, KEY, "North", { t1: ["N01"], t2: ["N02"], seats: 16, b1: 10, b2: 6 });
+    const r = await reads(env, "07:01");
+    a.eq(r.title, "You are driving today");
+    a.eq(r.body, "North. Two trips. Vehicle check 09:32. Depart 09:52.");
+  });
+
   s.test("check due at its time, not started ten minutes on, then the departure", async (a) => {
     const { env } = await fresh();
     a.eq(await nudge(env, "09:31"), "");
