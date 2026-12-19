@@ -61,6 +61,15 @@ export default async function (root) {
     a.ok(out.find((x) => x.id === "N01").planned);
   });
 
+  s.test("once told, a time never moves earlier: the last booked stop given up (w2.136.0)", (a) => {
+    const legs = { "N01>N06": 600, "N06>N08": 120, "N09>N01": 480, "N01>N06x": 0 };
+    const was = W.dayPlanTimes(KEY, LINE, new Set(["N01", "N06", "N08"]), legs, SET);
+    const bare = W.dayPlanTimes(KEY, LINE, new Set(["N01", "N06"]), legs, SET);
+    a.ok(mins(bare.times.N01) < mins(was.times.N01), "without the floor it moves earlier");
+    const p = W.dayPlanTimes(KEY, LINE, new Set(["N01", "N06"]), legs, SET, { stops: was.times, dep: was.dep });
+    a.eq(p.times.N06, was.times.N06); a.eq(p.times.N01, was.times.N01); a.eq(p.dep, was.dep);
+  });
+
   s.test("nobody booked: no plan", (a) => {
     a.eq(W.dayPlanTimes(KEY, LINE, new Set(), {}, SET), null);
   });

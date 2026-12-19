@@ -8,7 +8,7 @@
 <meta name="apple-mobile-web-app-title" content="Coordinator App">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
-<!-- BUILD v1.222.0 · THE COORDINATOR'S APP.
+<!-- BUILD v1.223.0 · THE COORDINATOR'S APP.
 
      What the coordinator used to open the spreadsheet for, on his phone: the
      rota, rota requests, bookings, defects, each bus's dates and records (from
@@ -818,7 +818,7 @@ details.more summary{font-size:14px;font-weight:600;color:var(--muted);padding:8
 
 /* Bump with APP_VERSION in index.html, CACHE in sw.js and the passenger
    page's two. One number for every page in the release. */
-var PAGE_VERSION = "v1.222.0";
+var PAGE_VERSION = "v1.223.0";
 
 var CFG = window.CONFIG || {};
 var LIVE = String(CFG.liveEndpoint || "").replace(/\/+$/, "");
@@ -1863,12 +1863,14 @@ function paintSunday(key){
     h += '<button class="btn btn-ghost btn-wide" type="button" data-do="busswap" data-key="'+esc(key)+'" style="margin-top:10px;min-height:46px;font-size:16px">Swap buses</button>';
   /* A SECOND TRIP FOR OVERFLOW (v1.186.0, Asim, 22 Nov 2026): each trip's
      stops; until passengers are told, One trip and a stop to the other trip. */
+  /* After 07:00, To Trip 1 on a Trip 2 stop while Trip 1 is not over
+     (v1.223.0, audit 19 Dec 2026). */
   if(key === D.today) ["North","South"].forEach(function(rt){
     var sp = (D.splits || {})[rt];
     if(!sp || (!sp.on && !sp.stopped)) return;
     var row = function(x, n){
       return '<div class="row"><span class="v">' + esc(x.stop) + ' · ' + x.booked + (n === 2 && x.at ? ', about ' + esc(x.at) : '') + '</span>' +
-             (sp.mayChange && sp.on && !x.moved ? '<span class="acts"><button class="mini" type="button" data-do="splitmove" data-route="' + rt + '" data-id="' + esc(x.id) + '">To Trip ' + (n === 1 ? 2 : 1) + '</button></span>' : '') + '</div>';
+             ((sp.mayChange || (sp.mayPull && n === 2)) && sp.on && !x.moved ? '<span class="acts"><button class="mini" type="button" data-do="splitmove" data-route="' + rt + '" data-id="' + esc(x.id) + '">To Trip ' + (n === 1 ? 2 : 1) + '</button></span>' : '') + '</div>';
     };
     var booked = function(l){ return (l || []).filter(function(x){ return x.booked > 0; }); };
     h += '<div class="card" style="margin-top:10px"><h3 style="margin-top:0">' + rt + (sp.on ? ': Two trips' : ': one trip') + '</h3>';
