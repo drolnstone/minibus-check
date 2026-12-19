@@ -11598,6 +11598,13 @@ async function sweepTripSplit(env) {
         continue;
       }
     }
+    /* ROOM ON TRIP 1 (w2.136.0, Asim, 19 Dec 2026): after passengers were
+       told, seats given up on Trip 1 make room for a Trip 2 stop. Before
+       Trip 1 starts it moves by itself; after, the coordinators are told
+       once per stop, so one can ring the passengers and tap To Trip 1. */
+    if (rec.told && !phase.t1Ended && !phase.t2 && rec.seats) {
+      try { n += await splitRoomAlert(env, key, route, rec, raw, phase); } catch (e) {}
+    }
     if (!rec.told && (now >= cut + SPLIT_TELL_MIN * 60000 || phase.t1)) {
       rec = await splitPatch(env, key, route, { told: now });
       n += await splitTellPassengers(env, key, route, rec);
@@ -11725,6 +11732,44 @@ async function actTripSplit(env, me, act) {
            after: async () => { await splitPatch(env, key, route, () => next); return 0; } };
 }
 
+async function splitRoomAlert(env, key, route, rec, raw, phase) {
+  const counts = bookingCounts(await liveBookings(env, key));
+  let b1 = 0;
+  for (const y of rec.t1 || []) b1 += Number(counts[y]) || 0;
+  const free = rec.seats - b1;
+  if (free <= 0) return 0;
+  const order = stopsOnRoute(raw, route).filter((s) => !s.depart && !s.arrival);
+  let t = null;
+  if (phase.t1) { try { t = await tripState(env, key, route + "~1"); } catch (e) {} }
+  const t2 = new Set(rec.t2 || []);
+  for (let i = 0; i < order.length; i++) {
+    const x = order[i];
+    const c = Number(counts[x.id]) || 0;
+    if (!t2.has(x.id) || !c || c > free || (rec.movedIn || {})[x.id] || x.movedFrom) continue;
+    if (t && order.slice(i).some((y) => t.served && t.served[y.id])) continue;
+    /* BEFORE TRIP 1 LEAVES CHURCH IT MOVES BY ITSELF (Asim, 19 Dec 2026:
+       seamless, not bureaucracy). The time comes earlier, so only while
+       there is notice; passengers, driver and coordinators told once. */
+    if (!phase.t1) {
+      const r = await splitPullToTrip1(env, { name: "" }, key, route, rec, x.id);
+      if (!r || !r.ok) return 0;
+      await r.after();
+      await trail(env, { once: "p|splitauto|" + key + "|" + route + "|" + x.id, plain: true, kind: "split",
+                         title: route + ": " + x.stop + " to Trip 1", body: r.words.replace(/^[^:]+: [^.]+ to Trip 1\. ?/, "") || "One trip.",
+                         not: r.tell || [] });
+      if ((r.tell || []).length) {
+        try { await tellDriversEach(env, { name: "" }, [{ name: r.tell[0], title: route + ": " + x.stop + " to Trip 1", body: r.words.replace(/^[^:]+: [^.]+ to Trip 1\. ?/, "") || "One trip." }], "split"); } catch (e) {}
+      }
+      return 1;
+    }
+    const r = await trail(env, { once: "p|splitroom|" + key + "|" + route + "|" + x.id, plain: true, kind: "split",
+                                 title: route + ": Trip 1 has " + free + (free === 1 ? " seat" : " seats"),
+                                 body: x.stop + " " + c + ". To Trip 1 on the Sunday card." });
+    return r ? 1 : 0;
+  }
+  return 0;
+}
+
 /* TO TRIP 1 AFTER 07:00 (w2.136.0, audit 19 Dec 2026, Asim said go): seats
    given up on Trip 1 after passengers were told. A coordinator moves a
    Trip 2 stop onto Trip 1 while Trip 1 has not gone past it and it fits;
@@ -11772,8 +11817,9 @@ async function splitPullToTrip1(env, me, key, route, rec, id) {
                if (b.stopId !== id || !(b.seats > 0) || !b.pid || done[b.pid]) continue;
                done[b.pid] = 1;
                try {
-                 await tellBookingPhones(env, b.pid, "trip1-" + key + "-" + id, "Your bus today at " + x.time,
-                                         x.stop + ". Be at your stop a few minutes early.", "");
+                 /* The same words as any new stop time: no reason given. */
+                 await tellBookingPhones(env, b.pid, "trip1-" + key + "-" + id, "New time at " + x.stop,
+                                         shortDay(key) + ": " + x.time + ", first trip.", "");
                } catch (e) {}
              }
              return 0;

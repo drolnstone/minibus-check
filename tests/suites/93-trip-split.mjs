@@ -306,7 +306,7 @@ export default async function (root) {
     a.ok(fx.ok, JSON.stringify(fx));
   });
 
-  s.test("after 07:00, seats given up on Trip 1: a coordinator moves a Trip 2 stop to Trip 1 if it fits, its passengers told once (w2.136.0)", async (a) => {
+  s.test("after 07:00, seats given up on Trip 1: before Trip 1 leaves, a Trip 2 stop that fits moves by itself, its passengers told once (w2.136.0)", async (a) => {
     const { db, env } = await fresh();
     await atTime(T("06:01"), () => W.sweepTripSplit(env));
     await atTime(T("07:00"), () => W.sweepTripSplit(env));
@@ -316,15 +316,19 @@ export default async function (root) {
     const wrong = await atTime(T("07:10"), () => act(env, { route: "North", op: "move", stopId: "N02" }));
     a.ok(!wrong.ok, "not Trip 1 to Trip 2 after 07:00"); a.has(wrong.error, "Passengers were told at 07:00.");
     await db.prepare("UPDATE bookings SET status='Cancelled' WHERE stop_id='N02'").run();
-    const sv = await atTime(T("07:20"), async () => W.splitView(env, KEY, "North", await W.getStops(env, KEY, { noSplit: true })));
+    const sv = await atTime(T("07:14"), async () => W.splitView(env, KEY, "North", await W.getStops(env, KEY, { noSplit: true })));
     a.ok(sv.mayPull && !sv.mayChange, JSON.stringify(sv));
-    const ok = await atTime(T("07:20"), () => act(env, { route: "North", op: "move", stopId: "N05" }));
-    a.ok(ok.ok, JSON.stringify(ok));
+    /* Before Trip 1 starts it moves by itself (Asim, 19 Dec 2026). */
+    await atTime(T("07:15"), () => W.sweepTripSplit(env));
+    await atTime(T("07:16"), () => W.sweepTripSplit(env));
     const rec = (await W.splitDay(env, KEY)).North;
     a.eq(rec.t2.join(","), "N06,N07,N08"); a.ok(W.splitOn(rec));
     const m = await box(env);
     a.eq(m.length, 2, JSON.stringify(m));
-    a.eq(m[1].title, "Your bus today at 10:39");
+    a.eq(m[1].title, "New time at Bedford Rd");
+    a.has(m[1].body, ": 10:39, first trip.");
+    const al = (await atTime(T("07:16"), () => W.coordAlertsFor(env, "Bro Asim"))).list.filter((x) => /to Trip 1/.test(x.title));
+    a.eq(al.length, 1, "coordinators told once: " + JSON.stringify(al));
     const list = await atTime(T("07:21"), () => W.getStops(env));
     a.eq(ids(list, "North"), "N01,N02,N03,N04,N05");
   });
@@ -336,6 +340,14 @@ export default async function (root) {
     await db.prepare("UPDATE bookings SET status='Cancelled' WHERE stop_id='N02'").run();
     await atTime(T("09:52"), () => tap(env, [{ event: "start", at: at("09:52") }]));
     await atTime(T("10:20"), () => tap(env, [{ event: "pickup", stopId: "N04", at: at("10:20") }]));
+    /* After Trip 1 has left Church: an alert, not a move. */
+    await atTime(T("10:20"), () => W.sweepTripSplit(env));
+    await atTime(T("10:21"), () => W.sweepTripSplit(env));
+    a.eq((await W.splitDay(env, KEY)).North.t2.join(","), "N05,N06,N07,N08", "not moved by itself");
+    const al = (await atTime(T("10:21"), () => W.coordAlertsFor(env, "Bro Asim"))).list.filter((x) => /Trip 1 has/.test(x.title));
+    a.eq(al.length, 1, JSON.stringify(al));
+    a.eq(al[0].title, "North: Trip 1 has 6 seats");
+    a.has(al[0].body, "4. To Trip 1 on the Sunday card.");
     const r = await atTime(T("10:21"), () => act(env, { route: "North", op: "move", stopId: "N05" }));
     a.ok(r.ok, "N05 is after N04: " + JSON.stringify(r));
     await atTime(T("10:30"), () => tap(env, [{ event: "pickup", stopId: "N05", at: at("10:30") }]));
