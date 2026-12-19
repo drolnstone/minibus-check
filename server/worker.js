@@ -24,7 +24,7 @@
    which backend served a page without opening anything.
    ========================================================================== */
 
-const SCRIPT_VERSION = "w2.135.0";
+const SCRIPT_VERSION = "w2.136.0";
 
 /* THE SHEET'S OWN VERSION, so both apps can print all three numbers on one
    line and nobody has to open the spreadsheet to find the third.
@@ -11456,7 +11456,7 @@ async function splitDriver(env, key, route, rotaRow) {
 async function splitNotice(env, key, route, rec, raw, rotaRow) {
   const counts = bookingCounts(await liveBookings(env, key));
   const words = splitWords(raw, route, rec, counts);
-  const driver = await splitDriver(env, key, route, rotaRow);
+  const driver = await splitDriverAfterTell(env, key, route, rotaRow);
   await trail(env, { once: "p|split|" + key + "|" + route + (rec.again ? "|" + rec.again : ""), plain: true, kind: "split",
                      title: route + ": Two trips",
                      body: words + " Passengers told at " + hhmmOf(cutoffMs(key) + SPLIT_TELL_MIN * 60000) + ".",
@@ -11464,6 +11464,15 @@ async function splitNotice(env, key, route, rec, raw, rotaRow) {
   if (driver) {
     try { await tellDriversEach(env, { name: "" }, [{ name: driver, title: route + ": Two trips", body: words }], "split"); } catch (e) {}
   }
+}
+
+/* THE DRIVER HEARS IT ONCE (w2.136.0, audit 19 Dec 2026, Asim said go):
+   before 07:00 the driver is not told of a split, or of one called off;
+   "You are driving today" at 07:00 says "Two trips." and the Driver App
+   lists Trip 2. From 07:00 on, a change is told to the driver as before. */
+async function splitDriverAfterTell(env, key, route, rotaRow) {
+  if (Date.now() < cutoffMs(key) + SPLIT_TELL_MIN * 60000) return "";
+  return splitDriver(env, key, route, rotaRow);
 }
 
 /* Whether the clock should work a route's split out again: before Trip 1
@@ -11479,7 +11488,7 @@ async function splitReplanDue(env, key, route, rec) {
 
 /* A second trip no longer needed: the coordinators and the driver told once. */
 async function splitOffNotice(env, key, route, rec, rotaRow) {
-  const driver = await splitDriver(env, key, route, rotaRow);
+  const driver = await splitDriverAfterTell(env, key, route, rotaRow);
   const words = (rec.booked || 0) + " booked, " + (rec.seats || 0) + " seats.";
   await trail(env, { once: "p|splitoff|" + key + "|" + route + "|" + (rec.again || 0), plain: true, kind: "split",
                      title: route + ": One trip", body: words, not: driver ? [driver] : [] });
@@ -11570,6 +11579,25 @@ async function sweepTripSplit(env) {
     }
     if (fresh) { await splitNotice(env, key, route, rec, raw, rotaRow); n++; }
     if (!splitOn(rec)) continue;
+    /* NOBODY LEFT ON TRIP 2 (w2.136.0, audit 19 Dec 2026, Asim said go):
+       after passengers were told, every Trip 2 seat given up. One trip;
+       coordinators and the driver told once. */
+    if (rec.told && !phase.t2) {
+      const cn = bookingCounts(await liveBookings(env, key));
+      let left = 0;
+      for (const id of rec.t2 || []) left += Number(cn[id]) || 0;
+      if (!left) {
+        rec = await splitPatch(env, key, route, { stopped: { by: "", at: now, empty: true } });
+        const driver = await splitDriver(env, key, route, rotaRow);
+        await trail(env, { once: "p|splitempty|" + key + "|" + route, plain: true, kind: "split",
+                           title: route + ": One trip", body: "Trip 2: nobody booked.", not: driver ? [driver] : [] });
+        if (driver) {
+          try { await tellDriversEach(env, { name: "" }, [{ name: driver, title: route + ": One trip", body: "Trip 2: nobody booked." }], "split"); } catch (e) {}
+        }
+        n++;
+        continue;
+      }
+    }
     if (!rec.told && (now >= cut + SPLIT_TELL_MIN * 60000 || phase.t1)) {
       rec = await splitPatch(env, key, route, { told: now });
       n += await splitTellPassengers(env, key, route, rec);
@@ -11633,7 +11661,9 @@ async function splitView(env, key, route, raw) {
     told: !!rec.told, tellAt: hhmmOf(cut + SPLIT_TELL_MIN * 60000),
     leg: phase.t1Ended ? 2 : 1, t1Started: !!phase.t1, t1Ended: phase.t1Ended || 0, t2Started: !!phase.t2,
     ready: splitOn(rec) && !!phase.t1Ended && !phase.t2,
-    mayChange: !rec.told && Date.now() < cut + SPLIT_TELL_MIN * 60000 && !phase.t1
+    mayChange: !rec.told && Date.now() < cut + SPLIT_TELL_MIN * 60000 && !phase.t1,
+    /* To Trip 1 after 07:00 (w2.136.0) while Trip 1 is not over. */
+    mayPull: splitOn(rec) && (!!rec.told || Date.now() >= cut + SPLIT_TELL_MIN * 60000) && !phase.t1Ended
   };
 }
 
@@ -11648,9 +11678,11 @@ async function actTripSplit(env, me, act) {
   const rec = day && day[route];
   if (!rec || rec.none) return { ok: false, error: route + " has one trip today." };
   const cut = cutoffMs(key);
-  if (rec.told || Date.now() >= cut + SPLIT_TELL_MIN * 60000) {
+  const late = rec.told || Date.now() >= cut + SPLIT_TELL_MIN * 60000;
+  if (late && !(String(act.op || "") === "move" && (rec.t2 || []).indexOf(String(act.stopId || "").toUpperCase().trim()) !== -1)) {
     return { ok: false, error: "Passengers were told at " + hhmmOf(cut + SPLIT_TELL_MIN * 60000) + "." };
   }
+  if (late) return splitPullToTrip1(env, me, key, route, rec, String(act.stopId || "").toUpperCase().trim());
   const phase = await splitPhase(env, key, route);
   if (phase.t1) return { ok: false, error: "The " + route + " run has started." };
   const raw = await getStops(env, key, { noSplit: true });
@@ -11691,6 +11723,61 @@ async function actTripSplit(env, me, act) {
   return { ok: true, sunday: key, local: op === "stop" ? "one trip" : op === "split" ? "split" : "moved",
            body: { route, op, stopId: act.stopId || "" }, words, tell: driver ? [driver] : [],
            after: async () => { await splitPatch(env, key, route, () => next); return 0; } };
+}
+
+/* TO TRIP 1 AFTER 07:00 (w2.136.0, audit 19 Dec 2026, Asim said go): seats
+   given up on Trip 1 after passengers were told. A coordinator moves a
+   Trip 2 stop onto Trip 1 while Trip 1 has not gone past it and it fits;
+   its passengers are told once. With nobody left on Trip 2, one trip. */
+async function splitPullToTrip1(env, me, key, route, rec, id) {
+  if (!splitOn(rec)) return { ok: false, error: route + " has one trip today." };
+  const raw = await getStops(env, key, { noSplit: true });
+  const order = stopsOnRoute(raw, route).filter((s) => !s.depart && !s.arrival);
+  const x = order.find((s) => s.id === id) || null;
+  if (!x) return { ok: false, error: "That stop is not on " + route + " today." };
+  if (x.movedFrom || (rec.movedIn || {})[id]) return { ok: false, error: x.stop + " was moved. Put it back, then move it again." };
+  const phase = await splitPhase(env, key, route);
+  if (phase.t1Ended) return { ok: false, error: "Trip 1 on " + route + " is over." };
+  if (phase.t1) {
+    let t = null;
+    try { t = await tripState(env, key, route + "~1"); } catch (e) {}
+    const at = order.findIndex((s) => s.id === id);
+    const gone = order.slice(at).some((s) => t && t.served && t.served[s.id]);
+    if (gone) return { ok: false, error: "Trip 1 has gone past " + x.stop + "." };
+  }
+  const counts = bookingCounts(await liveBookings(env, key));
+  const n = Number(counts[id]) || 0;
+  const t2 = (rec.t2 || []).filter((y) => y !== id);
+  const t1 = order.map((s) => s.id).filter((y) => t2.indexOf(y) === -1);
+  let b1 = 0, b2 = 0;
+  for (const y of t1) b1 += Number(counts[y]) || 0;
+  for (const y of t2) b2 += Number(counts[y]) || 0;
+  if (rec.seats && b1 > rec.seats) {
+    const left = Math.max(0, rec.seats - (b1 - n));
+    return { ok: false, error: "Trip 1: " + left + (left === 1 ? " seat" : " seats") + " left, " + x.stop + " has " + n + "." };
+  }
+  const empty = !b2;
+  const next = Object.assign({}, rec, { t1, t2, b1, b2, times: {}, legsAt: 0,
+                                        moves: (rec.moves || []).concat([{ id, to: 1, by: me.name, at: Date.now() }]) },
+                             empty ? { stopped: { by: me.name, at: Date.now(), empty: true } } : {});
+  const words = route + ": " + x.stop + " to Trip 1." + (empty ? " One trip." : " " + splitWords(raw, route, next, counts));
+  let rotaRow = null;
+  try { rotaRow = await getRotaRow(env, key); } catch (e) {}
+  const driver = await splitDriver(env, key, route, rotaRow);
+  return { ok: true, sunday: key, local: "moved", body: { route, op: "move", stopId: id }, words, tell: driver ? [driver] : [],
+           after: async () => {
+             await splitPatch(env, key, route, () => next);
+             const done = {};
+             for (const b of await liveBookings(env, key)) {
+               if (b.stopId !== id || !(b.seats > 0) || !b.pid || done[b.pid]) continue;
+               done[b.pid] = 1;
+               try {
+                 await tellBookingPhones(env, b.pid, "trip1-" + key + "-" + id, "Your bus today at " + x.time,
+                                         x.stop + ". Be at your stop a few minutes early.", "");
+               } catch (e) {}
+             }
+             return 0;
+           } };
 }
 
 /* A stop moved onto a split route goes into the trip picked; one moved off it
@@ -11857,11 +11944,16 @@ async function dayPlanLegs(env, key, chain) {
 }
 
 /* The plan itself, from the timetable, the booked stops and the legs. Pure. */
-function dayPlanTimes(key, line, booked, legs, set) {
+function dayPlanTimes(key, line, booked, legs, set, floor) {
   const { church, called } = dayPlanChain(line, booked);
   const dep = line.find((s) => s.depart) || null;
   if (!called.length) return null;
   const tt = (s) => { const m = londonMoment(key, s.time); return m ? m.getTime() : null; };
+  /* NEVER EARLIER THAN SAID (w2.136.0, audit 19 Dec 2026, Asim said go):
+     once a time has gone out, a stop's time and leaving Church only ever
+     move later. floor = { stops: { id: "HH:MM" }, dep: "HH:MM" }. */
+  const fl = (id) => { const h = floor && floor.stops && floor.stops[id]; const m = h ? londonMoment(key, h) : null; return m ? m.getTime() : 0; };
+  const depFl = (() => { const m = floor && floor.dep ? londonMoment(key, floor.dep) : null; return m ? m.getTime() : 0; })();
   /* Seconds from a to b: Google's, else the straight-line estimate, else
      null; with the time in hand (w2.132.0) on top. */
   const drive = (a, b) => {
@@ -11875,7 +11967,7 @@ function dayPlanTimes(key, line, booked, legs, set) {
   const at = {};
   const last = called[called.length - 1];
   if (tt(last) === null) return null;
-  at[last.id] = tt(last);
+  at[last.id] = Math.max(tt(last), fl(last.id));
   for (let i = called.length - 2; i >= 0; i--) {
     const a = called[i], b = called[i + 1];
     const own = tt(a);
@@ -11883,13 +11975,14 @@ function dayPlanTimes(key, line, booked, legs, set) {
     const g = drive(a, b);
     const back = g === null ? own : at[b.id] - (g + dwellAt(set, a)) * 1000;
     /* Rounded down to the minute, then never earlier than the timetable. */
-    at[a.id] = Math.max(own, Math.floor(back / 60000) * 60000);
+    at[a.id] = Math.max(own, fl(a.id), Math.floor(back / 60000) * 60000);
   }
   let depAt = null;
   if (dep && tt(dep) !== null) {
     const first = called[0];
     const g = church ? drive(church, first) : null;
     depAt = g === null ? tt(dep) : Math.max(tt(dep), Math.floor((at[first.id] - g * 1000) / 60000) * 60000);
+    if (depFl) depAt = Math.max(depAt, depFl);
   }
   const times = {};
   let prev = depAt;
@@ -11952,6 +12045,11 @@ async function sweepDayPlan(env) {
     }
     let split = null;
     try { split = await splitActive(env, key, route); } catch (e) {}
+    /* A route whose passengers were told of two trips keeps its told times
+       when it becomes one trip again (w2.136.0): no plan, no new times. */
+    if (!split) {
+      try { const sd = await splitDay(env, key); if (sd && sd[route] && sd[route].told) split = sd[route]; } catch (e) {}
+    }
     if (routeCancelled(rotaRow, route) || split) {
       if (rec) await dayPlanPut(env, key, route, null);
       continue;
@@ -11966,7 +12064,13 @@ async function sweepDayPlan(env) {
                                                    told: (rec && rec.told) || {}, driverTold: (rec && rec.driverTold) || "" });
       } else {
         const got = await dayPlanLegs(env, key, chain);
-        const p = dayPlanTimes(key, line, booked, got.legs, set);
+        /* After 07:00, what was said is the floor (w2.136.0). */
+        let floor = null;
+        if (told && rec) {
+          const stops = Object.assign({}, rec.base === "morning" && !rec.toldInit ? rec.times || {} : {}, rec.told || {});
+          floor = { stops, dep: rec.dep || "" };
+        }
+        const p = dayPlanTimes(key, line, booked, got.legs, set, floor);
         if (!p) continue;
         rec = await dayPlanPut(env, key, route, Object.assign({}, p, {
           sig, at: now, legsOk: got.ok, legs: got.legs,
