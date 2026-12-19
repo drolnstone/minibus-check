@@ -1868,17 +1868,17 @@ function paintSunday(key){
     if(!sp || (!sp.on && !sp.stopped)) return;
     var row = function(x, n){
       return '<div class="row"><span class="v">' + esc(x.stop) + ' · ' + x.booked + (n === 2 && x.at ? ', about ' + esc(x.at) : '') + '</span>' +
-             (sp.mayChange && sp.on && !x.moved ? '<span class="acts"><button class="mini" type="button" data-do="splitmove" data-route="' + rt + '" data-id="' + esc(x.id) + '">To trip ' + (n === 1 ? 2 : 1) + '</button></span>' : '') + '</div>';
+             (sp.mayChange && sp.on && !x.moved ? '<span class="acts"><button class="mini" type="button" data-do="splitmove" data-route="' + rt + '" data-id="' + esc(x.id) + '">To Trip ' + (n === 1 ? 2 : 1) + '</button></span>' : '') + '</div>';
     };
     var booked = function(l){ return (l || []).filter(function(x){ return x.booked > 0; }); };
-    h += '<div class="card" style="margin-top:10px"><h3 style="margin-top:0">' + rt + (sp.on ? ': 2 trips' : ': one trip') + '</h3>';
+    h += '<div class="card" style="margin-top:10px"><h3 style="margin-top:0">' + rt + (sp.on ? ': Two trips' : ': one trip') + '</h3>';
     if(sp.on){
       h += '<p class="k" style="margin:6px 0 2px">Trip 1 · ' + sp.b1 + ' of ' + sp.seats + ' booked</p>' + booked(sp.trip1).map(function(x){ return row(x, 1); }).join("") +
            '<p class="k" style="margin:10px 0 2px">Trip 2 · ' + sp.b2 + ' of ' + sp.seats + ' booked' + (sp.dep && sp.arr ? ' · about ' + esc(sp.dep) + ' to ' + esc(sp.arr) : '') + '</p>' +
            booked(sp.trip2).map(function(x){ return row(x, 2); }).join("") +
            (sp.told ? '' : '<p class="k" style="margin-top:8px">Passengers told at ' + esc(sp.tellAt) + '.</p>');
     }
-    if(sp.mayChange) h += '<button class="btn btn-ghost btn-wide" type="button" data-do="' + (sp.on ? 'splitstop' : 'splitgo') + '" data-route="' + rt + '" style="margin-top:10px;min-height:46px;font-size:16px">' + (sp.on ? 'One trip' : '2 trips') + '</button>';
+    if(sp.mayChange) h += '<button class="btn btn-ghost btn-wide" type="button" data-do="' + (sp.on ? 'splitstop' : 'splitgo') + '" data-route="' + rt + '" style="margin-top:10px;min-height:46px;font-size:16px">' + (sp.on ? 'One trip' : 'Two trips') + '</button>';
     h += '</div>';
   });
   /* MOVE A STOP from the Sunday card (v1.183.0, Asim, 22 Nov 2026): the

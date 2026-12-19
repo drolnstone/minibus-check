@@ -91,7 +91,8 @@ export default async function (root) {
     const m = await box(env);
     a.eq(m.length, 1, JSON.stringify(m));
     a.eq(m[0].title, "Second trip");
-    a.has(m[0].body, "You are on the second trip. Your bus is due about ");
+    a.ok(/^[^,]+, about \d\d:\d\d\.$/.test(m[0].body), m[0].body);
+    a.hasnt(m[0].body, "second trip");
     const after = await atTime(T("07:01"), async () => W.tripPayload(env, "dev", "", "", await W.passengerId(env, PH)));
     a.eq(after.trip, 2);
     a.eq(after.scheduled, (await W.splitDay(env, KEY)).North.times.N05);

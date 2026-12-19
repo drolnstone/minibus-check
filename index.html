@@ -9542,7 +9542,7 @@ function tripHeaderHtml(route,mayTap,onThis,queued,view){
          trip, so the driver knows from the start that the bus goes out twice. */
       var spT=tripSplit[route];
       if(tripClosed && spT && !spT.t1Started){
-        h+='<p class="trip-note"><b>Two trips today.</b> Trip 2: '+esc((spT.trip2||[]).filter(function(x){ return x.booked>0; })
+        h+='<p class="trip-note"><b>Two trips.</b> Trip 2: '+esc((spT.trip2||[]).filter(function(x){ return x.booked>0; })
              .map(function(x){ return x.stop; }).join(", "))+'.</p>';
       }
       h+= tripClosed

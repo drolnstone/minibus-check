@@ -11458,11 +11458,11 @@ async function splitNotice(env, key, route, rec, raw, rotaRow) {
   const words = splitWords(raw, route, rec, counts);
   const driver = await splitDriver(env, key, route, rotaRow);
   await trail(env, { once: "p|split|" + key + "|" + route + (rec.again ? "|" + rec.again : ""), plain: true, kind: "split",
-                     title: route + ": Second trip",
+                     title: route + ": Two trips",
                      body: words + " Passengers told at " + hhmmOf(cutoffMs(key) + SPLIT_TELL_MIN * 60000) + ".",
                      not: driver ? [driver] : [] });
   if (driver) {
-    try { await tellDriversEach(env, { name: "" }, [{ name: driver, title: route + ": Second trip", body: words }], "split"); } catch (e) {}
+    try { await tellDriversEach(env, { name: "" }, [{ name: driver, title: route + ": Two trips", body: words }], "split"); } catch (e) {}
   }
 }
 
@@ -11480,7 +11480,7 @@ async function splitReplanDue(env, key, route, rec) {
 /* A second trip no longer needed: the coordinators and the driver told once. */
 async function splitOffNotice(env, key, route, rec, rotaRow) {
   const driver = await splitDriver(env, key, route, rotaRow);
-  const words = route + ": one trip. " + (rec.booked || 0) + " booked, " + (rec.seats || 0) + " seats.";
+  const words = (rec.booked || 0) + " booked, " + (rec.seats || 0) + " seats.";
   await trail(env, { once: "p|splitoff|" + key + "|" + route + "|" + (rec.again || 0), plain: true, kind: "split",
                      title: route + ": One trip", body: words, not: driver ? [driver] : [] });
   if (driver) {
@@ -11491,6 +11491,8 @@ async function splitOffNotice(env, key, route, rec, rotaRow) {
 async function splitTellPassengers(env, key, route, rec) {
   const t2 = new Set(rec.t2 || []);
   const done = {};
+  const names = {};
+  try { for (const x of await getStops(env, key, { noSplit: true })) names[x.id] = x.stop; } catch (e) {}
   let n = 0;
   for (const b of await liveBookings(env, key)) {
     if (!t2.has(b.stopId) || !(b.seats > 0) || !b.pid || done[b.pid]) continue;
@@ -11502,7 +11504,7 @@ async function splitTellPassengers(env, key, route, rec) {
         ? await tellBookingPhones(env, b.pid, "move-" + key + "-" + b.stopId, route + " bus at " + mv.stop,
                                   splitMovedBody(shortDay(key), route, when, mv.home), "")
         : await tellBookingPhones(env, b.pid, "trip2-" + key + "-" + b.stopId, "Second trip",
-            "You are on the second trip." + (when ? " Your bus is due about " + when + "." : ""), "");
+            [names[b.stopId] || b.stop, when ? "about " + when : ""].filter(Boolean).join(", ") + ".", "");
     } catch (e) {}
   }
   return n;
@@ -11658,11 +11660,11 @@ async function actTripSplit(env, me, act) {
   if (op === "stop") {
     if (rec.stopped) return { ok: false, error: route + " has one trip today already." };
     next = Object.assign({}, rec, { stopped: { by: me.name, at: Date.now() } });
-    words = route + ": one trip, no second trip.";
+    words = route + ": One trip.";
   } else if (op === "split") {
     if (!rec.stopped) return { ok: false, error: route + " has a second trip already." };
     next = Object.assign({}, rec, { stopped: null });
-    words = route + ": second trip back on. " + splitWords(raw, route, rec, counts);
+    words = route + ": Two trips. " + splitWords(raw, route, rec, counts);
   } else if (op === "move") {
     const id = String(act.stopId || "").toUpperCase().trim();
     const x = stopsOnRoute(raw, route).find((s) => s.id === id && !s.depart && !s.arrival);
