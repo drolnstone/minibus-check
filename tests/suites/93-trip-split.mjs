@@ -346,6 +346,21 @@ export default async function (root) {
     a.eq(al.length, 1, JSON.stringify(al));
   });
 
+  s.test("after 07:00 a coordinator booking cannot take Trip 1 over its seats; Trip 2 stops booked under the route (w2.138.0)", async (a) => {
+    const { db, env } = await fresh();
+    await atTime(T("06:01"), () => W.sweepTripSplit(env));
+    await atTime(T("07:00"), () => W.sweepTripSplit(env));
+    const sun = KEY;
+    const no = await atTime(T("07:30"), () => act(env, { kind: "booking", op: "add", sunday: sun, stopId: "N01", seats: 2 }));
+    a.ok(!no.ok); a.eq(no.error, "Trip 1: 1 seat left.");
+    const yes = await atTime(T("07:31"), () => act(env, { kind: "booking", op: "add", sunday: sun, stopId: "N01", seats: 1 }));
+    a.ok(yes.ok, JSON.stringify(yes));
+    const t2 = await atTime(T("07:32"), () => act(env, { kind: "booking", op: "add", sunday: sun, stopId: "N07", seats: 2 }));
+    a.ok(t2.ok, JSON.stringify(t2));
+    const r = db._rows("SELECT route FROM bookings WHERE stop_id='N07'")[0] || {};
+    a.eq(r.route, "North");
+  });
+
   s.test("not once Trip 1 has gone past the stop", async (a) => {
     const { db, env } = await fresh();
     await atTime(T("06:01"), () => W.sweepTripSplit(env));
