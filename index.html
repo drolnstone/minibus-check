@@ -1871,7 +1871,7 @@ var QKEY = "fleet.queue.v1";
    whoever is debugging off after the wrong thing entirely. If these three
    ever disagree again, the highest one is the truth and the others were
    forgotten. */
-var APP_VERSION = "v1.224.0";
+var APP_VERSION = "v1.225.0";
 /* How often an open screen asks the live server again (v1.201.0, Asim
    6 Dec 2026: every app as live as it can be). */
 var POLL_LIVE_MS = 5000;
@@ -9304,6 +9304,34 @@ function rotaPaintStops(){
             : '')+
           '';
   });
+
+  /* TRIP 2 BELOW CHURCH (v1.225.0, Asim, 20 Dec 2026): every driver sees the
+     second trip on the route's tab in the order it runs, Church after Trip 1,
+     then Trip 2's stops, then Church again. Until Trip 1 ends; after that the
+     route's list is Trip 2 itself. */
+  var sp3=tripSplit[route];
+  if(sp3 && sp3.on && !sp3.t1Ended && (sp3.trip2||[]).length){
+    html+='<div class="stop-row stop-trip2"><span class="stop-time"></span><span class="stop-name"><b>Trip 2</b></span></div>';
+    (sp3.trip2||[]).forEach(function(x){
+      var full=null;
+      stops.forEach(function(y){ if(y.id===x.id && !full) full=y; });
+      var n2=showCounts ? (rotaStopCounts[x.id]||0) : null;
+      html+='<div class="stop-row'+(n2===0?' trip-clear':'')+'">'+
+              stopTimeHtml({ id:"t2|"+x.id, time:x.at||x.time }, null, n2, dayPlanned)+
+              '<span class="stop-name">'+esc(x.stop)+
+                (full&&full.postcode ? '<span class="stop-pc">'+esc(full.postcode)+'</span>' : '')+
+                (n2===null?'':'<span class="stop-n'+(n2?' has':'')+'">'+
+                  (n2? (n2+(n2===1?' person':' people')+' booked') : 'Nobody booked')+'</span>')+
+              '</span></div>';
+    });
+    if(sp3.arr && arr[0]){
+      html+='<div class="stop-row stop-arrival">'+
+              stopTimeHtml({ id:"t2|arr", time:sp3.arr, arrival:true }, null, null, dayPlanned)+
+              '<span class="stop-name">'+esc(arr[0].stop)+' <b>(arrive)</b>'+
+                (arr[0].postcode ? '<span class="stop-pc">'+esc(arr[0].postcode)+'</span>' : '')+
+              '</span></div>';
+    }
+  }
 
   /* The one big target, pinned under the list where his thumb already is. */
   if(onThis && mayTap){
