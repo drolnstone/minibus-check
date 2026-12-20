@@ -1096,7 +1096,11 @@ if (want("C29")) {
   await p.pg.locator("#vlDefs label", { hasText: "Nearside rear tyre" }).locator("input").click();
   await p.shot("C29b-record-mot");
   const expect = W.rnNextDue("mot", CAL, DAY(10), "");
-  const uk = (k) => k.slice(8, 10) + "/" + k.slice(5, 7) + "/" + k.slice(0, 4);
+  /* "Wed 30 Dec", the year only when not this year (v1.238.0). */
+  const uk = (k) => { const t = new Date(Date.UTC(+k.slice(0, 4), +k.slice(5, 7) - 1, +k.slice(8, 10)));
+    return ["Sun","Mon","Tue","Wed","Thu","Fri","Sat"][t.getUTCDay()] + " " + t.getUTCDate() + " " +
+      ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"][t.getUTCMonth()] +
+      (k.slice(0, 4) !== CAL.slice(0, 4) ? " " + k.slice(0, 4) : ""); };
   await p.go();
   await p.settle();
   await p.wait(400);
@@ -1351,7 +1355,11 @@ if (want("C30")) {
   const acts = db._rows("SELECT body FROM coord_actions WHERE kind='vfix'");
   const body = acts.length ? JSON.parse(acts[0].body) : {};
   const next = W.rnAddMonths(day, 12);
-  const uk = (k) => k.slice(8, 10) + "/" + k.slice(5, 7) + "/" + k.slice(0, 4);
+  /* "Wed 30 Dec", the year only when not this year (v1.238.0). */
+  const uk = (k) => { const t = new Date(Date.UTC(+k.slice(0, 4), +k.slice(5, 7) - 1, +k.slice(8, 10)));
+    return ["Sun","Mon","Tue","Wed","Thu","Fri","Sat"][t.getUTCDay()] + " " + t.getUTCDate() + " " +
+      ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"][t.getUTCMonth()] +
+      (k.slice(0, 4) !== CAL.slice(0, 4) ? " " + k.slice(0, 4) : ""); };
   const card = await p.text("#busBody .bus-dates");
   const struck = await p.pg.$$eval("#busBody .vlog.gone", (els) => els.length);
   await p.shot("C30b-corrected");
