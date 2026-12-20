@@ -45,7 +45,6 @@ export default function (root) {
       ["Defects", "Kind", ["Defect", "Advisory"]],
       ["Defects", "Status", ["Open", "Booked in", "Parts on order", "Fixed", "Monitoring", "Not a defect", "Fixed, not a defect"]],
       ["Drivers", "Active", ["YES", "NO"]],
-      ["Drivers", "Route", ["North", "South"]],
       ["Buses", "Active", ["YES", "NO"]],
       ["Buses", "Route in odd months", ["North", "South"]],
       ["Bus Bookings", "Status", ["Booked", "Cancelled"]],

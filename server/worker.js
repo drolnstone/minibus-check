@@ -24,7 +24,7 @@
    which backend served a page without opening anything.
    ========================================================================== */
 
-const SCRIPT_VERSION = "w2.151.0";
+const SCRIPT_VERSION = "w2.152.0";
 
 /* THE SHEET'S OWN VERSION, so both apps can print all three numbers on one
    line and nobody has to open the spreadsheet to find the third.
@@ -4576,7 +4576,7 @@ async function handleSync(env, body) {
     stmts.push(env.DB.prepare("DELETE FROM drivers"));
     for (const d of body.drivers) stmts.push(env.DB.prepare(
       "INSERT INTO drivers (name, role, route, ord, active, pin_hash) VALUES (?,?,?,?,?,?)"
-    ).bind(d.name, d.role || "", d.route || "North", Number(d.order) || 0,
+    ).bind(d.name, d.role || "", "", 0,
            d.active === false ? 0 : 1, String(d.pinHash || "")));
   }
   if (Array.isArray(body.rota)) {
@@ -10918,12 +10918,10 @@ async function coordDriversView(env) {
   let list;
   if (shelf && Array.isArray(shelf.drivers)) {
     list = shelf.drivers.map((d) => ({ name: String(d.name || ""), role: String(d.role || ""), active: d.active !== false,
-      order: Number(d.order) || 0, route: d.route === "South" ? "South" : "North",
       email: String(d.email || ""), phone: String(d.phone || ""), hasPin: !!d.hasPin }));
   } else {
-    const q = await env.DB.prepare("SELECT name, role, route, ord, active, pin_hash FROM drivers").all();
+    const q = await env.DB.prepare("SELECT name, role, active, pin_hash FROM drivers").all();
     list = (q.results || []).map((x) => ({ name: x.name, role: x.role || "", active: Number(x.active) !== 0,
-      order: Number(x.ord) || 0, route: String(x.route || "").toUpperCase().charAt(0) === "S" ? "South" : "North",
       email: "", phone: "", hasPin: !!x.pin_hash, noContact: true }));
   }
   /* His own PIN counts, from w2.39.0, phone number or not. */
@@ -10934,7 +10932,7 @@ async function coordDriversView(env) {
   for (const a of await coordPending(env, ["driver"])) {
     const b = a.body || {};
     let d = list.find((x) => x.name.toLowerCase() === String(b.name || "").toLowerCase());
-    if (!d && b.add) { d = { name: b.name, role: "", active: true, order: 0, route: "North", email: "", phone: "", hasPin: false }; list.push(d); }
+    if (!d && b.add) { d = { name: b.name, role: "", active: true, email: "", phone: "", hasPin: false }; list.push(d); }
     if (!d) continue;
     Object.assign(d, b.set || {});
     d.waiting = true;
@@ -10942,19 +10940,18 @@ async function coordDriversView(env) {
   const roles = (shelf && Array.isArray(shelf.driverRoles) && shelf.driverRoles.length)
     ? shelf.driverRoles.map(String) : ["Driver", "Coordinator"];
   for (const d of list) if (d.role && roles.map((r) => r.toLowerCase()).indexOf(d.role.toLowerCase()) === -1) roles.push(d.role);
-  return { drivers: list.sort((x, y) => x.route.localeCompare(y.route) || (x.order || 99) - (y.order || 99) ||
-                                         x.name.localeCompare(y.name)), roles: roles };
+  /* No North/South and no running order since w2.152.0 (Asim, 20 Dec 2026):
+     the rota plan decides who drives where. By name; the app groups them. */
+  return { drivers: list.sort((x, y) => x.name.localeCompare(y.name)), roles: roles };
 }
 
 function driverSql(env, name, add, set) {
   if (add) {
-    return env.DB.prepare("INSERT OR IGNORE INTO drivers (name, role, route, ord, active, pin_hash) VALUES (?,?,?,?,?,'')")
-      .bind(name, set.role || "", set.route || "North", Number(set.order) || 0, set.active === false ? 0 : 1);
+    return env.DB.prepare("INSERT OR IGNORE INTO drivers (name, role, route, ord, active, pin_hash) VALUES (?,?,'',0,?,'')")
+      .bind(name, set.role || "", set.active === false ? 0 : 1);
   }
   const cols = [], vals = [];
   if (set.role !== undefined) { cols.push("role=?"); vals.push(set.role); }
-  if (set.route !== undefined) { cols.push("route=?"); vals.push(set.route); }
-  if (set.order !== undefined) { cols.push("ord=?"); vals.push(Number(set.order) || 0); }
   if (set.active !== undefined) { cols.push("active=?"); vals.push(set.active ? 1 : 0); }
   if (!cols.length) return null;
   return env.DB.prepare("UPDATE drivers SET " + cols.join(", ") + " WHERE name=? COLLATE NOCASE").bind(...vals, name);
@@ -11087,16 +11084,7 @@ async function actDriver(env, me, act) {
     if (!r) return { ok: false, error: "Pick a role from the list." };
     set.role = r;
   }
-  if (inp.route !== undefined) {
-    if (DRIVER_ROUTES.indexOf(inp.route) === -1) return { ok: false, error: "Pick North or South." };
-    set.route = inp.route;
-  }
   if (inp.active !== undefined) set.active = inp.active === true;
-  if (inp.order !== undefined) {
-    const n = Number(inp.order);
-    if (!Number.isInteger(n) || n < 0 || n > 99) return { ok: false, error: "Primary order is a number from 0 to 99." };
-    set.order = n;
-  }
   if (inp.email !== undefined) {
     const e = String(inp.email || "").trim();
     if (e && (e.length > 100 || !DRIVER_EMAIL.test(e))) return { ok: false, error: "That is not an email address." };
@@ -11110,7 +11098,6 @@ async function actDriver(env, me, act) {
     set.phone = p;
   }
   if (add) {
-    if (!set.route) return { ok: false, error: "Pick North or South." };
     if (!set.role) set.role = "Driver";
     if (set.active === undefined) set.active = true;
   } else {
@@ -11119,9 +11106,7 @@ async function actDriver(env, me, act) {
   }
   const words = [];
   if (set.role !== undefined) words.push(set.role);
-  if (set.route !== undefined) words.push(set.route);
   if (set.active !== undefined) words.push(set.active ? "active" : "not active");
-  if (set.order !== undefined && (set.order || !add)) words.push("primary order " + set.order);
   if (set.email !== undefined && (set.email || !add)) words.push(set.email ? (add ? "email" : "email changed") : "email taken off");
   if (set.phone !== undefined && (set.phone || !add)) words.push(set.phone ? (add ? "phone" : "phone changed") : "phone taken off");
   const st = driverSql(env, add ? name : d.name, add, set);
@@ -13133,15 +13118,16 @@ const ROTA_NOTE_OWN = /^(swapped\s*:|protected\b)/i;
    sheet, which answers in seconds. A Sunday that has been called off keeps
    its status: approving or refusing somebody's cover does not put a route
    back on for the passengers who read that cell. */
-function decideApply(n0, b, routes) {
+function decideApply(n0, b) {
   if (!b || String(b.type || "") === "Request a swap") return n0;
   const n = Object.assign({}, n0);
   const off = ROTA_OFF.indexOf(n.status) !== -1;
   const who = String(b.driver || "").trim();
   const onSouth = who && (sameName(n.south, who) || sameName(n.southCover, who));
   const onNorth = who && (sameName(n.north, who) || sameName(n.northCover, who));
-  const route = onSouth ? "South" : onNorth ? "North"
-              : (routes && routes[who.toLowerCase()] === "South" ? "South" : "North");
+  /* Not on that Sunday: nothing to apply (w2.152.0, no home route). */
+  if (!onSouth && !onNorth) return n0;
+  const route = onSouth ? "South" : "North";
   if (b.choice === "Approved" && b.cover) {
     n[route === "South" ? "southCover" : "northCover"] = String(b.cover);
     if (!off) n.status = "Covered";
@@ -13177,7 +13163,7 @@ function runningStatus(n, hasPending) {
 function shelfRowApply(row, a, ctx) {
   const n0 = rotaNorm(row, true);
   const made = ctx.made ? (ctx.made[row.date] = ctx.made[row.date] || new Set()) : null;
-  const n = a.kind === "rota" ? rotaApplySet(n0, a.body, made) : decideApply(n0, a.body, ctx.routes);
+  const n = a.kind === "rota" ? rotaApplySet(n0, a.body, made) : decideApply(n0, a.body);
   const out = Object.assign({}, row);
   out.primary = n.north;
   out.actual = n.northCover || n.north;
@@ -13196,18 +13182,6 @@ function shelfRowApply(row, a, ctx) {
   }
   /* So a screen can say this Sunday has a change on its way to the sheet. */
   out.coordPending = true;
-  return out;
-}
-
-async function driverRoutes(env) {
-  const out = {};
-  try {
-    const r = await env.DB.prepare("SELECT name, route FROM drivers").all();
-    for (const d of (r.results || [])) {
-      out[String(d.name || "").trim().toLowerCase()] =
-        String(d.route || "").trim().toUpperCase().charAt(0) === "S" ? "South" : "North";
-    }
-  } catch (e) {}
   return out;
 }
 
@@ -13262,7 +13236,6 @@ async function coordPending(env, kinds, sundays) {
 async function reapplyRawRota(env, onlySundays) {
   const acts = await coordPending(env, ["rota", "decide"], onlySundays);
   if (!acts.length) return 0;
-  const routes = await driverRoutes(env);
   const by = {};
   for (const a of acts) (by[a.sunday] = by[a.sunday] || []).push(a);
   const stmts = [];
@@ -13271,7 +13244,7 @@ async function reapplyRawRota(env, onlySundays) {
     if (!raw) continue;          /* further ahead than the table holds; nothing reads it */
     let n = rotaNorm(raw, false);
     const made = new Set();
-    for (const a of by[key]) n = a.kind === "rota" ? rotaApplySet(n, a.body, made) : decideApply(n, a.body, routes);
+    for (const a of by[key]) n = a.kind === "rota" ? rotaApplySet(n, a.body, made) : decideApply(n, a.body);
     /* A note changed or taken off, from w2.35.0. The row here may already
        carry every change, and a note added then changed would come back if
        laid over it again, so the Notes are laid over the sheet's own copy
@@ -13302,7 +13275,7 @@ async function reapplyRawRota(env, onlySundays) {
 async function coordOverlayShelf(env, out) {
   const acts = await coordPending(env, ["rota", "decide", "defect"]);
   if (!acts.length) return;
-  const ctx = { buses: await getBuses(env), routes: await driverRoutes(env), made: {} };
+  const ctx = { buses: await getBuses(env), made: {} };
   for (const a of acts) {
     if (a.kind === "defect") continue;
     const i = (out.rows || []).findIndex((x) => x.date === a.sunday);
@@ -13899,10 +13872,9 @@ async function coordLoad(env, me) {
   out.planEdits = true;
   try {
     const d = await env.DB.prepare(
-      "SELECT name, role, route, ord, active FROM drivers ORDER BY ord, name").all();
+      "SELECT name, role, active FROM drivers ORDER BY name").all();
     out.drivers = (d.results || []).map((x) => ({
-      name: x.name, role: x.role || "", active: Number(x.active) !== 0,
-      route: String(x.route || "").trim().toUpperCase().charAt(0) === "S" ? "South" : "North" }));
+      name: x.name, role: x.role || "", active: Number(x.active) !== 0 }));
   } catch (e) { out.drivers = []; }
 
   const buses = await getBuses(env);
@@ -14986,6 +14958,13 @@ async function actDecide(env, me, act) {
                                (rq.status === "Approved" ? "approved" : "turned down") + "." };
   }
   const swap = rq.type === "Request a swap";
+  if (choice === "Approved" && !swap) {
+    const now = await currentRota(env, rq.sunday);
+    if (now && !(sameName(now.north, rq.driver) || sameName(now.northCover, rq.driver) ||
+                 sameName(now.south, rq.driver) || sameName(now.southCover, rq.driver))) {
+      return { ok: false, error: rq.driver + " is not on the rota that Sunday." };
+    }
+  }
   let cover = "";
   if (choice === "Approved" && !swap && String(act.cover || "").trim()) {
     const d = await env.DB.prepare(
