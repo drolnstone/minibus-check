@@ -69,6 +69,9 @@ export default async function (root) {
     a.eq(out.ahead[out.next.id], out.next.words);
     const times = Object.values(out.ahead || {});
     a.ok(times.length >= 2 && times.every((w) => /^\d\d:\d\d$/.test(w)), JSON.stringify(out.ahead));
+    /* Unbooked stops too, and Church (w2.146.0). */
+    const all = (await W.getStops(env, KEY)).filter((x) => x.route === "North" && !x.depart);
+    a.eq(Object.keys(out.ahead).length, all.length, JSON.stringify(out.ahead));
   });
 
   s.test("after a pickup: last stop and time, next skips stops nobody booked", async (a) => {
