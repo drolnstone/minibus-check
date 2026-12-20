@@ -1871,7 +1871,7 @@ var QKEY = "fleet.queue.v1";
    whoever is debugging off after the wrong thing entirely. If these three
    ever disagree again, the highest one is the truth and the others were
    forgotten. */
-var APP_VERSION = "v1.233.0";
+var APP_VERSION = "v1.234.0";
 /* How often an open screen asks the live server again (v1.201.0, Asim
    6 Dec 2026: every app as live as it can be). */
 var POLL_LIVE_MS = 5000;
@@ -3382,7 +3382,10 @@ if(window.ResizeObserver && $("footbar")){
 window.addEventListener("orientationchange", function(){ setTimeout(dashHeightSync,150); });
 
 var goStopsWanted = (location.hash === "#stops");
-if(goStopsWanted){ try{ history.replaceState(null, "", location.pathname + location.search); }catch(e){} }
+/* "Open Rota" in a duty email opens the Rota, after the name and PIN if
+   signed out (v1.234.0, Asim, 20 Dec 2026). */
+var goRotaWanted = (location.hash === "#rota");
+if(goStopsWanted || goRotaWanted){ try{ history.replaceState(null, "", location.pathname + location.search); }catch(e){} }
 /* THE BOTTOM BAR AFTER THE KEYBOARD, from v1.216.0 (Asim, 13 Dec 2026:
    on an iPhone the Back / Start the check bar sat mid-screen over the
    mileage box once the keyboard closed). Safari can leave a fixed bar where
@@ -3431,6 +3434,7 @@ function show(n){
   if(n==="hub") dwHubStart(); else dwHubStop();
   /* A hand over push opens Stops and bookings (v1.145.0). */
   if(n==="hub" && goStopsWanted && st.driver){ goStopsWanted=false; setTimeout(rotaOpenStops, 0); }
+  if(n==="hub" && goRotaWanted && st.driver){ goRotaWanted=false; setTimeout(rotaOpen, 0); }
   if(n==="hub") dutyStart(); else dutyStop();
   rotaWatch(n==="rota");
   if(n==="hub") parkStart(); else parkStop();
