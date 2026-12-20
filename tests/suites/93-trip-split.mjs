@@ -78,6 +78,46 @@ export default async function (root) {
     a.ok(day.North.times.N05 > day.North.dep && day.North.times.N06 >= day.North.times.N05, JSON.stringify(day.North.times));
   });
 
+  /* w2.148.0 (Asim, 20 Dec 2026): Trip 1 by booking order, not run order. */
+  s.test("Trip 1 takes the first-booked stops: Pym booked first rides Trip 1, the last booked wait", async (a) => {
+    const { env } = await fresh([
+      { route: "North", stopId: "N06", seats: 3 }, { route: "North", stopId: "N01", seats: 7 },
+      { route: "North", stopId: "N02", seats: 5 }, { route: "North", stopId: "N03", seats: 3 },
+      { route: "North", stopId: "N05", seats: 4 }
+    ]);
+    await atTime(T("06:01"), () => W.sweepTripSplit(env));
+    const r = (await W.splitDay(env, KEY)).North;
+    a.eq(r.t1.join(","), "N01,N02,N06,N07,N08", "run order kept; unbooked stops follow the booked stop before them");
+    a.eq(r.t2.join(","), "N03,N04,N05");
+    a.eq(r.b1, 15); a.eq(r.b2, 7);
+    const list = await atTime(T("06:02"), () => W.getStops(env));
+    a.eq(ids(list, "North"), "N01,N02,N06,N07,N08");
+    a.eq(ids(list, "North~2"), "N03,N04,N05");
+  });
+
+  s.test("a stop too big for the seats left waits; a later, smaller one fills them; a stop is never split", async (a) => {
+    const { env } = await fresh([
+      { route: "North", stopId: "N01", seats: 7 }, { route: "North", stopId: "N02", seats: 5 },
+      { route: "North", stopId: "N05", seats: 6 }, { route: "North", stopId: "N06", seats: 2 }
+    ]);
+    await atTime(T("06:01"), () => W.sweepTripSplit(env));
+    const r = (await W.splitDay(env, KEY)).North;
+    a.eq(r.t2.join(","), "N05");
+    a.eq(r.b1, 14); a.eq(r.b2, 6);
+  });
+
+  s.test("changing a booking keeps its place in the order", async (a) => {
+    const { env, db } = await fresh([
+      { route: "North", stopId: "N06", seats: 3 }, { route: "North", stopId: "N01", seats: 7 },
+      { route: "North", stopId: "N02", seats: 5 }, { route: "North", stopId: "N03", seats: 3 },
+      { route: "North", stopId: "N05", seats: 4 }
+    ]);
+    await db.prepare("UPDATE bookings SET seats=2, received=? WHERE stop_id='N06'").bind(at("05:59")).run();
+    await atTime(T("06:01"), () => W.sweepTripSplit(env));
+    const r = (await W.splitDay(env, KEY)).North;
+    a.ok(r.t1.indexOf("N06") !== -1, JSON.stringify(r));
+  });
+
   s.test("a passenger on Trip 2 is told at 07:00 with a time, and not before", async (a) => {
     const { env } = await fresh();
     await atTime(T("06:01"), () => W.sweepTripSplit(env));
