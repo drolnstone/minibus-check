@@ -1115,6 +1115,7 @@ body.no-foot .trip-actions{padding-bottom:calc(10px + var(--safe-b))}
    ================================================================== */
 html[data-theme="light"]{--steel:#1E3260;--accent-ink:#1E3260}
 html[data-theme="dark"]{--steel:#24407A}
+.version{color:var(--muted);opacity:.8}
 button,.btn,a{-webkit-tap-highlight-color:transparent}
 @keyframes lk-rise{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
 @keyframes lk-up{from{transform:translateY(40px);opacity:.4}to{transform:none;opacity:1}}
@@ -1243,7 +1244,6 @@ button,.btn,a{-webkit-tap-highlight-color:transparent}
          so this screen was a sign-in AND a launcher and a driver met seven
          things on the way to doing one. They have moved to a screen of their
          own, one tap on. -->
-    <div class="footer-brand"><img src="logo.png" alt=""><span>RCCG Dominion Assembly Liverpool</span></div>
     <!-- Appearance. On the sign-in screen and nowhere else: it is a thing you
          set once, not a thing you meet again halfway through a check. No
          label above it and no sentence under it — five words that are their
@@ -1333,6 +1333,8 @@ button,.btn,a{-webkit-tap-highlight-color:transparent}
 
   <!-- 6. SENT -->
   <section class="screen" id="s-sent">
+    <!-- A calm tick that draws itself once (v1.238.0); hidden for a stopped bus. -->
+    <span class="lk-tick" id="sentTick" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span>
     <p class="eyebrow">Finished</p>
     <h1 id="sentTitle">Check complete</h1>
     <div id="sendStatus"></div>
@@ -1918,7 +1920,7 @@ var QKEY = "fleet.queue.v1";
    whoever is debugging off after the wrong thing entirely. If these three
    ever disagree again, the highest one is the truth and the others were
    forgotten. */
-var APP_VERSION = "v1.237.0";
+var APP_VERSION = "v1.238.0";
 /* How often an open screen asks the live server again (v1.201.0, Asim
    6 Dec 2026: every app as live as it can be). */
 var POLL_LIVE_MS = 5000;
@@ -3644,7 +3646,8 @@ function btn(label,cls,fn,dis,why,line){
        for both a name and a PIN before it will open. */
     var goDrv = btn("Continue","btn-main",function(){ show("hub"); });
     goDrv.id="goOn";
-    if(!named) c.textContent="Choose your name";
+    /* The box already says Choose your name (v1.238.0): not said twice. */
+    if(!named) c.textContent="";
     else if(!pinOk) c.textContent="PIN not keyed yet";
     /* The transition, not the state. Every route to a correct PIN — the live
        check, this phone's own copy, the cached answer, no signal at all —
@@ -5103,6 +5106,7 @@ function submit(){
                           check would call it sent before it has gone */
 
   $("sentTitle").textContent = rec.level==="stop" ? "Bus stopped" : "Check complete";
+  if($("sentTick")) $("sentTick").style.display = rec.level==="stop" ? "none" : "";
   $("sentVerdict").innerHTML = verdictHTML(rec.level, rec.defects, rec.advisories);
   $("sentSum").innerHTML = sumHTML(rec);
   paintAuthorise(rec);
@@ -8990,7 +8994,7 @@ function rotaPaintStops(){
        telling a driver on full signal that his phone has no timetable. */
     if(!rotaStopsAsked){
       rotaStopsAsked=true;
-      $("stopsBody").innerHTML='<p class="lede">Fetching the timetable\u2026</p>';
+      $("stopsBody").innerHTML='<p class="lede">Fetching the timetable\u2026</p>'+'<span class="lk-skel"></span><span class="lk-skel"></span><span class="lk-skel"></span>';
       rotaFetch(rotaBaseSunday(0), 4, function(){
         /* Let it be asked again. It used to latch true for the whole session,
            so one failed attempt meant every later open went straight to the

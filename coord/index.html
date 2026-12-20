@@ -8,7 +8,7 @@
 <meta name="apple-mobile-web-app-title" content="Coordinator App">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
-<!-- BUILD v1.237.0 · THE COORDINATOR'S APP.
+<!-- BUILD v1.238.0 · THE COORDINATOR'S APP.
 
      What the coordinator used to open the spreadsheet for, on his phone: the
      rota, rota requests, bookings, defects, each bus's dates and records (from
@@ -642,6 +642,22 @@ details.more summary{font-size:14px;font-weight:600;color:var(--muted);padding:8
   .upright b{font-size:20px;line-height:1.3;letter-spacing:.01em}
 }
 
+
+/* To do (v1.238.0): one card, a row each, a coloured edge for how urgent. */
+.todo{background:var(--card);border:1px solid var(--hair);border-radius:12px;margin:12px 0;overflow:hidden}
+.todo-h{margin:0;padding:10px 12px 6px;font-size:13px;font-weight:600;color:var(--muted)}
+.todo .need{background:none;border:0;border-left:4px solid var(--warn);border-top:1px solid var(--hair);border-radius:0;
+  margin:0;color:var(--ink);min-height:52px;padding:8px 10px 8px 12px}
+.todo .need.stop{border-left-color:var(--stop);color:var(--ink)}
+.todo .need .mini{background:var(--card)}
+@keyframes beacon{50%{background:var(--stop-bg)}}
+
+/* Buttons a thumb can find (v1.238.0): 44px inside cards, Cancel plain. */
+.mini,.bk .mini,.ev .mini,.def-foot .mini,.vlog-foot .mini{min-height:44px}
+.mini.warn{border-color:var(--hair);color:var(--ink)}
+/* Every pick-one switch is one pill bar (v1.238.0). */
+.seg{display:flex;gap:0;padding:3px;border-radius:999px;background:var(--hair)}
+.seg button{flex:1 1 0;min-width:0;min-height:42px;border:0;border-radius:999px;background:none;font-size:13px;line-height:1.1;padding:0 4px}
 /* ==================================================================
    THE LOOK (v1.238.0, Asim, 20 Dec 2026). One layer, the same in all
    three apps: the app's own colour on every theme, three corner sizes
@@ -652,6 +668,7 @@ details.more summary{font-size:14px;font-weight:600;color:var(--muted);padding:8
    ================================================================== */
 html[data-theme="light"]{--steel:#28166F;--accent-ink:#28166F}
 html[data-theme="dark"]{--steel:#3A2690}
+.version{color:var(--muted);opacity:.8}
 button,.btn,a{-webkit-tap-highlight-color:transparent}
 @keyframes lk-rise{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
 @keyframes lk-up{from{transform:translateY(40px);opacity:.4}to{transform:none;opacity:1}}
@@ -665,6 +682,25 @@ button,.btn,a{-webkit-tap-highlight-color:transparent}
   background:var(--steel);color:var(--on-accent);flex:none}
 .lk-tick svg{width:24px;height:24px}
 .lk-tick path{fill:none;stroke:currentColor;stroke-width:3;stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:24}
+/* Icons on the first screen's list (v1.238.0). */
+.menu [data-go^="rota"] .t,.menu [data-go^="bookings"] .t,.menu [data-go^="runs"] .t,.menu [data-go^="alerts"] .t,.menu [data-go^="requests"] .t,.menu [data-go^="defects"] .t,.menu [data-go^="buses"] .t,.menu [data-go^="drivers"] .t,.menu [data-go^="stops"] .t,.menu [data-go^="pdf"] .t,.menu [data-go^="look"] .t,.menu [data-go^="activity"] .t,.menu [data-do="recordpick"] .t,.menu [data-do="message"] .t{}
+.menu .t::before{content:"";display:inline-block;width:20px;height:20px;margin-right:10px;vertical-align:-3px;
+  background:var(--accent-ink,currentColor);-webkit-mask-size:contain;mask-size:contain;-webkit-mask-repeat:no-repeat;mask-repeat:no-repeat}
+#lookBody .menu .t::before{display:none}
+.menu [data-go^="rota"] .t::before{-webkit-mask-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='3' y='4' width='18' height='18' rx='2'/%3E%3Cpath d='M16 2v4M8 2v4M3 10h18'/%3E%3C/svg%3E");mask-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='3' y='4' width='18' height='18' rx='2'/%3E%3Cpath d='M16 2v4M8 2v4M3 10h18'/%3E%3C/svg%3E")}
+.menu [data-go^="bookings"] .t::before{-webkit-mask-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2'/%3E%3Ccircle cx='9' cy='7' r='4'/%3E%3Cpath d='M22 21v-2a4 4 0 0 0-3-3.9M16 3.1a4 4 0 0 1 0 7.8'/%3E%3C/svg%3E");mask-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2'/%3E%3Ccircle cx='9' cy='7' r='4'/%3E%3Cpath d='M22 21v-2a4 4 0 0 0-3-3.9M16 3.1a4 4 0 0 1 0 7.8'/%3E%3C/svg%3E")}
+.menu [data-go^="runs"] .t::before{-webkit-mask-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01'/%3E%3C/svg%3E");mask-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01'/%3E%3C/svg%3E")}
+.menu [data-go^="alerts"] .t::before{-webkit-mask-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m21.7 18-8-14a2 2 0 0 0-3.5 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.7-3Z'/%3E%3Cpath d='M12 9v4M12 17h.01'/%3E%3C/svg%3E");mask-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m21.7 18-8-14a2 2 0 0 0-3.5 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.7-3Z'/%3E%3Cpath d='M12 9v4M12 17h.01'/%3E%3C/svg%3E")}
+.menu [data-go^="requests"] .t::before{-webkit-mask-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2Z'/%3E%3C/svg%3E");mask-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2Z'/%3E%3C/svg%3E")}
+.menu [data-go^="defects"] .t::before{-webkit-mask-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.8-3.8a6 6 0 0 1-7.9 7.9l-6.9 6.9a2.1 2.1 0 0 1-3-3l6.9-6.9a6 6 0 0 1 7.9-7.9Z'/%3E%3C/svg%3E");mask-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.8-3.8a6 6 0 0 1-7.9 7.9l-6.9 6.9a2.1 2.1 0 0 1-3-3l6.9-6.9a6 6 0 0 1 7.9-7.9Z'/%3E%3C/svg%3E")}
+.menu [data-go^="buses"] .t::before{-webkit-mask-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M8 6v6M15 6v6M2 12h19.6M18 18h3s.5-1.7.8-2.8c.1-.4.2-.8.2-1.2 0-.4-.1-.8-.2-1.2l-1.4-5C20.1 6.8 19.1 6 18 6H4a2 2 0 0 0-2 2v10h3'/%3E%3Ccircle cx='7' cy='18' r='2'/%3E%3Cpath d='M9 18h5'/%3E%3Ccircle cx='16' cy='18' r='2'/%3E%3C/svg%3E");mask-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M8 6v6M15 6v6M2 12h19.6M18 18h3s.5-1.7.8-2.8c.1-.4.2-.8.2-1.2 0-.4-.1-.8-.2-1.2l-1.4-5C20.1 6.8 19.1 6 18 6H4a2 2 0 0 0-2 2v10h3'/%3E%3Ccircle cx='7' cy='18' r='2'/%3E%3Cpath d='M9 18h5'/%3E%3Ccircle cx='16' cy='18' r='2'/%3E%3C/svg%3E")}
+.menu [data-go^="drivers"] .t::before{-webkit-mask-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2'/%3E%3Ccircle cx='9' cy='7' r='4'/%3E%3Cpath d='M22 21v-2a4 4 0 0 0-3-3.9M16 3.1a4 4 0 0 1 0 7.8'/%3E%3C/svg%3E");mask-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2'/%3E%3Ccircle cx='9' cy='7' r='4'/%3E%3Cpath d='M22 21v-2a4 4 0 0 0-3-3.9M16 3.1a4 4 0 0 1 0 7.8'/%3E%3C/svg%3E")}
+.menu [data-go^="stops"] .t::before{-webkit-mask-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z'/%3E%3Ccircle cx='12' cy='10' r='3'/%3E%3C/svg%3E");mask-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z'/%3E%3Ccircle cx='12' cy='10' r='3'/%3E%3C/svg%3E")}
+.menu [data-go^="pdf"] .t::before{-webkit-mask-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01'/%3E%3C/svg%3E");mask-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01'/%3E%3C/svg%3E")}
+.menu [data-go^="look"] .t::before{-webkit-mask-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z'/%3E%3Ccircle cx='12' cy='12' r='3'/%3E%3C/svg%3E");mask-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z'/%3E%3Ccircle cx='12' cy='12' r='3'/%3E%3C/svg%3E")}
+.menu [data-go^="activity"] .t::before{-webkit-mask-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 3v18h18'/%3E%3Cpath d='M18 17V9M13 17V5M8 17v-3'/%3E%3C/svg%3E");mask-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 3v18h18'/%3E%3Cpath d='M18 17V9M13 17V5M8 17v-3'/%3E%3C/svg%3E")}
+.menu [data-do="recordpick"] .t::before{-webkit-mask-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 22h12M4 9h10M14 22V4a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v18'/%3E%3Cpath d='M14 13h2a2 2 0 0 1 2 2v2a2 2 0 0 0 4 0V9.8a2 2 0 0 0-.6-1.4L18 5'/%3E%3C/svg%3E");mask-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 22h12M4 9h10M14 22V4a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v18'/%3E%3Cpath d='M14 13h2a2 2 0 0 1 2 2v2a2 2 0 0 0 4 0V9.8a2 2 0 0 0-.6-1.4L18 5'/%3E%3C/svg%3E")}
+.menu [data-do="message"] .t::before{-webkit-mask-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2Z'/%3E%3C/svg%3E");mask-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2Z'/%3E%3C/svg%3E")}
 @media (prefers-reduced-motion:no-preference){
   button,.btn,[role="button"]{transition:transform .12s ease,background-color .15s ease,border-color .15s ease,color .15s ease}
   button:active:not(:disabled),.btn:active,[role="button"]:active{transform:scale(.97)}
@@ -855,7 +891,7 @@ button,.btn,a{-webkit-tap-highlight-color:transparent}
 
 /* Bump with APP_VERSION in index.html, CACHE in sw.js and the passenger
    page's two. One number for every page in the release. */
-var PAGE_VERSION = "v1.237.0";
+var PAGE_VERSION = "v1.238.0";
 
 var CFG = window.CONFIG || {};
 var LIVE = String(CFG.liveEndpoint || "").replace(/\/+$/, "");
@@ -1390,7 +1426,8 @@ function route(){
   $("barBackT").textContent = bt;
   $("barBack").setAttribute("aria-label", "Back to " + bt);
   $("barLock").hidden = (name !== "home");
-  $("barHome").hidden = (name === "home" || name === "sign");
+  /* One way home (v1.238.0): when Back already says Home, no house too. */
+  $("barHome").hidden = (name === "home" || name === "sign" || bt === "Home");
   bellPaint(name);
   paint(name, arg);
   barHeight();
@@ -1686,7 +1723,13 @@ function needs(){
 
 function paintHome(){
   var h = '<div class="home-top" id="homeTop">';
-  needs().forEach(function(n){
+  /* THE LOOK (v1.238.0, Asim, 20 Dec 2026): the Sunday card first, then one
+     To do card holding every line that needs something, each with a coloured
+     edge rather than a filled box. Seven filled boxes pushed the Sunday below
+     the fold. */
+  var todo = needs(), th = '';
+  var h0 = h; h = '';
+  todo.forEach(function(n){
     if(n.go) h += '<button class="need '+n.tone+'" type="button" data-go="'+esc(n.go)+'"><p>'+esc(n.text)+'</p><span class="go">\u203A</span></button>';
     else h += '<div class="need '+n.tone+(n.beacon?' beacon':'')+'">'+(n.beacon?'<span class="dot" aria-hidden="true"></span>':'')+'<p>'+esc(n.text)+'</p>' +
               (n.btn2 ? '<button class="mini" type="button" '+n.data2+'>'+esc(n.btn2)+'</button>' : '') +
@@ -1695,6 +1738,8 @@ function paintHome(){
   if(D.rota && D.rota.error){
     h += '<div class="need stop"><p>The rota has not reached the live server.</p></div>';
   }
+  th = h; h = h0;
+  var nTodo = todo.length + (D.rota && D.rota.error ? 1 : 0);
   /* ONE SUNDAY CARD AT A TIME (v1.195.0, Asim, 29 Nov 2026): today's until
      every run on it has ended and its parked mileage is in, then the next
      Sunday's in its place. One still owed keeps today's until midnight. */
@@ -1702,6 +1747,7 @@ function paintHome(){
   else h += sunCard(D.today, true, true) || '<div class="card"><p class="tiny">'+esc(longDay(D.today))+' is not on the live server’s rota.</p>' +
        '<button class="mini" type="button" data-go="rota">Rota</button></div>';
 
+  if(th) h += '<div class="todo"><p class="todo-h">To do \u00B7 '+nTodo+'</p>'+th+'</div>';
   h += renewalsHtml();
   h += contactHtml();
   h += '</div>';
@@ -2572,7 +2618,7 @@ function paintBookings(key){
     return '<button type="button" class="'+(k === key ? 'on' : '')+'" data-go="bookings/'+esc(k)+'">'+esc(shortDay(k))+'</button>';
   }).join("") + '</div>';
   if(!BOOK.data || BOOK.sunday !== key){
-    $("bookingsBody").innerHTML = h + '<p class="tiny center">Loading…</p>';
+    $("bookingsBody").innerHTML = h + '<p class="tiny center">Loading…</p><span class="lk-skel"></span><span class="lk-skel"></span><span class="lk-skel"></span>';
     if(BOOK.loading !== key) loadBookings(key);
     return;
   }
@@ -3481,7 +3527,10 @@ function lineUpOk(done, mot){
 
 /* 17/06/2027, as the tabs write a day; and Thu 17 Jun 2027 for a date a
    year off, where the day of the week alone would not do. */
-function ukDay(key){ var p = rnParts(key); return p ? ("0"+p.d).slice(-2) + "/" + ("0"+p.m).slice(-2) + "/" + p.y : ""; }
+/* One way to write a day (v1.238.0, Asim, 20 Dec 2026): "Wed 30 Dec", with
+   the year only when it is not this year. It was 30/12/2026. */
+function ukDay(key){ var p = parts(key); if(!p) return ""; var ty = Number(String(calToday()).slice(0,4)) || new Date().getFullYear();
+  return DAYS[p.dow] + " " + p.d + " " + MONS[p.mo-1] + (p.y !== ty ? " " + p.y : ""); }
 function yearDay(key){ var p = parts(key); return p ? DAYS[p.dow] + " " + p.d + " " + MONS[p.mo-1] + " " + p.y : ""; }
 function calToday(){ return (D && (D.londonToday || D.today)) || ""; }
 function dayCount(n){ return n + (n === 1 ? " day" : " days"); }
@@ -3489,7 +3538,7 @@ function dayCount(n){ return n + (n === 1 ? " day" : " days"); }
 /* How far off a due date is, in words, and how loudly to say it. */
 function dueWords(key){
   var n = rnDays(calToday(), key);
-  if(n === null) return { tone: "", words: "No date on the Buses tab" };
+  if(n === null) return { tone: "", words: "Not set" };
   if(n < 0) return { tone: "late", words: dayCount(-n) + " overdue" };
   if(n === 0) return { tone: "late", words: "Due today" };
   if(n <= 30) return { tone: "soon", words: "In " + dayCount(n) };
@@ -3663,7 +3712,7 @@ function fuelBar(f){
 }
 function fuelRow(reg){
   var f = fuelOf(reg);
-  if(!f) return '<span class="due"><b>Fuel</b><span class="when">Not recorded</span></span>';
+  if(!f) return '<span class="due"><b>Fuel</b><span class="when">Not set</span></span>';
   var n = fuelStep(f.fuel);
   /* Red at 1/4 or less, where Needs fuel comes on; amber to 3/8. */
   var tone = n && n <= 4 ? "late" : n && n <= 6 ? "soon" : "";
@@ -3748,7 +3797,7 @@ function dueRows(b, only){
     var last = latestDone(b.reg, item), bk = bookedAhead(b.reg, item);
     return '<span class="due"><b>' + esc(RENEWALS[item].label) + '</b>' +
            '<span class="when ' + w.tone + '">' + esc(key ? ukDay(key) : "Not set") + '</span>' +
-           '<small><span class="' + w.tone + '">' + esc(key ? w.words : "No date on the Buses tab") + '</span>' +
+           '<small><span class="' + w.tone + '">' + esc(key ? w.words : "Not set") + '</span>' +
            (bk ? ' · booked for ' + esc(ukDay(bk)) : '') +
            (last ? ' · last done ' + esc(ukDay(last.done)) + (last.status === "Estimated" ? " (estimated)" : "") : '') +
            '</small></span>';
@@ -4544,7 +4593,7 @@ function paintRuns(key){
   key = key || lastSunday();
   var h = '';
   if(!RUNS.data || RUNS.sunday !== key){
-    $("runsBody").innerHTML = h + '<p class="tiny center">Loading…</p>';
+    $("runsBody").innerHTML = h + '<p class="tiny center">Loading…</p><span class="lk-skel"></span><span class="lk-skel"></span><span class="lk-skel"></span>';
     if(RUNS.loading !== key) loadRuns(key);
     return;
   }
@@ -4632,12 +4681,14 @@ function fixTime(el){
 
 /* ---- have a look ------------------------------------------------------------------ */
 
-var LOOKS = [["link","Bus link for this Sunday"],
-             ["bookings","Bookings this Sunday"], ["seats","Are we over on seats?"],
-             ["health","Is everything working?"], ["live","Is the live server working?"],
-             ["alerts","Who has alerts on"], ["tapping","Who is tapping"],
-             ["load","Who is carrying the load"], ["buses","Which bus is on which route"],
-             ["remind","Send duty reminders now"]];
+/* Labels, not questions (v1.238.0, Asim, 20 Dec 2026). The reports keep
+   their own titles; only the menu changed. */
+var LOOKS = [["link","Bus link"],
+             ["bookings","Bookings"], ["seats","Seats"],
+             ["health","Health"], ["live","Live server"],
+             ["alerts","Alerts on"], ["tapping","Taps"],
+             ["load","Load"], ["buses","Buses on routes"],
+             ["remind","Send duty reminders"]];
 /* The ones the spreadsheet builds, by way of the live server: slower. */
 var SHEET_LOOKS = { health:1, load:1, tapping:1, live:1, remind:1 };
 
@@ -4707,7 +4758,7 @@ function paintReport(name){
   if(REP.name !== name || (!REP.data && !REP.asking)) loadReport(name);
   if(!REP.data){
     $("reportBody").innerHTML = '<h1>'+esc(label)+'</h1><p class="tiny center">' +
-      (name === "remind" ? "Sending what is due…" : SHEET_LOOKS[name] ? "Asking the spreadsheet…" : "Asking the live server…") + '</p>';
+      (name === "remind" ? "Sending what is due…" : SHEET_LOOKS[name] ? "Asking the spreadsheet…" : "Asking the live server…") + '</p><span class="lk-skel"></span><span class="lk-skel"></span><span class="lk-skel"></span>';
     return;
   }
   var r = REP.data;

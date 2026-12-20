@@ -19,7 +19,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="Sunday Bus">
-<!-- BUILD v1.237.0 · keep in step with CACHE in sw.js and APP_VERSION in the
+<!-- BUILD v1.238.0 · keep in step with CACHE in sw.js and APP_VERSION in the
      driver app. Up here so a raw fetch of this file answers "which copy is
      live?" without running a line of it. -->
 <title>Sunday Bus · RCCG Dominion Assembly Liverpool</title>
@@ -625,6 +625,7 @@ button,.btn,a{-webkit-tap-highlight-color:transparent}
 .lk-tick{display:inline-flex;align-items:center;justify-content:center;width:44px;height:44px;border-radius:50%;
   background:var(--steel);color:var(--on-accent);flex:none}
 .lk-tick svg{width:24px;height:24px}
+.lk-tick-s{width:26px;height:26px;margin-right:8px;vertical-align:-7px;display:inline-flex}.lk-tick-s svg{width:15px;height:15px}
 .lk-tick path{fill:none;stroke:currentColor;stroke-width:3;stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:24}
 @media (prefers-reduced-motion:no-preference){
   button,.btn,[role="button"]{transition:transform .12s ease,background-color .15s ease,border-color .15s ease,color .15s ease}
@@ -711,7 +712,7 @@ button,.btn,a{-webkit-tap-highlight-color:transparent}
     <div id="live"></div>
     <div id="alerts"></div>
   </div>
-  <div id="body"><p class="lede">Loading the stops…</p></div>
+  <div id="body"><p class="lede">Loading the stops…</p><span class="lk-skel"></span><span class="lk-skel"></span><span class="lk-skel"></span></div>
 
   <p class="foot" id="foot"></p>
 
@@ -809,7 +810,7 @@ button,.btn,a{-webkit-tap-highlight-color:transparent}
    Bump alongside CACHE in sw.js and APP_VERSION in the driver app. All three
    are one number. It is also in a comment in the head of this file, so it can
    be read from the raw source without running anything. */
-var PAGE_VERSION = "v1.237.0";
+var PAGE_VERSION = "v1.238.0";
 
 /* THE OTHER TWO NUMBERS, so all three read at one glance and nobody has to
    open the spreadsheet to find the third.
@@ -2725,7 +2726,11 @@ function paint(){
          Both numbers are now on screen at once and neither has to be worked
          out from the other. */
       var mineSeats = (booked.seats||1);
-      mineNote = '<div class="note note-go"><b>You are booked.</b> '+
+      /* The tick draws once, on the paint after Confirm (v1.238.0), and
+         never on the polls after it. */
+      var tk = lkJustBooked ? '<span class="lk-tick lk-tick-s" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span>' : '';
+      lkJustBooked = false;
+      mineNote = '<div class="note note-go">'+tk+'<b>You are booked.</b> '+
                  mineSeats+(mineSeats===1?' seat':' seats')+'.</div>';
     }
     /* There is nothing to warn about now. A booking belongs to a number, the
@@ -3582,11 +3587,13 @@ function applySaved(out){
   paint();
 }
 
+var lkJustBooked = false;
 function saveNow(){
   var first = !booked;
   $("save").innerHTML='<span class="spin"></span>';
   send({ date:DATE, ref:REF, pid:PID, phone:PHONE, stopId:chosen, seats:seats }, function(out){
     $("save").textContent="Confirm";
+    lkJustBooked = first;
     applySaved(out);
     toast(first ? "Booked." : "Changed.");
   });

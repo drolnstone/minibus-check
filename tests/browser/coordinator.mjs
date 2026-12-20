@@ -1080,7 +1080,7 @@ if (want("C29")) {
   await p.shot("C29a-buses");
   /* Fuel (v1.157.0): the last reading on each card, in the driver app's colours. */
   const fuelLit = await p.pg.$$eval("#busesBody .fuelbar .fg-knob", (e) => e.map((x) => x.style.left));
-  const fuelOk = /Fuel 1\/4 tank/.test(list) && /Fuel Not recorded/.test(list) &&
+  const fuelOk = /Fuel 1\/4 tank/.test(list) && /Fuel Not set/.test(list) &&
                  fuelLit.join("|") === "25%" && /Sun 8 Nov 09:20, Bro Asim/.test(list);
   check("C29f", "Buses: each bus shows its last fuel reading as the driver tapped it, or Not recorded", fuelOk,
         "list '" + list.slice(0, 300) + "', lit " + JSON.stringify(fuelLit));
