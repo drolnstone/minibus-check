@@ -8,7 +8,7 @@
 <meta name="apple-mobile-web-app-title" content="Coordinator App">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
-<!-- BUILD v1.230.0 · THE COORDINATOR'S APP.
+<!-- BUILD v1.231.0 · THE COORDINATOR'S APP.
 
      What the coordinator used to open the spreadsheet for, on his phone: the
      rota, rota requests, bookings, defects, each bus's dates and records (from
@@ -818,7 +818,7 @@ details.more summary{font-size:14px;font-weight:600;color:var(--muted);padding:8
 
 /* Bump with APP_VERSION in index.html, CACHE in sw.js and the passenger
    page's two. One number for every page in the release. */
-var PAGE_VERSION = "v1.230.0";
+var PAGE_VERSION = "v1.231.0";
 
 var CFG = window.CONFIG || {};
 var LIVE = String(CFG.liveEndpoint || "").replace(/\/+$/, "");
@@ -5548,14 +5548,31 @@ function paintAlerts(){
     return '<li>' + sent + (m.unread ? '<span class="tag ' + tone + '">New</span> ' : '') + '<b>' + esc(m.title) + '</b>' +
            /* What the driver was shown (v1.226.0, Asim, 20 Dec 2026). */
            (m.words ? '<br>\u201C' + esc(m.words) + '\u201D' : '') +
-           (m.body ? '<br>' + esc(m.body) : '') + '<small>' + esc(when(m.at)) + '</small></li>';
+           (m.body ? '<br>' + esc(m.body) : '') +
+           /* Shown and Opened (v1.231.0, Asim, 20 Dec 2026). */
+           (m.seen ? '<br>' + esc(m.seen) : '') + '<small>' + esc(when(m.at)) + '</small></li>';
   }).join("") + '</ul>';
   /* What this phone does about them. */
   if(BELL.on) h += '<button class="btn btn-ghost btn-wide" type="button" data-do="alerttest" style="margin-top:12px">Send a test alert to this phone</button>';
   else if(pushAble() || iosBrowser()) h += '<button class="btn btn-main btn-wide" type="button" data-do="alertson" style="margin-top:12px">Turn on alerts</button>';
+  /* READ-ONLY KEY (v1.231.0, Asim, 20 Dec 2026): reads this list and
+     nothing else, for Claude to check what went out. Folded away. */
+  h += '<details class="more" id="readKeyFold"'+(readKeyOpen ? ' open' : '')+'><summary>Read-only key</summary><p id="readKeyText" class="muted" style="word-break:break-all">' +
+       esc(READKEY || "") + '</p>' + (READKEY ? '<button class="btn btn-ghost btn-wide" type="button" id="readKeyCopy">Copy</button>' : '') + '</details>';
   $("alertsBody").innerHTML = h;
+  var fold = $("readKeyFold");
+  if(fold) fold.addEventListener("toggle", function(){
+    readKeyOpen = fold.open;
+    if(!fold.open || READKEY) return;
+    api("readkey").then(function(out){ if(out && out.key){ READKEY = out.key; paintAlerts(); } }, function(){});
+  });
+  var cp = $("readKeyCopy");
+  if(cp) cp.addEventListener("click", function(){
+    try{ navigator.clipboard.writeText(READKEY).then(function(){ cp.textContent = "Copied"; }, function(){}); }catch(e){}
+  });
   if(ALERTS.unread) alertsRead();
 }
+var READKEY = "", readKeyOpen = false;
 
 /* The driver app's worker tells every open page when a coordinator alert
    lands, so the bell does not wait for the next thirty-second look. */

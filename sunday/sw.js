@@ -18,7 +18,7 @@
    BUMP CACHE below after editing index.html in this folder, or phones keep
    the old copy. */
 const CACHE_PREFIX = "minibus-sunday-";
-const CACHE = CACHE_PREFIX + "v1.230.0";
+const CACHE = CACHE_PREFIX + "v1.231.0";
 
 /* What a passenger needs to see a page at all.
 
@@ -237,7 +237,7 @@ self.addEventListener("push", (e) => {
       renotify: true,
       icon: "../icon-192.png",
       badge: "../icon-192.png",
-      data: { url: say.url || "./" }
+      data: { url: say.url || "./", rid: say.rid || "" }
     });
   })());
 });
@@ -246,6 +246,17 @@ self.addEventListener("push", (e) => {
    page already open in a tab gets that tab, focused, not a second one. */
 self.addEventListener("notificationclick", (e) => {
   e.notification.close();
+  /* Opened (v1.231.0): the tap goes on the alert's line in What went out. */
+  const rid = (e.notification.data && e.notification.data.rid) || "";
+  if (rid) {
+    e.waitUntil((async () => {
+      try {
+        const sub = await self.registration.pushManager.getSubscription();
+        await fetch(LIVE_API, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" },
+                                body: JSON.stringify({ action: "pushopen", endpoint: sub ? sub.endpoint : "", rid }) });
+      } catch (err) {}
+    })());
+  }
   const want = (e.notification.data && e.notification.data.url) || "./";
   e.waitUntil((async () => {
     const all = await self.clients.matchAll({ type: "window", includeUncontrolled: true });

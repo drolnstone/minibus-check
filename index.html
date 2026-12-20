@@ -1871,7 +1871,7 @@ var QKEY = "fleet.queue.v1";
    whoever is debugging off after the wrong thing entirely. If these three
    ever disagree again, the highest one is the truth and the others were
    forgotten. */
-var APP_VERSION = "v1.230.0";
+var APP_VERSION = "v1.231.0";
 /* How often an open screen asks the live server again (v1.201.0, Asim
    6 Dec 2026: every app as live as it can be). */
 var POLL_LIVE_MS = 5000;
@@ -6150,6 +6150,17 @@ function tripGeoThen(done){
   setTimeout(function(){ finish({ why:"no fix in time" }); }, 9000);
 }
 
+/* LOCATION FROM ANY SCREEN (v1.231.0, audit 20 Dec 2026: South sent none
+   after Halsbury). The board poll carries the fix, and it only runs on the
+   stops screen; off it, while this phone's run is live and the app is in
+   front, the board is asked every 15 seconds with the fix. */
+setInterval(function(){
+  if(document.hidden || st.screen==="rota") return;
+  if(!trip.started || trip.ended || !trip.route) return;
+  if(!pickFix || Date.now() - pickFix.at > 20000) return;
+  safely(function(){ rotaCountsFetch(trip.route); });
+}, 15000);
+
 /* ---- is the bus moving ------------------------------------------------- */
 function tripWatchStart(){
   if(tripWatch!==null || !navigator.geolocation) return;
@@ -7993,6 +8004,8 @@ var boardMyRun={ route:"", day:"", who:"" };
 /* Also learned here, because a driver can spend a whole morning on the stops
    screen without the rota ever being fetched. */
 var tripSplit = {};
+/* Trip 2 called off after the driver heard of it (v1.231.0). */
+var tripSplitOff = {};
 /* Trip 2 is ready to start on this route: Trip 1 has ended at Church. */
 function tripTwoReady(route){
   var sp=tripSplit[route];
@@ -8031,6 +8044,7 @@ function rotaCountsFetch(route,cb){
          because a different part failed. */
       /* A second trip for overflow on this route today (v1.186.0). */
       tripSplit[route] = (out.split && out.split.on) ? out.split : null;
+      tripSplitOff[route] = !!out.splitOff;
       if(out.counts){ rotaStopCounts = out.counts; rotaStopCountsFor = out.date||""; }
       /* The day's timetable from the live server (w2.103.2), so a stop moved
          to the other route for the day shows on this list (v1.183.1). */
@@ -8095,7 +8109,7 @@ function rotaCountsFetch(route,cb){
            what the other tab draws from. */
         tripSeen[route] = { id:String(tp.trip||""), route:route, reg:tp.reg||"",
                             driver:tp.driver||"",
-                            started:tp.started||0, ended:tp.ended||0, endAuto:!!tp.endAuto,
+                            started:tp.started||0, ended:tp.ended||0, endAuto:!!tp.endAuto, endServer:!!tp.endServer,
                             served:tp.served||{}, skipped:tp.skipped||{}, lastAt:tp.lastAt||0,
                             lastStop:tp.lastStop||"",
                             offset:(tp.offset===null||tp.offset===undefined)
@@ -8228,7 +8242,7 @@ function tripMerge(route, tp){
     trip.id     = srvId;
     trip.reg    = tp.reg||"";
     trip.started= tp.started||0;
-    trip.ended  = tp.ended||0; trip.endAuto = !!tp.endAuto;
+    trip.ended  = tp.ended||0; trip.endAuto = !!tp.endAuto; trip.endServer = !!tp.endServer;
     trip.served = tp.served||{};
     trip.undone = {};
     trip.skipped = skipMerge(tp.skipped, {});
@@ -9261,7 +9275,8 @@ function rotaPaintStops(){
     html+='<div class="'+cls+'"'+dwAttr+'>'+
             /* Church reads the time the bus came in by the fence
                (v1.229.0, Asim, 20 Dec 2026). */
-            ((s.arrival && view.ended && view.endAuto)
+            /* However it ended but by the server's own close (v1.231.0). */
+            ((s.arrival && view.ended && !view.endServer)
               ? '<span class="stop-time is-planned">'+esc(tripClock(Number(view.ended)))+'</span>'
               : stopTimeHtml(s, done, n, dayPlanned, !!view.started))+
             '<span class="stop-name">'+esc(s.stop)+
@@ -9330,6 +9345,9 @@ function rotaPaintStops(){
   if(sp3 && sp3.on && !sp3.t1Ended && (sp3.trip2||[]).length){
     html+='<div class="stop-row stop-trip2"><span class="stop-time"></span><span class="stop-name"><b>Trip 2</b></span></div>';
     (sp3.trip2||[]).forEach(function(x){
+      /* Only stops with a seat on Trip 2 (v1.231.0, Asim, 20 Dec 2026): a
+         stop given up drops off, as on the line above Start trip. */
+      if(showCounts && !(rotaStopCounts[x.id]||0)) return;
       var full=null;
       stops.forEach(function(y){ if(y.id===x.id && !full) full=y; });
       var n2=showCounts ? (rotaStopCounts[x.id]||0) : null;
@@ -9593,6 +9611,10 @@ function tripHeaderHtml(route,mayTap,onThis,queued,view){
       if(tripClosed && spT && !spT.t1Started){
         h+='<p class="trip-note"><b>Two trips.</b> Trip 2: '+esc((spT.trip2||[]).filter(function(x){ return x.booked>0; })
              .map(function(x){ return x.stop; }).join(", "))+'.</p>';
+      }
+      /* Called off (v1.231.0, Asim, 20 Dec 2026), until Start trip. */
+      else if(tripClosed && !spT && tripSplitOff[route]){
+        h+='<p class="trip-note"><b>Trip 2 called off.</b></p>';
       }
       h+= tripClosed
         ? tripBusButtonsHtml()

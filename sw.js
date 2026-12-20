@@ -1,7 +1,7 @@
 /* Offline shell for the minibus check.
    BUMP THIS after editing index.html or config.js, or phones keep the old copy. */
 const CACHE_PREFIX = "minibus-check-";
-const CACHE = CACHE_PREFIX + "v1.230.0";
+const CACHE = CACHE_PREFIX + "v1.231.0";
 
 /* config.js is precached deliberately. Without it, a phone that had never
    fetched it successfully would fall through to the index.html fallback and
@@ -295,7 +295,7 @@ self.addEventListener("push", (e) => {
       renotify: true,
       icon: "./icon-192.png",
       badge: "./icon-192.png",
-      data: { url: say.url || "./" }
+      data: { url: say.url || "./", rid: say.rid || "" }
     });
 
     /* A coordinator's alert, from v1.96.6, after the Ushers app: the unread
@@ -319,6 +319,17 @@ self.addEventListener("push", (e) => {
    page already open in a tab gets that tab, focused, not a second one. */
 self.addEventListener("notificationclick", (e) => {
   e.notification.close();
+  /* Opened (v1.231.0): the tap goes on the alert's line in What went out. */
+  const rid = (e.notification.data && e.notification.data.rid) || "";
+  if (rid) {
+    e.waitUntil((async () => {
+      try {
+        const sub = await self.registration.pushManager.getSubscription();
+        await fetch(LIVE_API, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" },
+                                body: JSON.stringify({ action: "pushopen", endpoint: sub ? sub.endpoint : "", rid }) });
+      } catch (err) {}
+    })());
+  }
   const full = (e.notification.data && e.notification.data.url) || "./";
   /* A screen to open, from v1.145.0: "./#stops" opens Stops and bookings. */
   const cut = full.indexOf("#");
