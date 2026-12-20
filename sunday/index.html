@@ -19,7 +19,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="Sunday Bus">
-<!-- BUILD v1.226.0 · keep in step with CACHE in sw.js and APP_VERSION in the
+<!-- BUILD v1.227.0 · keep in step with CACHE in sw.js and APP_VERSION in the
      driver app. Up here so a raw fetch of this file answers "which copy is
      live?" without running a line of it. -->
 <title>Sunday Bus · RCCG Dominion Assembly Liverpool</title>
@@ -763,7 +763,7 @@ h1{font-family:"Barlow Condensed",sans-serif;font-size:36px;font-weight:700;
    Bump alongside CACHE in sw.js and APP_VERSION in the driver app. All three
    are one number. It is also in a comment in the head of this file, so it can
    be read from the raw source without running anything. */
-var PAGE_VERSION = "v1.226.0";
+var PAGE_VERSION = "v1.227.0";
 
 /* THE OTHER TWO NUMBERS, so all three read at one glance and nobody has to
    open the spreadsheet to find the third.
@@ -2423,8 +2423,11 @@ function paintStopTimes(){
     var t = b.querySelector(".stop-time");
     var st = stopById(id);
     if(!t || !st) return;
-    var est = !!etaId && id===etaId;
-    t.textContent = est ? etaWords : st.time;
+    /* Every booked stop ahead takes its live time too, once the bus has
+       left (v1.227.0, Asim, 20 Dec 2026). */
+    var ah = (live && live.live!==false && live.ahead && st.route===live.route) ? live.ahead[id] : "";
+    var est = (!!etaId && id===etaId) || !!ah;
+    t.textContent = (!!etaId && id===etaId) ? etaWords : (ah || st.time);
     t.classList.toggle("stop-time-eta", est);
     t.className = stopTimeClass(st, est);
   });
@@ -2710,8 +2713,10 @@ function paint(){
   var arr=ARRIVALS.filter(function(s){ return !s.route || s.route===route; });
   if(!arr.length) arr=ARRIVALS;
   function paintChurch(s, time){
+    /* Church's live time too, once the bus has left (v1.227.0). */
+    var ah = (!time && live && live.live!==false && live.ahead && live.route===route) ? live.ahead[s.id] : "";
     html+='<div class="stop stop-arrival">'+
-            '<span class="'+stopTimeClass(s)+'">'+esc(time||s.time)+'</span>'+
+            '<span class="'+stopTimeClass(s, !!ah)+'">'+esc(time||ah||s.time)+'</span>'+
             '<span class="stop-body"><span class="stop-name">'+esc(s.stop)+'</span>'+
             (s.postcode?'<span class="stop-pc">'+esc(s.postcode)+'</span>':'')+'</span>'+
           '</div>';
