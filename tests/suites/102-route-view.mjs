@@ -65,6 +65,10 @@ export default async function (root) {
     a.eq(out.bus, "running"); a.eq(out.startedAtWords, "09:52"); a.eq(out.lastStop, "");
     a.eq(out.next && out.next.stop, "Scarisbrick Dr");
     a.ok(/^\d\d:\d\d$/.test(out.next.words), "estimate " + out.next.words);
+    /* Every booked stop ahead and Church carry a live time (w2.145.0). */
+    a.eq(out.ahead[out.next.id], out.next.words);
+    const times = Object.values(out.ahead || {});
+    a.ok(times.length >= 2 && times.every((w) => /^\d\d:\d\d$/.test(w)), JSON.stringify(out.ahead));
   });
 
   s.test("after a pickup: last stop and time, next skips stops nobody booked", async (a) => {

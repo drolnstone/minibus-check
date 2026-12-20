@@ -24,7 +24,7 @@
    which backend served a page without opening anything.
    ========================================================================== */
 
-const SCRIPT_VERSION = "w2.144.0";
+const SCRIPT_VERSION = "w2.145.0";
 
 /* THE SHEET'S OWN VERSION, so both apps can print all three numbers on one
    line and nobody has to open the spreadsheet to find the third.
@@ -2943,6 +2943,7 @@ async function tripPayload(env, ref, want, askedStop, pid, viewRoute) {
 
   out.mine = "eta";
   out.offset = state.offset;
+  try { out.ahead = await liveAhead(env, key, myStop.route, all, state, booked, set); } catch (e) {}
   out.etaWords = londonHHMM(eta);
   out.minutes = mins;
   out.imminent = mins <= TRIP_IMMINENT_MINUTES;
@@ -2958,6 +2959,26 @@ async function tripPayload(env, ref, want, askedStop, pid, viewRoute) {
          "running"     startedAtWords, lastStop/lastAtWords, next {stop, words}
          "church"      every booked stop done: church {state, words}
          "ended"       church {state:"at"|"done", words} */
+/* EVERY STOP AHEAD CARRIES ITS LIVE TIME (w2.145.0, Asim, 20 Dec 2026:
+   South left 10:10 and Sunday Bus showed Ottley 10:32 under Westbrook's live
+   10:36). Once the bus has left, each booked stop not yet marked, and
+   Church, gets the same estimate the Driver App shows. { id: "HH:MM" }. */
+async function liveAhead(env, key, rt, all, state, booked, set) {
+  const out = {};
+  if (!state || !state.started || state.ended || !tripProjectable(state, set).ok) return out;
+  let live = null;
+  try { live = await liveEtaMap(env, key, rt, all, state, booked, set); } catch (e) {}
+  for (const s of stopsOnRoute(all, rt)) {
+    if (s.depart) continue;
+    if (!s.arrival && (!booked.has(String(s.id)) || (state.served && state.served[s.id]))) continue;
+    try {
+      const ms = await stopEtaMs(env, key, rt, all, state, s.id, booked, set, live);
+      if (ms > 0) out[s.id] = londonHHMM(new Date(Math.round(ms / 60000) * 60000));
+    } catch (e) {}
+  }
+  return out;
+}
+
 async function routeView(env, key, all, stops, rt) {
   let rotaRow = null;
   try { rotaRow = await getRotaRow(env, key); } catch (e) {}
@@ -3003,6 +3024,7 @@ async function routeView(env, key, all, stops, rt) {
       const eta = await stopEtaMs(env, key, rt, all, state, next.id, booked, set);
       out.next.words = londonHHMM(new Date(Math.round(eta / 60000) * 60000));
     } catch (e) {}
+    try { out.ahead = await liveAhead(env, key, rt, all, state, booked, set); } catch (e) {}
   }
   return out;
 }
