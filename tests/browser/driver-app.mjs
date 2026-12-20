@@ -850,7 +850,7 @@ if (want("T27")) {
   check("T27", "«Be at your stop» puts the pickup pop-up over the screen with Call passenger; Picked up or Nobody here takes it down",
         !early.up && rowOpens && !rowBtns &&
         due.up && due.centred && /Scarisbrick Drive/.test(due.text) && /10:15/.test(due.text) &&
-        /2 people booked/.test(due.text) && /Picked up/.test(due.text) && /Nobody here/.test(due.text) &&
+        /2 booked/.test(due.text) && /Picked up/.test(due.text) && /Nobody here/.test(due.text) &&
         JSON.stringify(due.calls) === JSON.stringify(["tel:07700900123"]) &&
         stays.up && moving.up && moving.moving && moving.dead.every(Boolean) &&
         still.up && !still.moving && still.dead.every(x => !x) &&

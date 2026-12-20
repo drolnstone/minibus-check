@@ -755,6 +755,7 @@ p.lede{color:var(--muted);margin:0 0 18px;font-size:15px}
 .rota-route.north{color:var(--info-deep);background:var(--info-bg);border:1px solid var(--info-line)}
 .rota-route.south{color:var(--south);background:var(--south-bg);border:1px solid var(--south-line)}
 /* Quieter than the PIN nudge: this is an offer, not an outstanding job. */
+#hello:empty{display:none}
 .hub-alert{background:var(--rail);border:1px solid var(--hair);color:var(--muted);
   border-radius:var(--r);padding:10px 13px;margin:0 0 14px;font-size:14px;line-height:1.45}
 .hub-alert button{text-decoration:underline;color:var(--accent-ink);font-weight:600;padding:2px 0}
@@ -1127,6 +1128,17 @@ button,.btn,a{-webkit-tap-highlight-color:transparent}
   background:var(--steel);color:var(--on-accent);flex:none}
 .lk-tick svg{width:24px;height:24px}
 .lk-tick path{fill:none;stroke:currentColor;stroke-width:3;stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:24}
+/* Icons on the hub (v1.238.0): one line drawing each, no new words. */
+#toRota,#toStops{flex-direction:column;gap:4px;line-height:1.1}
+#toRota::before,#toStops::before{margin:0}
+.lk-ico::before,#toRota::before,#toStops::before,#toCheck::before,#toUsed::before,#toCoord::before,#toPending::before{content:"";display:inline-block;width:20px;height:20px;margin-right:8px;flex:none;vertical-align:-4px;
+  background:currentColor;-webkit-mask-size:contain;mask-size:contain;-webkit-mask-repeat:no-repeat;mask-repeat:no-repeat}
+#toRota::before{-webkit-mask-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='3' y='4' width='18' height='18' rx='2'/%3E%3Cpath d='M16 2v4M8 2v4M3 10h18'/%3E%3C/svg%3E");mask-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='3' y='4' width='18' height='18' rx='2'/%3E%3Cpath d='M16 2v4M8 2v4M3 10h18'/%3E%3C/svg%3E")}
+#toStops::before{-webkit-mask-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z'/%3E%3Ccircle cx='12' cy='10' r='3'/%3E%3C/svg%3E");mask-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z'/%3E%3Ccircle cx='12' cy='10' r='3'/%3E%3C/svg%3E")}
+#toCheck::before{-webkit-mask-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='8' y='2' width='8' height='4' rx='1'/%3E%3Cpath d='M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2'/%3E%3Cpath d='m9 14 2 2 4-4'/%3E%3C/svg%3E");mask-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='8' y='2' width='8' height='4' rx='1'/%3E%3Cpath d='M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2'/%3E%3Cpath d='m9 14 2 2 4-4'/%3E%3C/svg%3E")}
+#toUsed::before{-webkit-mask-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 22h12M4 9h10M14 22V4a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v18'/%3E%3Cpath d='M14 13h2a2 2 0 0 1 2 2v2a2 2 0 0 0 4 0V9.8a2 2 0 0 0-.6-1.4L18 5'/%3E%3C/svg%3E");mask-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 22h12M4 9h10M14 22V4a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v18'/%3E%3Cpath d='M14 13h2a2 2 0 0 1 2 2v2a2 2 0 0 0 4 0V9.8a2 2 0 0 0-.6-1.4L18 5'/%3E%3C/svg%3E")}
+#toCoord::before{-webkit-mask-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z'/%3E%3C/svg%3E");mask-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z'/%3E%3C/svg%3E")}
+#toPending::before{-webkit-mask-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M17.5 19H9a7 7 0 1 1 6.7-9h1.8a4.5 4.5 0 1 1 0 9Z'/%3E%3C/svg%3E");mask-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M17.5 19H9a7 7 0 1 1 6.7-9h1.8a4.5 4.5 0 1 1 0 9Z'/%3E%3C/svg%3E")}
 @media (prefers-reduced-motion:no-preference){
   button,.btn,[role="button"]{transition:transform .12s ease,background-color .15s ease,border-color .15s ease,color .15s ease}
   button:active:not(:disabled),.btn:active,[role="button"]:active{transform:scale(.97)}
@@ -2569,9 +2581,9 @@ function paintMilesHint(){
        as though the check had been done at midnight. The sheet now sends the
        day and the time of day separately, and older phones that have a
        cached payload without a time simply do not show one. */
-    hint.textContent = "Last recorded: " + Number(prev.miles).toLocaleString("en-GB") +
-      " on " + prev.date + (prev.time ? " at " + prev.time : "") +
-      (prev.driver ? " by " + prev.driver : "") +
+    hint.textContent = "Last " + Number(prev.miles).toLocaleString("en-GB") +
+      " \u00B7 " + shortDay(prev.date) + (prev.time ? " " + prev.time : "") +
+      (prev.driver ? " \u00B7 " + prev.driver : "") +
       (added !== null && added >= 0 ? "  \u00B7  " + added.toLocaleString("en-GB") + " since" : "") +
       (lastMilesAt ? "" : "  \u00B7  this phone\u2019s last copy, not just checked");
     hint.classList.remove("is-bad");
@@ -3884,7 +3896,8 @@ function renderVehicles(){
 
      There is no first name to take. The registered name IS what the man is
      called, by everybody, including himself. Use it whole. */
-  $("hello").textContent = "Hello " + st.driver.trim();
+  /* THE LOOK (v1.238.0): no greeting; the name is in the bar. */
+  $("hello").textContent = "";
   var box=$("vehList"); box.innerHTML="";
   /* His bus at the top, so the obvious button is the right one. Only when
      the record actually says which — otherwise the order is left alone
@@ -3921,7 +3934,7 @@ function renderVehicles(){
     var done = checkedToday(v.reg);
     var doneChip = done ? '<span class="chip '+(done.stopped?"over":"done")+'">'+esc(checkedLine(done))+'</span>' : "";
     b.innerHTML='<span class="veh-plate">'+esc(v.reg)+'</span>'+
-      '<span class="veh-txt"><b>'+esc(v.name)+'</b><span>'+esc(v.detail||"")+'</span>'+
+      '<span class="veh-txt"><b>'+esc(v.name)+'</b><span>'+esc(shortDetail(v.detail))+'</span>'+
       yours+doneChip+chip+'</span><span class="veh-tick" aria-hidden="true">\u2713</span>';
     b.addEventListener("click",function(){
       var pick=function(){
@@ -5267,6 +5280,7 @@ var rotaStopsOpen = false;
 var rotaViewMode = "all";
 var rotaEditDate = null;
 var rotaLoadedWeeks = 104;
+var rotaShownWeeks = 8;     /* Sundays ahead on screen until Later Sundays */
 var rotaPastWeeks = 0;      /* history stays hidden until asked for */
 var rotaAnchorKey = null;   /* Sunday to hold in place across a re-render */
 var rotaLastFetch = 0;      /* when the sheet was last asked, in ms */
@@ -7215,9 +7229,9 @@ function usedPaint(){
   var lm = pk && (!last || Number(pk.miles) >= Number(last.miles)) ? pk : last;
   var lastLine = "";
   if(lm && Number(lm.miles)){
-    lastLine = "Last recorded: " + Number(lm.miles).toLocaleString("en-GB") +
-               (lm === pk ? " " + parkedWords(pk, last) : (last.date ? " on " + last.date : "") + (last.time ? " at " + last.time : "") +
-                (last.driver ? " by " + last.driver : ""));
+    lastLine = "Last " + Number(lm.miles).toLocaleString("en-GB") +
+               (lm === pk ? " " + parkedWords(pk, last) : (last.date ? " \u00B7 " + shortDay(last.date) : "") + (last.time ? " " + last.time : "") +
+                (last.driver ? " \u00B7 " + last.driver : ""));
   }
   var sample = lm && Number(lm.miles) ? Number(lm.miles) : 57363;
   el.innerHTML =
@@ -8369,6 +8383,29 @@ function yoursWhen(){ return sundayIsToday() ? "Yours today" : "Yours this Sunda
    knows the screen is alive, which is the thing he actually wants to know.
    And when it stops moving, that is visible too — so the one case worth
    shouting about says so outright. */
+/* THE LOOK (v1.238.0, Asim, 20 Dec 2026). One way to write a day: "Sun 20
+   Sep", with the year only when it is not this year. Takes dd/mm/yyyy, a
+   yyyy-mm-dd key or a Date; anything else comes back as it was. */
+function shortDay(d){
+  var t=null;
+  if(d instanceof Date) t=d;
+  else if(/^\d{1,2}\/\d{1,2}\/\d{2,4}$/.test(String(d||""))){
+    var p=String(d).split("/"), y=Number(p[2]); if(y<100) y+=2000;
+    t=new Date(y, Number(p[1])-1, Number(p[0]), 12);
+  } else if(/^\d{4}-\d{2}-\d{2}$/.test(String(d||""))){
+    var q=String(d).split("-"); t=new Date(Number(q[0]), Number(q[1])-1, Number(q[2]), 12);
+  }
+  if(!t || isNaN(t)) return String(d||"");
+  var o={weekday:"short",day:"numeric",month:"short"};
+  if(t.getFullYear()!==new Date().getFullYear()) o.year="numeric";
+  return t.toLocaleDateString("en-GB",o).replace(",","").replace("Sept","Sep");
+}
+/* "2007 · 2,402cc diesel · manual · 15 seats including driver" is read
+   every Sunday; the seats are the one part that changes a decision. */
+function shortDetail(d){
+  var m=/(\d+)\s*seats/.exec(String(d||""));
+  return m ? m[1]+" seats" : String(d||"");
+}
 function rotaCountsWords(){
   if(!rotaCountsAt) return "Numbers as last received.";
   var s=Math.round((Date.now()-rotaCountsAt)/1000);
@@ -8589,7 +8626,11 @@ function rotaPaint(keepPosition){
     var today=rotaBaseSunday(0);
     var start=rotaBaseSunday(-rotaPastWeeks);
     var list=$("rotaList"), notice=$("rotaNotice"), html="", shown=0, my=st.driver.trim();
-    var end=new Date(today); end.setDate(end.getDate()+rotaLoadedWeeks*7);
+    /* THE LOOK (v1.238.0): eight Sundays ahead, then Later Sundays. Two
+       years of cards were about fifteen screens. My duties still looks the
+       whole way ahead, because it is short. */
+    var aheadW = rotaViewMode==="mine" ? rotaLoadedWeeks : Math.min(rotaLoadedWeeks, rotaShownWeeks);
+    var end=new Date(today); end.setDate(end.getDate()+aheadW*7);
 
     /* The page opens on This Sunday. Anyone who wants what has already gone
        asks for it. */
@@ -8714,7 +8755,7 @@ function rotaPaint(keepPosition){
       html+='<article class="rota-card'+(current?' current':'')+(past?' past':'')+(unfilled?' unfilled':'')+'" id="rota-'+key+'">'+
         '<div class="rota-row">'+
           '<div class="rota-date"><b>'+esc(d.toLocaleDateString("en-GB",{weekday:"short"}))+'</b>'+
-            esc(pad2(d.getDate())+"/"+pad2(d.getMonth()+1)+"/"+String(d.getFullYear()).slice(-2))+
+            esc(d.toLocaleDateString("en-GB",{day:"numeric",month:"short"}).replace("Sept","Sep")+(d.getFullYear()!==today.getFullYear()?" "+d.getFullYear():""))+
             (mark?'<div style="margin-top:6px">'+mark+'</div>':'')+'</div>'+
           '<div class="rota-main">'+
             legs+
@@ -8724,7 +8765,12 @@ function rotaPaint(keepPosition){
         '</div></article>';
       shown++;
     }
+    if(shown && aheadW<rotaLoadedWeeks)
+      html+='<button class="rota-earlier" type="button" id="rotaLater">Later Sundays</button>';
     list.innerHTML=shown?html:'<div class="rota-empty">Nothing for you here.</div>';
+    if($("rotaLater")) $("rotaLater").addEventListener("click",function(){
+      rotaShownWeeks+=12; rotaPaint(true);
+    });
     notice.innerHTML="";
     $("rotaMyDuties").classList.toggle("is-active",rotaViewMode==="mine");
 
@@ -9029,9 +9075,10 @@ function rotaPaintStops(){
      two is what stays on screen while the stops scroll. */
   var html='<div class="stop-head">';
   if(showCounts){
-    html+='<p class="lede" style="margin:0 0 8px">Bookings for '+
-          esc(rotaBaseSunday(0).toLocaleDateString("en-GB",{day:"numeric",month:"long"}))+
-          '. <span id="countsAge"'+(rotaCountsLate()?' class="age-late"':'')+
+    /* THE LOOK (v1.238.0): "Sun 27 Sep · Updated 09:55." */
+    html+='<p class="lede" style="margin:0 0 8px">'+
+          esc(rotaBaseSunday(0).toLocaleDateString("en-GB",{weekday:"short",day:"numeric",month:"short"}).replace(",","").replace("Sept","Sep"))+
+          ' \u00B7 <span id="countsAge"'+(rotaCountsLate()?' class="age-late"':'')+
           '>'+esc(rotaCountsWords())+'</span></p>';
   } else {
     /* Counts belonging to a Sunday that has gone are worse than none, so
@@ -9056,7 +9103,9 @@ function rotaPaintStops(){
      are passengers and stewards, and telling them they are not signed in is
      both useless and an invitation. */
   var signedIn=String(st.driver||"").trim();
-  if(signedIn){
+  /* THE LOOK (v1.238.0): the name is in the bar at the top of this screen,
+     so the line is gone. "Not you?" stays reachable from the hub. */
+  if(false && signedIn){
     html+='<p class="stop-who">Signed in as <b>'+esc(signedIn)+'</b> · '+
           '<button type="button" class="stop-notme" id="stopNotMe">Not you?</button></p>';
   }
@@ -9072,7 +9121,7 @@ function rotaPaintStops(){
             (rt===onDuty?' is-mine':'')+'" type="button" '+
             'data-stoproute="'+esc(rt)+'">'+esc(rt)+
             (rt===onDuty?'<span class="stop-tabmine">'+esc(yoursWhen())+'</span>':'')+
-            '<small>'+(n===null?'Times only':(n? n+(n===1?' person':' people'):'Nobody booked'))+
+            '<small>'+(n===null?'Times only':(n? n+' booked':'Nobody booked'))+
             '</small></button>';
     });
     html+='</div>';
@@ -9109,7 +9158,7 @@ function rotaPaintStops(){
   html+='<p class="stop-sum"><b>'+esc(route)+' Liverpool</b> \u00B7 '+list.length+' stops'+
         (showCounts
           ? ' \u00B7 '+(seatsOn(route)
-              ? '<b>'+activeOn(route)+'</b> with people, <b>'+seatsOn(route)+'</b> booked'+
+              ? '<b>'+seatsOn(route)+'</b> booked'+
                 /* Out of how many. Only when a bus is known for the day, and
                    only as a fact — a full bus is his judgement to make at the
                    kerb, not the app's to announce. */
@@ -9121,7 +9170,7 @@ function rotaPaintStops(){
                    ? ' of <b>'+sumSeats+'</b>'+
                      (sumReg ? ' on <b>'+esc(sumReg)+'</b>' : '')
                    : '')
-              : 'nobody booked yet')
+              : 'Nobody booked')
           : '')+
         (onDuty===route
           ? '<span class="stop-yours">'+esc(yoursWhen())+'</span>'
@@ -9343,8 +9392,8 @@ function rotaPaintStops(){
                  (Asim, 15 Nov 2026): beside the name it crowded it. */
               (function(){
                 var go = s.postcode && nextStop && s.id===nextStop.id && (s.where || mapHref(s));
-                var cnt = (n===null?'':'<span class="stop-n'+(n?' has':'')+'">'+
-                   (n? (n+(n===1?' person':' people')+' booked') : 'Nobody booked')+'</span>');
+                /* THE LOOK (v1.238.0): "2 booked", and nothing on an empty stop. */
+                var cnt = (!n?'':'<span class="stop-n has">'+n+' booked</span>');
                 if(!go) return (s.postcode ? '<span class="stop-pc">'+esc(s.postcode)+'</span>' : '')+cnt;
                 return '<span class="stop-line">'+cnt+
                   '<a class="stop-go" href="'+esc(mapHref(s))+'" '+
@@ -9403,8 +9452,7 @@ function rotaPaintStops(){
               stopTimeHtml({ id:"t2|"+x.id, time:x.at||x.time }, null, n2, dayPlanned, !!view.started)+
               '<span class="stop-name">'+esc(x.stop)+
                 (full&&full.postcode ? '<span class="stop-pc">'+esc(full.postcode)+'</span>' : '')+
-                (n2===null?'':'<span class="stop-n'+(n2?' has':'')+'">'+
-                  (n2? (n2+(n2===1?' person':' people')+' booked') : 'Nobody booked')+'</span>')+
+                (!n2?'':'<span class="stop-n has">'+n2+' booked</span>')+
               '</span></div>';
     });
     if(sp3.arr && arr[0]){
