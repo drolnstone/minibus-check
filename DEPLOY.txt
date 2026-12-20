@@ -1,20 +1,14 @@
 MINIBUS
 =======
-  pages v1.235.0 · server w2.151.0 · sheet v1.163.0
+  pages v1.236.0 · server w2.151.0 · sheet v1.163.0
 
-YOU ARE ON   pages v1.234.0 · server w2.150.0 · sheet v1.163.0
+YOU ARE ON   pages v1.235.0 · server w2.151.0 · sheet v1.163.0
 MERGING      takes you to the line above. Nothing to run by hand.
 
 WHAT CHANGES
-  A tap on an alert opens the screen it is about, not the first screen.
-  Driver App: rota alerts open the Rota; run alerts open Stops and
-  bookings; "Time for the vehicle check" opens the check.
-  Coordinator App: each alert opens its screen (Rota requests, Rota,
-  Bookings, Defects, the bus, Sunday, Bus stops, Drivers, Alerts), after
-  the PIN if signed out. Rows on Alerts open their screen too.
-  Stopped bus, hand over asked, parked mileage and jobs stay on the first
-  screen, where they are answered. Sunday Bus has one screen: unchanged.
+  Driver App: while the driver's run is live, a tap on a vehicle check
+  or Rota alert opens Stops and bookings, not the check or the Rota.
 
 CHECK AFTER MERGING
-  A. App info in the Driver App reads v1.235.0.
+  A. App info in the Driver App reads v1.236.0.
   B. Is everything working? reads server w2.151.0 and sheet v1.163.0.

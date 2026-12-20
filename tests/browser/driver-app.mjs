@@ -2017,6 +2017,38 @@ if (want("T68")) {
         JSON.stringify({ open, shut }));
 }
 
+/* T69 — v1.235.0/v1.236.0 (Asim, 20 Dec 2026): an alert tap opens its
+   screen; but while his run is live a check or Rota alert keeps him on
+   Stops and bookings. */
+if (want("T69")) {
+  const tapGo = (me, g) => me.pg.evaluate(x => navigator.serviceWorker.dispatchEvent(new MessageEvent("message", { data: { go: x } })), g);
+  const before = {};
+  for (const h of ["check", "rota", "stops"]) {
+    const me = await phone({ clock: "2026-09-27T09:20:00+01:00" });
+    await me.load("/#" + h); await me.close(["howDone"]); await me.signIn(); await me.wait(1200);
+    const cold = await me.where();
+    await me.ctx.close();
+    /* And tapped with the app open on the first screen. */
+    const you = await phone({ clock: "2026-09-27T09:20:00+01:00" });
+    await you.load("/"); await you.close(["howDone"]); await you.signIn(); await you.wait(800);
+    await tapGo(you, h); await you.wait(1200);
+    before[h] = [cold, await you.where(), me.errs.length + you.errs.length];
+    await you.ctx.close();
+  }
+  const me = await phone({ clock: "2026-09-27T10:03:00+01:00", world: { checks: okCheck() } });
+  await startRun(me);
+  const live = [];
+  for (const h of ["check", "rota"]) { await tapGo(me, h); await me.wait(1200); live.push(await me.where()); }
+  await me.pg.evaluate(() => { try { goHome(); } catch (e) {} }); await me.wait(400);
+  await tapGo(me, "check"); await me.wait(1500); live.push(await me.where());
+  const want0 = { check: "s-vehicle", rota: "s-rota", stops: "s-stops" };
+  check("T69", "alerts open their screen; during a live run check and Rota alerts stay on Stops",
+        Object.keys(want0).every(h => before[h][0] === want0[h] && before[h][1] === want0[h] && !before[h][2]) &&
+        live.every(x => x === "s-stops") && !me.errs.length,
+        JSON.stringify({ before, live, errs: me.errs }));
+  await me.ctx.close();
+}
+
 await done();
 const bad = results.filter(r => !r.ok);
 console.log("\n  " + results.length + " checks, " + (results.length - bad.length) + " passed, " + bad.length + " failed");
