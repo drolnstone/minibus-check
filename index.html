@@ -1871,7 +1871,7 @@ var QKEY = "fleet.queue.v1";
    whoever is debugging off after the wrong thing entirely. If these three
    ever disagree again, the highest one is the truth and the others were
    forgotten. */
-var APP_VERSION = "v1.229.0";
+var APP_VERSION = "v1.230.0";
 /* How often an open screen asks the live server again (v1.201.0, Asim
    6 Dec 2026: every app as live as it can be). */
 var POLL_LIVE_MS = 5000;
@@ -7398,7 +7398,7 @@ function mapHref(where){
    is not drawn beside it. Two times on one row was a question about which
    one to go by. An estimate that happens to equal the timetable is still the
    estimate, and is bold like any other. */
-function stopTimeHtml(s, done, n, planned){
+function stopTimeHtml(s, done, n, planned, out){
   var plan = esc(s.time);
   /* After the close (v1.218.0): bold where booked, faint where nobody is. */
   var cls = "stop-time";
@@ -7408,6 +7408,10 @@ function stopTimeHtml(s, done, n, planned){
      20 Dec 2026): only real times once the bus is out. */
   if(done && Number(done.at)) return '<span class="stop-time">'+esc(tripClock(Number(done.at)))+'</span>';
   if(done || s.depart) return '<span class="'+cls+'">'+plan+'</span>';
+  /* Once the trip has started, and after it has ended, a stop nobody
+     booked reads a dash whether or not there is an estimate (v1.230.0,
+     Asim, 20 Dec 2026). */
+  if(out && !s.arrival && n===0) return '<span class="stop-time is-unbooked">\u2013</span>';
   var at = rotaStopEtas ? rotaStopEtas[s.id] : null;
   /* Trip 2 rows have no estimate of their own; once the bus is out an
      unbooked one still reads a dash (v1.229.0). */
@@ -9259,7 +9263,7 @@ function rotaPaintStops(){
                (v1.229.0, Asim, 20 Dec 2026). */
             ((s.arrival && view.ended && view.endAuto)
               ? '<span class="stop-time is-planned">'+esc(tripClock(Number(view.ended)))+'</span>'
-              : stopTimeHtml(s, done, n, dayPlanned))+
+              : stopTimeHtml(s, done, n, dayPlanned, !!view.started))+
             '<span class="stop-name">'+esc(s.stop)+
               (s.arrival?' <b>(arrive)</b>':'')+
               /* The postcode badge becomes the way into a map, but only on
@@ -9330,7 +9334,7 @@ function rotaPaintStops(){
       stops.forEach(function(y){ if(y.id===x.id && !full) full=y; });
       var n2=showCounts ? (rotaStopCounts[x.id]||0) : null;
       html+='<div class="stop-row'+(n2===0?' trip-clear':'')+'">'+
-              stopTimeHtml({ id:"t2|"+x.id, time:x.at||x.time }, null, n2, dayPlanned)+
+              stopTimeHtml({ id:"t2|"+x.id, time:x.at||x.time }, null, n2, dayPlanned, !!view.started)+
               '<span class="stop-name">'+esc(x.stop)+
                 (full&&full.postcode ? '<span class="stop-pc">'+esc(full.postcode)+'</span>' : '')+
                 (n2===null?'':'<span class="stop-n'+(n2?' has':'')+'">'+
