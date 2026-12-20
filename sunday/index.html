@@ -219,8 +219,9 @@ body{background:var(--paper);color:var(--ink);
 button{font:inherit;color:inherit;cursor:pointer;border:none;background:none}
 .wrap{max-width:640px;margin:0 auto}
 
-.brand{display:flex;align-items:center;gap:10px;margin-bottom:18px}
-.brand img{width:34px;height:34px;flex:none}
+.brand{display:flex;align-items:center;gap:12px;margin-bottom:6px}
+.brand img{width:40px;height:40px;flex:none}
+.brand h1{margin:0;font-size:34px;line-height:1}
 .brand-txt b{display:block;font-size:15px;font-weight:600;line-height:1.2}
 .brand-txt span{display:block;font-family:"IBM Plex Sans",system-ui,sans-serif;font-size:13px;
   font-weight:600;letter-spacing:.01em;text-transform:none;color:var(--muted)}
@@ -470,9 +471,9 @@ h1{font-family:"Barlow Condensed",sans-serif;font-size:36px;font-weight:700;
    takes the right one, rather than floating in the middle of nothing on the
    screens where the bar is gone. */
 .totop{position:fixed;right:calc(14px + var(--safe-r));bottom:calc(20px + var(--safe-b));
-  z-index:65;width:48px;height:48px;border-radius:50%;
+  z-index:65;width:42px;height:42px;border-radius:50%;opacity:.92;
   background:var(--steel);color:var(--on-accent);border:0;
-  font-size:20px;line-height:1;box-shadow:0 3px 12px rgba(20,25,32,.34);
+  font-size:18px;line-height:1;box-shadow:0 2px 8px rgba(20,25,32,.22);
   display:none;align-items:center;justify-content:center;cursor:pointer}
 .totop.is-on{display:flex}
 .totop.above-bar{bottom:calc(104px + var(--safe-b))}
@@ -589,6 +590,19 @@ h1{font-family:"Barlow Condensed",sans-serif;font-size:36px;font-weight:700;
   .upright b{font-size:20px;line-height:1.3;letter-spacing:.01em}
 }
 
+
+/* The bus on a line (v1.238.0). */
+.lk-route{position:relative;height:28px;margin:12px 6px 4px}
+.lk-route::before{content:"";position:absolute;left:0;right:0;top:13px;height:3px;border-radius:3px;background:var(--hair)}
+.lk-fill{position:absolute;left:0;top:13px;height:3px;border-radius:3px;background:var(--steel)}
+.lk-dot{position:absolute;top:9px;width:11px;height:11px;margin-left:-5.5px;border-radius:50%;background:var(--card);border:2px solid var(--hair)}
+.lk-dot.is-done{background:var(--steel);border-color:var(--steel)}
+.lk-dot.is-mine{width:15px;height:15px;margin-left:-7.5px;top:7px;border:3px solid var(--pass);background:var(--card)}
+.lk-dot.lk-church{border-radius:3px;border-color:var(--steel)}
+.lk-bus{position:absolute;top:0;width:26px;height:26px;margin-left:-13px;border-radius:50%;background:var(--steel);
+  color:var(--on-accent);display:flex;align-items:center;justify-content:center;box-shadow:0 2px 6px rgba(0,0,0,.25)}
+.lk-bus svg{width:16px;height:16px;fill:currentColor}
+.lk-bus .lk-win{fill:var(--steel)}
 /* ==================================================================
    THE LOOK (v1.238.0, Asim, 20 Dec 2026). One layer, the same in all
    three apps: the app's own colour on every theme, three corner sizes
@@ -653,14 +667,11 @@ button,.btn,a{-webkit-tap-highlight-color:transparent}
          than no logo at all. -->
     <img src="../logo.png" alt="" id="brandLogo"
          onerror="if(this.dataset.tried){this.style.display='none';}else{this.dataset.tried=1;this.src='logo.png';}">
-    <span class="brand-txt">
-      <b>RCCG Dominion Assembly</b>
-      <span>Liverpool · Transport</span>
-    </span>
+    <!-- THE LOOK (v1.238.0, Asim, 20 Dec 2026): one line, logo and name.
+         The church name, "Liverpool · Transport" and "Getting you to Church"
+         took a third of the screen before the first stop. -->
+    <h1>Sunday Bus</h1>
   </div>
-
-  <p class="eyebrow">Getting you to Church</p>
-  <h1>Sunday Bus</h1>
   <!-- Frozen while the timetable scrolls underneath.
 
        The closing time and the live panel are the two things somebody at a
@@ -1763,7 +1774,7 @@ function paintAlerts(){
 
   /* The line stays under the panel whatever ALERT_POPUP is set to. It is the
      way back for anybody who tapped Not now, and it costs one line. */
-  box.innerHTML = line("pushOn", MINE_BOOKED ? "Tell me when the bus is near" : "Turn on bus alerts");
+  box.innerHTML = line("pushOn", "Turn on alerts");
   if($("pushOn")) $("pushOn").addEventListener("click", pushTurnOn);
 }
 
@@ -2055,7 +2066,7 @@ function alertAskMaybe(){
                                      : MINE_BOOKED ? "Your seat" : prettyDate(DATE);
     $("alertAskTitle").textContent = needsHome
       ? "Add this page to your Home Screen"
-      : MINE_BOOKED ? "Tell you when the bus is near?" : "Turn on bus alerts?";
+      : "Turn on alerts?";
     /* What they hold, or the prompt to book. Nothing after the cutoff for
        somebody with no seat, because there is nothing left to book. */
     $("alertAskLine").textContent = alertAskWords(seatAt);
@@ -2148,6 +2159,48 @@ function liveAgeStart(){
    coordinator stands in its place. */
 function waHidden(){
   return !!(live && (live.started || live.ended || live.trip===2));
+}
+/* THE BUS ON A LINE (v1.238.0, Asim, 20 Dec 2026). Church, the booked
+   stops in order, Church again: dots, filled once marked, your own stop
+   ringed, and the bus between the last stop marked and the next. No words.
+   It glides to its new place when a stop is marked. */
+var lkBusAt = null;
+function routeStrip(){
+  if(!live || live.live===false || !live.started || !live.route) return "";
+  if(live.mine==="ended" || live.bus==="notstarted" || live.bus==="done" || live.bus==="ended") return "";
+  if(live.church && (live.church.state==="at" || live.church.state==="done")) return "";
+  var t2 = live.trip===2;
+  var pts = STOPS.filter(function(s){
+    return s.route===live.route && !s.depart && !s.arrival && (!!s.trip2===t2) &&
+           ((COUNTS[s.id]||0)>0 || s.stop===live.stop);
+  });
+  if(!pts.length) return "";
+  var done = live.done || {}, last = 0;
+  pts.forEach(function(s, i){ if(done[s.id]) last = i+1; });
+  if(live.mine==="church" || live.bus==="church") last = pts.length;
+  var n = pts.length+1, at = Math.min(100, (last+0.5)/n*100);
+  var dots = '<span class="lk-dot is-done" style="left:0"></span>';
+  pts.forEach(function(s, i){
+    dots += '<span class="lk-dot'+(done[s.id]?' is-done':'')+(s.stop===live.stop?' is-mine':'')+
+            '" style="left:'+((i+1)/n*100).toFixed(2)+'%"></span>';
+  });
+  dots += '<span class="lk-dot lk-church" style="left:100%"></span>';
+  return '<div class="lk-route" aria-hidden="true" data-at="'+at.toFixed(2)+'">'+
+           '<span class="lk-fill" style="width:'+at.toFixed(2)+'%"></span>'+dots+
+           '<span class="lk-bus" style="left:'+at.toFixed(2)+'%"><svg viewBox="0 0 24 24">'+
+           '<rect x="4" y="4" width="16" height="13" rx="3"/><rect x="6.5" y="6.5" width="11" height="4.5" rx="1" class="lk-win"/>'+
+           '<circle cx="8" cy="19" r="1.8"/><circle cx="16" cy="19" r="1.8"/></svg></span>'+
+         '</div>';
+}
+function glideBus(){
+  var r = document.querySelector("#live .lk-route"), b = r && r.querySelector(".lk-bus");
+  if(!b){ lkBusAt = null; return; }
+  var now = Number(r.getAttribute("data-at"));
+  var calm = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  if(lkBusAt!==null && lkBusAt!==now && !calm && b.animate){
+    b.animate([{left:lkBusAt+"%"},{left:now+"%"}], {duration:900, easing:"cubic-bezier(.4,0,.2,1)"});
+  }
+  lkBusAt = now;
 }
 function paintLive(){
   var box=$("live");
@@ -2249,7 +2302,7 @@ function paintLive(){
     sub = wasEmpty
       ? "Nobody was waiting at "+esc(live.stop)+". "+turnTo("Still there?")
       : atChurch ? ""
-      : "The bus has been to "+esc(live.stop)+". "+turnTo("Not on it?");
+      : turnTo("Not on it?");
   } else if(live.mine==="church"){
     /* Skipped, and the driver chose Go to Church (v1.196.0, Asim). */
     head="The bus is on its way to Church";
@@ -2305,18 +2358,19 @@ function paintLive(){
     cls=close ? "live-go live-now" : "";
     head=close ? "Be at your stop"
        : (live.minutes+" min");
-    sub=(close && live.minutes>=0 ? "The bus is a minute or two away. " : "")+
-        "About <b>"+esc(live.etaWords)+"</b> at "+esc(live.stop)+
-        " \u00B7 "+scheduleWords(live.offset)+
+    /* THE LOOK (v1.238.0): two short lines, no sentences. The stop is in
+       the eyebrow and on the strip below. */
+    sub=(close && live.minutes>=0 ? "A minute or two away. " : "")+
+        "About <b>"+esc(live.etaWords)+"</b> \u00B7 "+scheduleWords(live.offset)+
         /* Where it actually is: the thing people open a map for, answered
            without putting a driver's position on a public page. "Left"
            rather than "is at", because that is what the tap means: he marks
            a stop as he pulls away from it. */
         (live.lastStop
-          ? ". Left "+esc(live.lastStop)+
-            (live.lastAtWords? " "+esc(live.lastAtWords) : "")+"."
-          : ". Left Church"+
-            (live.startedAtWords? " "+esc(live.startedAtWords) : "")+".");
+          ? "<br>Left "+esc(live.lastStop)+
+            (live.lastAtWords? " "+esc(live.lastAtWords) : "")
+          : "<br>Left Church"+
+            (live.startedAtWords? " "+esc(live.startedAtWords) : ""));
   } else if(live.mine==="ended"){
     head="The bus has finished its run";
     /* The coordinator, and only the coordinator. The bus is parked at church
@@ -2369,6 +2423,7 @@ function paintLive(){
     '<p class="live-big">'+head+'</p>'+
     (churchLine ? '<p class="live-church" id="liveChurch">'+churchLine+'</p>' : '')+
     (sub ? '<p class="live-sub">'+sub+'</p>' : '')+
+    routeStrip()+
     callBtn+
     (live.watching
       ? '<p class="live-sub" style="margin-top:8px">'+
@@ -2406,6 +2461,7 @@ function paintLive(){
        release after it. */
     '';
   paintStamp();
+  glideBus();
 
   liveAgeStart();
   if($("watchOff")) $("watchOff").addEventListener("click",function(){
@@ -2685,7 +2741,7 @@ function paint(){
       var n=seatsOn(rt), room=seatsWords(rt);
       html+='<button class="tab'+(rt===route?' is-active':'')+'" type="button" role="tab" '+
             'aria-selected="'+(rt===route)+'" data-route="'+esc(rt)+'">'+esc(rt)+
-            '<small>'+(n? n+(n===1?' person':' people') : 'Nobody yet')+
+            '<small>'+(n? n+' booked' : 'Nobody booked')+
             (room? '<b class="tab-room'+(/full/i.test(room)?' is-full':'')+'">'+esc(room)+'</b>' : '')+
             '</small></button>';
     });
@@ -2711,11 +2767,10 @@ function paint(){
   var active=activeOn(route), total=seatsOn(route);
   var roomNow = seatsWords(route);
   if(!off){
+    /* THE LOOK (v1.238.0): one short line. The tab above already carries
+       the count and Bus full, so neither is said twice. */
     html+='<p class="summary"><b>'+esc(route)+' Liverpool</b> · '+mine.length+' stops · '+
-          (total? '<b>'+active+'</b> with people, <b>'+total+'</b> booked'
-                : 'nobody booked yet')+
-          (roomNow? ' · <b class="'+(/full/i.test(roomNow)?'room-full':'room-low')+'">'+
-                    esc(roomNow)+'</b>' : '')+'</p>';
+          (total? '<b>'+total+'</b> booked' : 'Nobody booked')+'</p>';
   }
   /* Said once, under the line that carries the number, and only when it is
      actually full.
@@ -2772,9 +2827,11 @@ function paint(){
             '<span class="'+stopTimeClass(s)+'">'+esc(s.time)+'</span>'+
             '<span class="stop-body">'+
               '<span class="stop-name">'+esc(s.stop)+'</span>'+
-              (s.postcode?'<span class="stop-pc">'+esc(s.postcode)+'</span>':'')+
-              '<span class="stop-n'+(n?' has':'')+'">'+
-                (n? n+(n===1?' person':' people')+' booked' : 'Nobody booked yet')+'</span>'+
+              /* THE LOOK (v1.238.0): the postcode on your own stop only, and
+                 a count only where somebody is booked. Eight cards saying
+                 "Nobody booked yet" were most of the list. */
+              (s.postcode&&on?'<span class="stop-pc">'+esc(s.postcode)+'</span>':'')+
+              (n?'<span class="stop-n has">'+n+' booked</span>':'')+
             '</span>'+
             /* A tick means done. Before the cutoff that is exactly right:
                the stop is booked, the job is finished.

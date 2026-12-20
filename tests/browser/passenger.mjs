@@ -481,7 +481,7 @@ if (want("P18")) {
     const r = await me.pg.evaluate(() => {
       const row = (sel) => { const n = document.querySelector(sel + " .stop-time"); return n ? { w: getComputedStyle(n).fontWeight, o: getComputedStyle(n).opacity } : null; };
       const free = Array.prototype.find.call(document.querySelectorAll("#body [data-stop], #body [data-watch]"),
-        (b) => /Nobody booked/.test(b.textContent));
+        (b) => !b.querySelector(".stop-n"));   /* no count line: nobody booked (v1.238.0) */
       const f = free && free.querySelector(".stop-time");
       return { booked: row('[data-stop="S03"],[data-watch="S03"]'), church: row(".stop-arrival"),
                free: f ? { w: getComputedStyle(f).fontWeight, o: getComputedStyle(f).opacity } : null };
