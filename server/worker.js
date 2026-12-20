@@ -24,7 +24,7 @@
    which backend served a page without opening anything.
    ========================================================================== */
 
-const SCRIPT_VERSION = "w2.142.0";
+const SCRIPT_VERSION = "w2.143.0";
 
 /* THE SHEET'S OWN VERSION, so both apps can print all three numbers on one
    line and nobody has to open the spreadsheet to find the third.
@@ -8059,11 +8059,18 @@ async function sentWordsFor(env, endpoint, said) {
   if (!said || !said.body || said.tag === "test" || said.tag === "end") return;
   const sub = await env.DB.prepare("SELECT role, last FROM push_subs WHERE endpoint=?")
     .bind(String(endpoint || "")).first();
-  if (!sub || sub.role !== "driver" || !sub.last) return;
-  const g = "d|" + sentGroup(sub.last);
+  if (!sub || !sub.last || (sub.role !== "driver" && sub.role !== "passenger")) return;
+  /* Passengers too (w2.143.0, Asim, 20 Dec 2026: "whether it is driver or
+     passenger, I just want to be sure that was received"). A line that
+     covers several stops shows the first phone's words. */
+  const pre = sub.role === "driver" ? "d|" : "p|";
+  const g = pre + sentGroup(sub.last);
+  const p = String(sub.last).split("|");
+  const near = pre + p[0] + "|" + (p[1] || "") + "|";
   const log = (await cacheGet(env, SENT_LOG_KEY)) || [];
   let e = null;
   for (const m of log) if (m && m.g === g && (!e || (Number(m.at) || 0) > (Number(e.at) || 0))) e = m;
+  if (!e) for (const m of log) if (m && String(m.g || "").indexOf(near) === 0 && (!e || (Number(m.at) || 0) > (Number(e.at) || 0))) e = m;
   if (!e || e.words || Date.now() - (Number(e.at) || 0) > SENT_JOIN_MS) return;
   e.words = String(said.body).slice(0, 300);
   await cachePut(env, SENT_LOG_KEY, log).run();
@@ -8699,11 +8706,24 @@ async function pushWhat(env, endpoint, opts) {
            It shortens on its own when the spreadsheet has no Depart row for
            the route, and the short form is still a sentence. */
         /* "Two trips." on a split route (w2.135.0, Asim, 19 Dec 2026). */
-        let two = false;
-        try { two = !!(await splitActive(env, key, route)); } catch (e) {}
+        let two = false, t2w = "";
+        try {
+          const rec = await splitActive(env, key, route);
+          two = !!rec;
+          /* Trip 2's stops and its time from Church (w2.143.0, Asim, 20 Dec
+             2026: the facts about Trip 2, on the alert and its Alerts row). */
+          if (rec) {
+            const counts = bookingCounts(await liveBookings(env, key));
+            const raw = await getStops(env, key, { noSplit: true });
+            const names = stopsOnRoute(raw, route)
+              .filter((s) => (rec.t2 || []).indexOf(s.id) !== -1 && (Number(counts[s.id]) || 0) > 0)
+              .map((s) => s.stop);
+            if (names.length) t2w = " Trip 2: " + names.join(", ") + (rec.dep ? ", from Church about " + rec.dep : "") + ".";
+          }
+        } catch (e) {}
         return { ok: true, tag: "duty", url: "./",
                  title: "You are driving today",
-                 body: route + "." + (two ? " Two trips." : "") + (ck && ck.check ? " Vehicle check " + ck.check + "." : "") +
+                 body: route + "." + (two ? " Two trips." + t2w : "") + (ck && ck.check ? " Vehicle check " + ck.check + "." : "") +
                        (when ? " Depart " + when + "." : "") };
       }
 

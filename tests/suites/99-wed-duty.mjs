@@ -108,5 +108,16 @@ export default async function (root) {
     });
   });
 
+  s.test("a passenger phone's words go on its line too (w2.143.0)", async (a) => {
+    await atTime(WED, async () => {
+      const { db, env } = await fresh();
+      await db.prepare("INSERT INTO push_subs (endpoint, p256dh, auth, role, ref, pid, driver, route, made, last) VALUES (?,?,?,?,?,?,?,?,?,?)")
+        .bind("https://push.test/rider", "p", "a", "passenger", "", "pid1", "", "", Date.now(), "morn|" + KEY + "|North").run();
+      await W.sentNote(env, { g: "p|" + W.sentGroup("morn|" + KEY, { route: "North" }), title: "North: Your bus today", phones: 1 });
+      await W.sentWordsFor(env, "https://push.test/rider", { tag: "morn", body: "Bedford Road, 10:37." });
+      a.eq((await W.sentList(env)).find((m) => m.title === "North: Your bus today").words, "Bedford Road, 10:37.");
+    });
+  });
+
   return s;
 }
