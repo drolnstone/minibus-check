@@ -24,7 +24,7 @@
    which backend served a page without opening anything.
    ========================================================================== */
 
-const SCRIPT_VERSION = "w2.143.0";
+const SCRIPT_VERSION = "w2.144.0";
 
 /* THE SHEET'S OWN VERSION, so both apps can print all three numbers on one
    line and nobody has to open the spreadsheet to find the third.
@@ -11516,7 +11516,7 @@ async function splitNotice(env, key, route, rec, raw, rotaRow) {
   const driver = await splitDriverAfterTell(env, key, route, rotaRow);
   await trail(env, { once: "p|split|" + key + "|" + route + (rec.again ? "|" + rec.again : ""), plain: true, kind: "split",
                      title: route + ": Two trips",
-                     body: words + " Passengers told at " + hhmmOf(cutoffMs(key) + SPLIT_TELL_MIN * 60000) + ".",
+                     body: words + (rec.lateOnly ? "" : " Passengers told at " + hhmmOf(cutoffMs(key) + SPLIT_TELL_MIN * 60000) + "."),
                      not: driver ? [driver] : [] });
   if (driver) {
     try { await tellDriversEach(env, { name: "" }, [{ name: driver, title: route + ": Two trips", body: words }], "split"); } catch (e) {}
@@ -11538,6 +11538,10 @@ async function splitDriverAfterTell(env, key, route, rotaRow) {
 async function splitReplanDue(env, key, route, rec) {
   if (!rec || rec.stopped || rec.told || (rec.moves || []).length || Object.keys(rec.movedIn || {}).length) return false;
   if (rec.none && rec.none !== "fits") return false;
+  /* After 07:00 a one-trip day is never re-split (w2.144.0): everybody was
+     told their time; a late caller over the seats rides a Trip 2 of their
+     own (splitLateOneTrip). */
+  if (rec.none && Date.now() >= cutoffMs(key) + SPLIT_TELL_MIN * 60000) return false;
   if (rec.none && Date.now() > cutoffMs(key) + SPLIT_LATEST_MIN * 60000) return false;
   const phase = await splitPhase(env, key, route);
   return !phase.t1;
@@ -11635,6 +11639,10 @@ async function sweepTripSplit(env) {
       rec = await splitPatch(env, key, route, { frozen: now });
     }
     if (fresh) { await splitNotice(env, key, route, rec, raw, rotaRow); n++; }
+    if (rec.lateOnly && !rec.lateTold) {
+      rec = await splitPatch(env, key, route, { lateTold: now });
+      await splitNotice(env, key, route, rec, raw, rotaRow); n++;
+    }
     if (!splitOn(rec)) continue;
     /* NOBODY LEFT ON TRIP 2 (w2.136.0, audit 19 Dec 2026, Asim said go):
        after passengers were told, every Trip 2 seat given up. One trip;
@@ -11851,6 +11859,42 @@ async function splitLateToTrip2(env, key, stop) {
   const all = await getStops(env, key);
   const x = all.find((s) => s.id === id && !s.arrival) || null;
   /* Filed under the route itself, as every Trip 2 booking is (w2.138.0). */
+  return x ? Object.assign({}, x, { route: route }) : null;
+}
+
+/* A LATE CALLER ON A ONE-TRIP SUNDAY (w2.144.0, Asim, 20 Dec 2026). After
+   07:00, before the run starts, a coordinator booking that takes the bus over
+   its seats makes a Trip 2 for that caller alone: Trip 1 keeps every stop as
+   everybody was told at 07:00, and Trip 2 calls at the caller's stop
+   ("N06-2"). Nobody already told is moved. Coordinators and the driver get
+   "North: Two trips" once. */
+async function splitLateOneTrip(env, key, stop, seats, bookingId) {
+  if (!stop || stop.extraOf) return null;
+  const route = baseRoute(stop.route);
+  if (Date.now() < cutoffMs(key) + SPLIT_TELL_MIN * 60000) return null;
+  if (await splitActive(env, key, route)) return null;
+  const phase = await splitPhase(env, key, route);
+  if (phase.t1) return null;
+  const cap = await splitSeatsNow(env, key, route, {});
+  if (!cap) return null;
+  let booked = 0;
+  for (const b of await liveBookings(env, key)) {
+    if (bookingId && Number(b.row) === Number(bookingId)) continue;
+    if (baseRoute(b.route) === route) booked += Number(b.seats) || 0;
+  }
+  if (booked + seats <= cap) return null;
+  const raw = await getStops(env, key, { noSplit: true });
+  const t1 = stopsOnRoute(raw, route).filter((s) => !s.depart && !s.arrival && !s.extraOf).map((s) => s.id);
+  const id = stop.id + SPLIT_EXTRA;
+  const now = Date.now();
+  await splitPatch(env, key, route, () => ({
+    at: now, seats: cap, booked: booked + seats, t1, t2: [id], extra: [stop.id], b1: booked, b2: seats,
+    stopped: null, moves: [], told: now, reminded: 0, frozen: 0, times: {}, dep: "", arr: "", legs: {}, legsAt: 0,
+    lateOnly: true, lateTold: 0 }));
+  /* Told on the next minute's sweep, once the seat is written and Trip 2
+     has its time. */
+  const all = await getStops(env, key);
+  const x = all.find((s) => s.id === id && !s.arrival) || null;
   return x ? Object.assign({}, x, { route: route }) : null;
 }
 
@@ -14760,6 +14804,9 @@ async function actBooking(env, me, act, actionId) {
         const late = await splitLateToTrip2(env, key, stop);
         if (!late) return { ok: false, error: full };
         stop = late;
+      } else {
+        const late = await splitLateOneTrip(env, key, stop, seats, bid);
+        if (late) stop = late;
       }
     }
     const coordMade = String(row.device || "").indexOf("coord-") === 0;
@@ -14822,6 +14869,9 @@ async function actBooking(env, me, act, actionId) {
         const late = await splitLateToTrip2(env, key, stop);
         if (!late) return { ok: false, error: full };
         stop = late;
+      } else {
+        const late = await splitLateOneTrip(env, key, stop, seats, mine ? Number(mine.row) : 0);
+        if (late) stop = late;
       }
     }
     const phone = raw ? normalisePhone(raw) : "";
