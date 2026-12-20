@@ -24,7 +24,7 @@
    which backend served a page without opening anything.
    ========================================================================== */
 
-const SCRIPT_VERSION = "w2.139.0";
+const SCRIPT_VERSION = "w2.140.0";
 
 /* THE SHEET'S OWN VERSION, so both apps can print all three numbers on one
    line and nobody has to open the spreadsheet to find the third.
@@ -2661,6 +2661,18 @@ async function busPayload(env, keyIn, ref, pid) {
   for (const rt of routeNames(stops)) {
     seats[rt] = await seatsFor(env, key, rt, stops, buses, rotaRow, rows);
   }
+  /* TRIP 2's CHURCH TIME (w2.140.0, Asim, 20 Dec 2026): Sunday Bus lists
+     the second trip after Trip 1's Church, then Church again at this time.
+     Only while Trip 2's stops sit on "North~2" (Trip 1 not ended). */
+  const trip2 = {};
+  for (const rt of routeNames(stops)) {
+    try {
+      const rec = await splitActive(env, key, rt);
+      if (!rec || !rec.arr) continue;
+      const phase = await splitPhase(env, key, rt);
+      if (!phase.t1Ended) trip2[rt] = { arr: rec.arr };
+    } catch (e) {}
+  }
 
   return {
     ok: true,
@@ -2682,7 +2694,8 @@ async function busPayload(env, keyIn, ref, pid) {
     phone: mine && mine.phone ? mine.phone : "",
     mine: mine ? { stopId: mine.stopId, seats: mine.seats } : null,
     stopGone,
-    seats
+    seats,
+    trip2
   };
 }
 

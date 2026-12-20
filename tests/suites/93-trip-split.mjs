@@ -455,5 +455,19 @@ export default async function (root) {
     a.has(sun, "STOPS=baseStops(out.stops||[])");
   });
 
+  s.test("Sunday Bus is told Trip 2's Church time until Trip 1 ends; both apps list Trip 2 after Church (w2.140.0)", async (a) => {
+    const { env } = await fresh();
+    await atTime(T("06:01"), () => W.sweepTripSplit(env));
+    const rec = (await W.splitDay(env, KEY)).North;
+    const bus = await atTime(T("07:05"), () => W.busPayload(env, KEY, "", ""));
+    if (W.splitOn(rec)) a.eq(bus.trip2.North && bus.trip2.North.arr, rec.arr, JSON.stringify(bus.trip2));
+    else a.eq(JSON.stringify(bus.trip2), "{}");
+    const fs = await import("node:fs");
+    const drv = fs.readFileSync(new URL("../../index.html", import.meta.url), "utf8");
+    const sun = fs.readFileSync(new URL("../../sunday/index.html", import.meta.url), "utf8");
+    a.has(drv, "stop-row stop-trip2");
+    a.has(sun, "group-label\">Second trip");
+  });
+
   return s;
 }
