@@ -24,7 +24,7 @@
    which backend served a page without opening anything.
    ========================================================================== */
 
-const SCRIPT_VERSION = "w2.147.0";
+const SCRIPT_VERSION = "w2.148.0";
 
 /* THE SHEET'S OWN VERSION, so both apps can print all three numbers on one
    line and nobody has to open the spreadsheet to find the third.
@@ -11298,9 +11298,10 @@ async function sweepHandBack(env) {
 /* ---- A SECOND TRIP FOR OVERFLOW, from w2.106.0 (Asim, 22 Nov 2026) ---------
 
    A route booked over its bus's seats when bookings close is split, at 09:31,
-   into Trip 1 and Trip 2 on the same bus. Trip 1 takes whole stops in run
-   order, farthest out first, until the next stop would not fit, then goes to
-   Church as now; Trip 2 is the rest, in the same order, and starts once Trip 1
+   into Trip 1 and Trip 2 on the same bus. Trip 1 takes whole stops in
+   booking order (first booked first, w2.148.0) while they fit, and drives
+   them in run order to Church as now; Trip 2 is the rest, in run order, and
+   starts once Trip 1
    has ended at Church. The coordinators and the route's driver are told at
    06:01; until 07:00 (and before Trip 1 starts) a coordinator can call it off
    or move a stop between the trips; at 07:00, or when Trip 1 starts, Trip 2's
@@ -11420,19 +11421,45 @@ async function applySplitsFor(env, key, list) {
   return out;
 }
 
-/* Whole stops in run order, farthest out first, until the next one would not
-   fit; the rest are Trip 2. A first stop bigger than the bus stays on Trip 1. */
-function splitStops(line, counts, seats) {
+/* WHO GOES ON TRIP 1: BOOKING ORDER (w2.148.0, Asim, 20 Dec 2026: the stop
+   that booked first should not be left for the second trip because it is
+   at the end of the route). Each booked stop ranks by its first seat booked
+   (the lowest booking row, so changing a booking keeps its place). Trip 1
+   takes whole stops in that order while they fit the bus; a stop that does
+   not fit goes to Trip 2 and a later, smaller one may still fill the seats.
+   A stop is never split. A first-ranked stop bigger than the bus stays on
+   Trip 1. A stop with no seats booked goes with the booked stop before it on
+   the route (Trip 1 if none). Both trips keep run order. Was run order,
+   farthest out first (w2.106.0). */
+function bookingFirst(rows) {
+  const out = {};
+  for (const b of rows || []) {
+    if (!(Number(b.seats) > 0)) continue;
+    const r = Number(b.row) || 0;
+    if (out[b.stopId] === undefined || r < out[b.stopId]) out[b.stopId] = r;
+  }
+  return out;
+}
+function splitStops(line, counts, seats, first) {
+  const rank = first || {};
+  const booked = line.map((s, i) => ({ id: s.id, i, n: Number(counts[s.id]) || 0 })).filter((x) => x.n > 0);
+  booked.sort((x, y) => {
+    const rx = rank[x.id] === undefined ? Infinity : rank[x.id];
+    const ry = rank[y.id] === undefined ? Infinity : rank[y.id];
+    return rx !== ry ? rx - ry : x.i - y.i;
+  });
+  const on1 = {};
+  let used = 0;
+  for (const x of booked) {
+    if (used === 0 || used + x.n <= seats) { on1[x.id] = 1; used += x.n; }
+  }
   const t1 = [], t2 = [];
-  let used = 0, cut = false;
+  let last = 1, b2 = 0;
   for (const s of line) {
     const n = Number(counts[s.id]) || 0;
-    if (!cut && (used + n <= seats || used === 0)) { t1.push(s.id); used += n; if (used > seats) cut = true; continue; }
-    cut = true;
-    t2.push(s.id);
+    if (n > 0) last = on1[s.id] ? 1 : 2;
+    if (last === 1) t1.push(s.id); else { t2.push(s.id); b2 += n; }
   }
-  let b2 = 0;
-  for (const id of t2) b2 += Number(counts[id]) || 0;
   return { t1, t2, b1: used, b2 };
 }
 
@@ -11442,14 +11469,15 @@ async function splitPlan(env, key, route, raw, rotaRow) {
   let t = null;
   try { t = await tripState(env, key, route, "latest"); } catch (e) {}
   if (t && t.ended) return { none: "ended", at };
-  const counts = bookingCounts(await liveBookings(env, key));
+  const rows = await liveBookings(env, key);
+  const counts = bookingCounts(rows);
   const bus = await busFor(env, key, route, await getBuses(env), rotaRow);
   const seats = Number(bus.seats) || 0;
   const line = stopsOnRoute(raw, route).filter((s) => !s.depart && !s.arrival);
   let booked = 0;
   for (const s of line) booked += Number(counts[s.id]) || 0;
   if (!seats || booked <= seats) return { none: "fits", at, seats, booked };
-  const p = splitStops(line, counts, seats);
+  const p = splitStops(line, counts, seats, bookingFirst(rows));
   if (!p.b2 || !p.b1) return { none: "fits", at, seats, booked };
   return { at, seats, booked, reg: bus.reg || "", t1: p.t1, t2: p.t2, b1: p.b1, b2: p.b2,
            stopped: null, moves: [], told: 0, reminded: 0, frozen: 0,
@@ -11969,7 +11997,8 @@ async function splitTrip1Full(env, key, stop, seats, bookingId) {
 }
 
 async function splitRoomAlert(env, key, route, rec, raw, phase) {
-  const counts = bookingCounts(await liveBookings(env, key));
+  const rows = await liveBookings(env, key);
+  const counts = bookingCounts(rows);
   let b1 = 0;
   for (const y of rec.t1 || []) b1 += Number(counts[y]) || 0;
   const seats = await splitSeatsNow(env, key, route, rec);
@@ -11979,7 +12008,11 @@ async function splitRoomAlert(env, key, route, rec, raw, phase) {
   let t = null;
   if (phase.t1) { try { t = await tripState(env, key, route + "~1"); } catch (e) {} }
   const t2 = new Set(rec.t2 || []);
-  for (let i = 0; i < order.length; i++) {
+  /* First booked first (w2.148.0), as the split itself. */
+  const first = bookingFirst(rows);
+  const rk = (id) => first[id] === undefined ? Infinity : first[id];
+  const look = order.map((x, i) => i).sort((p, q) => (rk(order[p].id) - rk(order[q].id)) || (p - q));
+  for (const i of look) {
     const x = order[i];
     const c = Number(counts[x.id]) || 0;
     if (!t2.has(x.id) || !c || c > free || (rec.movedIn || {})[x.id] || x.movedFrom || x.extraOf) continue;
