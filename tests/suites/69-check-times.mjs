@@ -12,7 +12,7 @@ import { join } from "node:path";
 import { Suite } from "../lib/t.mjs";
 import { makeDB } from "../lib/d1.mjs";
 import { loadWorker, env as makeEnv, installGlobals } from "../lib/worker.mjs";
-import { seedSunday } from "../lib/seed.mjs";
+import { seedSunday, seedBookings } from "../lib/seed.mjs";
 import { atTime } from "../lib/clock.mjs";
 
 const KEY = "2026-10-18";
@@ -66,6 +66,15 @@ export default async function (root) {
     const r = await reads(env, "07:01");
     a.eq(r.title, "You are driving today");
     a.eq(r.body, "North. Two trips. Vehicle check 09:32. Depart 09:52.");
+  });
+
+  s.test("a split route: the morning push names Trip 2's booked stops and its time from Church (w2.143.0)", async (a) => {
+    const { db, env } = await fresh();
+    await seedBookings(db, KEY, [{ route: "North", stopId: "N02", seats: 3 }]);
+    await W.splitPatch(env, KEY, "North", { t1: ["N01"], t2: ["N02", "N03"], seats: 16, b1: 10, b2: 3, dep: "10:49" });
+    const stop = (await W.getStops(env, KEY, { noSplit: true })).find((x) => x.id === "N02").stop;
+    const r = await reads(env, "07:01");
+    a.eq(r.body, "North. Two trips. Trip 2: " + stop + ", from Church about 10:49. Vehicle check 09:32. Depart 09:52.");
   });
 
   s.test("check due at its time, not started ten minutes on, then the departure", async (a) => {
