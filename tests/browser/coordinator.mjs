@@ -2907,6 +2907,46 @@ if (want("C69")) {
   await p.ctx.close();
 }
 
+/* C70 — a tap on an alert opens its screen (v1.235.0, Asim, 20 Dec 2026):
+   signed out it opens after the PIN, Back goes to the first screen; already
+   open, the worker's message moves it; a plain #requests still opens home;
+   the Alerts list row opens its screen too. */
+if (want("C70")) {
+  await W.handleCoordAlert(env, { alert: { id: "c70", kind: "overbooked", title: "North is over by 2", body: "Sun." } });
+  const p = await page(env, { hash: "#open:requests" });
+  try {
+    const gone = await p.pg.evaluate(() => location.hash);
+    await p.signIn(PIN);
+    const onReq = await p.on("requests");
+    const backT = await p.text("#barBackT");
+    await p.shot("C70a-opened-on-requests");
+    await p.pg.click("#barBack");
+    await p.wait(400);
+    const thenHome = await p.on("home");
+    await p.pg.evaluate(() => navigator.serviceWorker.dispatchEvent(new MessageEvent("message", { data: { go: "open:defects" } })));
+    await p.wait(500);
+    const onDef = await p.on("defects");
+    await p.pg.evaluate(() => { location.hash = "alerts"; });
+    await p.wait(1800);
+    await p.shot("C70b-alerts-row");
+    const row = await p.pg.$eval('#alertsBody li[data-go="bookings"]', (el) => el.textContent).catch(() => "");
+    if (row) await p.pg.click('#alertsBody li[data-go="bookings"]');
+    await p.wait(600);
+    const onBook = await p.on("bookings");
+    check("C70", "an alert opens its screen: after the PIN with Back home, or at once when open; Alerts rows open theirs",
+          !/open/.test(gone) && onReq && backT === "Home" && thenHome && onDef && /North is over/.test(row) && onBook && !p.errs.length,
+          JSON.stringify({ gone, onReq, backT, thenHome, onDef, row, onBook, errs: p.errs }));
+  } catch (e) { stopped("C70", e); }
+  await p.ctx.close();
+  const q = await page(env, { hash: "#requests" });
+  try {
+    await q.signIn(PIN);
+    check("C70b", "a plain screen in the address still opens on the first screen after the PIN",
+          await q.on("home"), "not home");
+  } catch (e) { stopped("C70b", e); }
+  await q.ctx.close();
+}
+
 await done();
 cleanup(ROOT);
 const bad = results.filter((r) => !r.ok);

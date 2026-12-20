@@ -8,7 +8,7 @@
 <meta name="apple-mobile-web-app-title" content="Coordinator App">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
-<!-- BUILD v1.234.0 · THE COORDINATOR'S APP.
+<!-- BUILD v1.235.0 · THE COORDINATOR'S APP.
 
      What the coordinator used to open the spreadsheet for, on his phone: the
      rota, rota requests, bookings, defects, each bus's dates and records (from
@@ -437,6 +437,8 @@ body.reopening #s-sign{visibility:hidden}
 .list{list-style:none;margin:0;padding:0;border:1px solid var(--hair);border-radius:var(--r);background:var(--card)}
 .list li{padding:10px 12px;border-top:1px solid var(--hair);font-size:15px}
 .list li:first-child{border-top:none}
+.list li.to{cursor:pointer}
+.list li.to .go{float:right;margin-left:8px;color:var(--faint);font-size:20px;line-height:1}
 .list small{display:block;color:var(--muted);font-size:13px;margin-top:2px}
 
 /* ---- bookings ---- */
@@ -818,7 +820,7 @@ details.more summary{font-size:14px;font-weight:600;color:var(--muted);padding:8
 
 /* Bump with APP_VERSION in index.html, CACHE in sw.js and the passenger
    page's two. One number for every page in the release. */
-var PAGE_VERSION = "v1.234.0";
+var PAGE_VERSION = "v1.235.0";
 
 var CFG = window.CONFIG || {};
 var LIVE = String(CFG.liveEndpoint || "").replace(/\/+$/, "");
@@ -859,6 +861,23 @@ var NAME_KEY = "coord.name.v1";
 var HAND_KEY = "coord.hand.v1";
 /* The sign-in carried over a reload onto a new version (v1.209.0). */
 var RELOAD_KEY = "coord.reload.v1";
+/* AN ALERT OPENS ITS SCREEN (v1.235.0, Asim, 20 Dec 2026: "open to their
+   source rather than just home"). A tap on a coordinator alert opens this
+   app at "#open:<screen>"; the screen opens once signed in, with Back going
+   to the first screen. Taken off the address at once, so a reload does not
+   open it again: every other sign-in still opens on the first screen. */
+var OPEN_WANTED = (function(){
+  var m = /^#open:(.+)$/.exec(String(location.hash || ""));
+  if(!m) return "";
+  try{ history.replaceState(null, "", location.pathname + location.search); }catch(e){}
+  return m[1];
+})();
+function openWanted(){
+  var w = OPEN_WANTED; OPEN_WANTED = "";
+  var name = String(w || "").split("/")[0];
+  if(!w || !TITLES[name] || name === "home" || name === "sign" || !pin || !D) return;
+  go(w);
+}
 /* And the other way: where this page leaves one for the driver app. */
 var DRIVER_HAND_KEY = "fleet.hand.v1";
 var TZ = "Europe/London";
@@ -1177,6 +1196,7 @@ function openAs(n, p, how){
     seq = 0; history.replaceState({ n: 0 }, "", rl && /^#[a-z]/.test(RELOADED.hash || "") ? RELOADED.hash : "#home");
     route();
     if(rl){ var y = Number(RELOADED.y) || 0; RELOADED = null; if(y) window.scrollTo(0, y); }
+    else openWanted();
   }, function(err){
     busy = false; $("signGo").disabled = false;
     document.body.classList.remove("reopening");
@@ -5546,7 +5566,9 @@ function paintAlerts(){
     /* What went out, from v1.98.0 (Asim): every push and email, never new.
        A push is tagged Notification from v1.110.0 (Asim), beside Email. */
     var sent = m.kind === "sent" ? '<span class="tag info">' + (m.mail ? "Email" : "Notification") + '</span> ' : '';
-    return '<li>' + sent + (m.unread ? '<span class="tag ' + tone + '">New</span> ' : '') + '<b>' + esc(m.title) + '</b>' +
+    /* Tapped, the screen it is about, as its alert does (v1.235.0). */
+    var to = m.go && TITLES[String(m.go).split("/")[0]] && m.go !== "alerts" ? m.go : "";
+    return '<li' + (to ? ' class="to" data-go="' + esc(to) + '"' : '') + '>' + (to ? '<span class="go">\u203A</span>' : '') + sent + (m.unread ? '<span class="tag ' + tone + '">New</span> ' : '') + '<b>' + esc(m.title) + '</b>' +
            /* What the driver was shown (v1.226.0, Asim, 20 Dec 2026). */
            (m.words ? '<br>\u201C' + esc(m.words) + '\u201D' : '') +
            (m.body ? '<br>' + esc(m.body) : '') +
@@ -5580,6 +5602,11 @@ var READKEY = "", readKeyOpen = false;
 try{
   if("serviceWorker" in navigator) navigator.serviceWorker.addEventListener("message", function(e){
     if(e && e.data && e.data.type === "minibus:coordalert") refresh();
+    /* A tap on an alert while this app is open (v1.235.0). */
+    if(e && e.data && typeof e.data.go === "string" && /^open:/.test(e.data.go)){
+      OPEN_WANTED = e.data.go.slice(5);
+      if(pin && D) openWanted();
+    }
   });
 }catch(e){}
 
