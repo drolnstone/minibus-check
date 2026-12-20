@@ -1,15 +1,21 @@
 MINIBUS
 =======
-  pages v1.221.0 · server w2.134.0 · sheet v1.161.0
+  pages v1.232.0 · server w2.150.0 · sheet v1.162.0
 
-YOU ARE ON   pages v1.220.0 · server w2.134.0 · sheet v1.161.0
+YOU ARE ON   pages v1.231.0 · server w2.149.0 · sheet v1.161.0
 MERGING      takes you to the line above. Nothing to run by hand.
 
-WHAT CHANGES
-  Driver App: a stop the driver skipped only comes back as a pop-up once
-  the bus has left the stop it last marked. Skipping Hannan Road while
-  still standing at Halsbury Road (155 m apart) no longer brings Hannan
-  straight back. Stopping at Hannan still does.
+WHAT CHANGES (audit 20 Dec 2026, all 14 points)
+  Passengers: "Be at your stop" says "Last stop: (stop), 10:34." instead
+  of "It has just left". "Yours is due" instead of "timetabled".
+  Alerts list: each phone counted once on a line; Shown/Opened and the
+  words kept in rows of their own, so phones answering together lose
+  nothing; driver words caught when the phone answers first; names, not
+  the coordinator email address.
+  Vehicle Log: "a year from the insurance date, less a day" (no "renewal").
+  Buses tab: the due-date note says 60 days (30 for the permit).
+  Gone: three finished one-off jobs and unused Driver App code.
 
 CHECK AFTER MERGING
-  A. App info in the Driver App reads v1.221.0.
+  A. App info in the Driver App reads v1.232.0.
+  B. Is everything working? reads server w2.150.0 and sheet v1.162.0.

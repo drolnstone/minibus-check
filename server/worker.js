@@ -24,7 +24,7 @@
    which backend served a page without opening anything.
    ========================================================================== */
 
-const SCRIPT_VERSION = "w2.149.0";
+const SCRIPT_VERSION = "w2.150.0";
 
 /* THE SHEET'S OWN VERSION, so both apps can print all three numbers on one
    line and nobody has to open the spreadsheet to find the third.
@@ -227,7 +227,7 @@ const IDENTIFY_CALLER_MAX = 40;
    LONDON TIME
 
    Workers run in UTC. Apps Script ran in Europe/London, and every date in
-   this app is a local one: a Sunday is a London Sunday, the cutoff is 09:30
+   this app is a local one: a Sunday is a London Sunday, the cutoff is 06:00
    London, a stop timetabled 10:05 is 10:05 London. Do this with UTC maths
    and the whole thing is an hour out for seven months of the year and right
    for the other five, which is the worst kind of wrong — it would work all
@@ -2750,7 +2750,7 @@ async function tripPayload(env, ref, want, askedStop, pid, viewRoute) {
 
      This was the worst fault in the app and it hid for months, because it only
      appears when two things are true at once: a route is called off, AND the
-     phone is looked at before bookings close at 09:30 on the Sunday.
+     phone is looked at before bookings close (06:00 now) on the Sunday.
 
      wakeCancelled runs on every five minute sync, any day of the week, so
      calling a route off on the Friday pushes every booked passenger there and
@@ -6237,7 +6237,7 @@ async function fitBookingsToStops(env) {
       if (!(r && r.meta && r.meta.changes)) continue;
       n++;
       if (retime && Number(b.seats) > 0) {
-        try { if (!(await timeFixQuiet(env, b, stop))) await tellNewTime(env, b, stop, key); } catch (e) {}
+        try { await tellNewTime(env, b, stop, key); } catch (e) {}
       }
     }
   }
@@ -6322,8 +6322,11 @@ async function forgetOldNumbers(env) {
      are up, and refusals once their week is. */
   try {
     await env.DB.prepare("DELETE FROM settings WHERE (k LIKE 'pinknown:%' AND CAST(json_extract(v, '$.at') AS INTEGER) < ?) " +
-                         "OR (k LIKE 'keyrefused:%' AND CAST(json_extract(v, '$.at') AS INTEGER) < ?)")
-      .bind(Date.now() - PIN_KNOWN_DAYS * 86400000, Date.now() - KEY_REFUSED_DAYS * 86400000).run();
+                         "OR (k LIKE 'keyrefused:%' AND CAST(json_extract(v, '$.at') AS INTEGER) < ?) " +
+                         /* Receipts and words for What went out (w2.150.0), once their line is gone. */
+                         "OR ((k LIKE 'rc|%' OR k LIKE 'rw|%') AND CAST(json_extract(v, '$.at') AS INTEGER) < ?)")
+      .bind(Date.now() - PIN_KNOWN_DAYS * 86400000, Date.now() - KEY_REFUSED_DAYS * 86400000,
+            Date.now() - COORD_LOG_AGE_MS).run();
   } catch (e) {}
   await cachePut(env, "forgot", { day: today, at: Date.now() }).run();
   return Number((r && r.meta && r.meta.changes) || 0);
@@ -8111,7 +8114,17 @@ async function sentNote(env, n) {
     log.push(e);
   }
   e.at = now;
-  e.phones = (Number(e.phones) || 0) + (Number(n.phones) || 0);
+  /* Each phone once on a line (w2.150.0, audit 20 Dec 2026): North's "Be at
+     your stop" read "16 passenger phones" with 7 booked, every stop's push
+     and every update adding its phones again. Callers that name no phones
+     still add their count. */
+  if (!Array.isArray(e.ids)) { e.ids = []; e.px = Number(e.phones) || 0; }
+  if (Array.isArray(n.ids)) {
+    for (const x of n.ids) { const v = String(x || ""); if (v && e.ids.indexOf(v) === -1 && e.ids.length < 200) e.ids.push(v); }
+  } else {
+    e.px = (Number(e.px) || 0) + (Number(n.phones) || 0);
+  }
+  e.phones = (Number(e.px) || 0) + e.ids.length;
   const add = (into, xs) => {
     for (const x of xs || []) {
       const v = String(x || "").trim();
@@ -8142,14 +8155,22 @@ async function sentWordsFor(env, endpoint, said) {
   const g = pre + sentGroup(sub.last);
   const p = String(sub.last).split("|");
   const near = pre + p[0] + "|" + (p[1] || "") + "|";
-  const log = (await cacheGet(env, SENT_LOG_KEY)) || [];
-  let e = null;
-  for (const m of log) if (m && m.g === g && (!e || (Number(m.at) || 0) > (Number(e.at) || 0))) e = m;
-  if (!e) for (const m of log) if (m && String(m.g || "").indexOf(near) === 0 && (!e || (Number(m.at) || 0) > (Number(e.at) || 0))) e = m;
-  if (!e || e.words || Date.now() - (Number(e.at) || 0) > SENT_JOIN_MS) return;
-  e.words = String(said.body).slice(0, 300);
-  if (sub.role !== "driver") e.wordsP = true;
-  await cachePut(env, SENT_LOG_KEY, log).run();
+  /* Asked again a moment later when the line is not there yet (w2.150.0,
+     audit 20 Dec 2026): at 07:00 the drivers' phones answered before the
+     big morning batch had been noted, and both lines stayed without words.
+     First words win, in a row of their own, so phones answering together
+     cannot write over the list. */
+  for (const wait of [0, 3000, 8000]) {
+    if (wait) await new Promise((res) => setTimeout(res, wait));
+    const log = (await cacheGet(env, SENT_LOG_KEY)) || [];
+    let e = sentLineFor(log, g);
+    if (!e) for (const m of log) if (m && String(m.g || "").indexOf(near) === 0 && (!e || (Number(m.at) || 0) > (Number(e.at) || 0))) e = m;
+    if (!e) continue;
+    if (e.words || Date.now() - (Number(e.at) || 0) > SENT_JOIN_MS) return;
+    await env.DB.prepare("INSERT OR IGNORE INTO settings (k,v) VALUES (?,?)")
+      .bind(WORDS_ROW + e.id, JSON.stringify({ w: String(said.body).slice(0, 300), p: sub.role !== "driver", at: Date.now() })).run();
+    return;
+  }
 }
 
 /* SHOWN AND OPENED (w2.149.0, Asim, 20 Dec 2026: "I want to be certain
@@ -8169,7 +8190,8 @@ async function rcptQueue(env, sub, g, who) {
     const now = Date.now();
     const r = (await cacheGet(env, k)) || {};
     const q = (r.q || []).filter((x) => x && now - (Number(x.at) || 0) < RCPT_WAIT_MS);
-    q.push({ rid: now.toString(36) + Math.random().toString(36).slice(2, 6), g, who: String(who || ""), at: now });
+    q.push({ rid: now.toString(36) + Math.random().toString(36).slice(2, 6), g, who: String(who || ""), at: now,
+             ph: phoneId(sub.endpoint) });
     while (q.length > 12) q.shift();
     await cachePut(env, k, { q, done: (r.done || []).slice(-12) }).run();
   } catch (e) {}
@@ -8197,21 +8219,50 @@ async function rcptShown(env, endpoint, said) {
   await cachePut(env, k, { q, done }).run();
   return x;
 }
-async function rcptMark(env, g, who, field) {
-  const log = (await cacheGet(env, SENT_LOG_KEY)) || [];
+/* Each receipt in a row of its own, one per line and phone (w2.150.0, audit
+   20 Dec 2026): the list itself is only ever read here, so sixteen phones
+   answering in the same second cannot write over each other or over a line
+   being added. Folded in when the list is read (sentList). */
+const phoneId = (endpoint) => String(endpoint || "").slice(-24);
+const RCPT_ROW = "rc|";
+const WORDS_ROW = "rw|";
+function sentLineFor(log, g) {
   let e = null;
   for (const m of log) if (m && m.g === g && (!e || (Number(m.at) || 0) > (Number(e.at) || 0))) e = m;
+  return e;
+}
+async function rcptMark(env, g, who, field, phone) {
+  const e = sentLineFor((await cacheGet(env, SENT_LOG_KEY)) || [], g);
   if (!e) return false;
+  const k = RCPT_ROW + e.id + "|" + (who ? "n:" + who : "p:" + String(phone || ""));
   const now = Date.now();
-  if (who) {
-    e[field] = Object.assign({}, e[field] || {});
-    if (!e[field][who]) e[field][who] = now;
-  } else {
-    const n = field === "shown" ? "shownN" : "openedN";
-    e[n] = (Number(e[n]) || 0) + 1;
+  const r = (await cacheGet(env, k)) || { who: String(who || ""), at: now };
+  if (!r[field]) {
+    r[field] = now;
+    await cachePut(env, k, r).run();
   }
-  await cachePut(env, SENT_LOG_KEY, log).run();
   return true;
+}
+/* Every receipt and first words, by line id. */
+async function sentRows(env) {
+  const out = {};
+  try {
+    const q = await env.DB.prepare("SELECT k, v FROM settings WHERE k LIKE 'rc|%' OR k LIKE 'rw|%'").all();
+    for (const row of (q.results || [])) {
+      let v = null;
+      try { v = JSON.parse(row.v); } catch (e) { continue; }
+      if (!v) continue;
+      const k = String(row.k);
+      if (k.indexOf(WORDS_ROW) === 0) {
+        const id = k.slice(WORDS_ROW.length);
+        (out[id] = out[id] || { rc: [] }).w = v;
+      } else {
+        const id = k.slice(RCPT_ROW.length).split("|")[0];
+        (out[id] = out[id] || { rc: [] }).rc.push(v);
+      }
+    }
+  } catch (e) {}
+  return out;
 }
 /* Shown: marked a moment later, so a line still being written (the driver
    pushes are noted once every phone has been tried) is there to mark. */
@@ -8219,7 +8270,7 @@ async function rcptShownMark(env, x) {
   if (!x) return;
   for (const wait of [3000, 8000]) {
     await new Promise((res) => setTimeout(res, wait));
-    try { if (await rcptMark(env, x.g, x.who, "shown")) return; } catch (e) {}
+    try { if (await rcptMark(env, x.g, x.who, "shown", x.ph || x.rid)) return; } catch (e) {}
   }
 }
 async function handlePushOpen(env, body) {
@@ -8231,23 +8282,34 @@ async function handlePushOpen(env, body) {
   if (!x || x.opened) return { ok: true };
   x.opened = Date.now();
   await cachePut(env, k, r).run();
-  try { await rcptMark(env, x.g, x.who, "opened"); } catch (e) {}
+  try { await rcptMark(env, x.g, x.who, "opened", x.ph || x.rid); } catch (e) {}
   return { ok: true };
 }
-function rcptWords(m) {
+function rcptWords(m, rows) {
   const hm = (t) => londonHHMM(new Date(Number(t)));
   const parts = [];
-  const names = Object.keys(Object.assign({}, m.shown || {}, m.opened || {}));
+  const shown = Object.assign({}, m.shown || {}), opened = Object.assign({}, m.opened || {});
+  let shownN = Number(m.shownN) || 0, openedN = Number(m.openedN) || 0;
+  for (const r of rows || []) {
+    if (r.who) {
+      if (r.shown && !shown[r.who]) shown[r.who] = r.shown;
+      if (r.opened && !opened[r.who]) opened[r.who] = r.opened;
+    } else {
+      if (r.shown) shownN++;
+      if (r.opened) openedN++;
+    }
+  }
+  const names = Object.keys(Object.assign({}, shown, opened));
   for (const n of names) {
     const bits = [];
-    if ((m.shown || {})[n]) bits.push("shown " + hm(m.shown[n]));
-    if ((m.opened || {})[n]) bits.push("opened " + hm(m.opened[n]));
+    if (shown[n]) bits.push("shown " + hm(shown[n]));
+    if (opened[n]) bits.push("opened " + hm(opened[n]));
     parts.push(n + ": " + bits.join(", "));
   }
-  if (m.shownN || m.openedN) {
-    const n = Number(m.phones) || 0;
-    parts.push("Shown on " + (Number(m.shownN) || 0) + " of " + n + " phone" + (n === 1 ? "" : "s") +
-               (m.openedN ? ", opened " + m.openedN : ""));
+  if (shownN || openedN) {
+    const n = Math.max(Number(m.phones) || 0, shownN);
+    parts.push("Shown on " + shownN + " of " + n + " phone" + (n === 1 ? "" : "s") +
+               (openedN ? ", opened " + openedN : ""));
   }
   return parts.length ? parts.join(". ") + "." : "";
 }
@@ -8306,7 +8368,7 @@ async function sentPushes(env, tag, subs, where) {
     for (const s of drivers) await rcptQueue(env, s, "d|" + g, s.driver);
   }
   if (riders.length) {
-    await sentNote(env, { g: "p|" + g, title: sentTitle(tag, false, where), phones: riders.length,
+    await sentNote(env, { g: "p|" + g, title: sentTitle(tag, false, where), ids: riders.map((s) => phoneId(s.endpoint)),
                           stops: where && where.stop ? [where.stop] : [] });
     for (const s of riders) await rcptQueue(env, s, "p|" + g, "");
   }
@@ -8340,6 +8402,7 @@ async function handleSentMail(env, body) {
 }
 
 async function sentList(env) {
+  const rows = await sentRows(env);
   return ((await cacheGet(env, SENT_LOG_KEY)) || [])
     .filter((m) => m && Date.now() - (Number(m.at) || 0) < COORD_LOG_AGE_MS)
     .map((m) => {
@@ -8357,8 +8420,10 @@ async function sentList(env) {
         ? " Coordinator notice: " + m.coord + " phone" + (m.coord === 1 ? "" : "s") + "." : "";
       /* A passenger line that covers several stops shows no words
          (w2.149.0, audit 20 Dec 2026): they would be one stop's. */
-      const words = m.wordsP && (m.stops || []).length > 1 ? "" : (m.words || "");
-      return { id: m.id, kind: "sent", mail: !!m.mail, title: m.title, body: to + told, words, seen: rcptWords(m), at: m.at,
+      const r = rows[m.id] || { rc: [] };
+      const w = m.words ? { w: m.words, p: !!m.wordsP } : (r.w || {});
+      const words = w.p && (m.stops || []).length > 1 ? "" : String(w.w || "");
+      return { id: m.id, kind: "sent", mail: !!m.mail, title: m.title, body: to + told, words, seen: rcptWords(m, r.rc), at: m.at,
                urgent: false, unread: false };
     });
 }
@@ -9054,13 +9119,15 @@ async function pushWhat(env, endpoint, opts) {
                                    : "Be at your stop in about " + p.minutes + " min",
              body: stop + ". " +
                    (p.etaWords ? "Around " + p.etaWords + ". " : "") +
-                   (p.lastStop ? "It has just left " + p.lastStop + "."
+                   /* The last stop with the time it was marked (w2.150.0, audit 20 Dec
+                      2026): "It has just left" was said 20 minutes after the tap. */
+                   (p.lastStop ? "Last stop: " + p.lastStop + (p.lastAtWords ? ", " + p.lastAtWords : "") + "."
                                : "It has left Church.") };
   }
   if (p.started) {
     return { ok: true, tag: "bus", url: "./",
              title: "The bus has left Church",
-             body: "Yours is timetabled " + (p.scheduled || "shortly") + " at " + stop + "." };
+             body: "Yours is due " + (p.scheduled || "shortly") + " at " + stop + "." };
   }
 
   /* NOTHING HAS RECORDED THE BUS LEAVING, and it was due five minutes ago.
@@ -9072,7 +9139,7 @@ async function pushWhat(env, endpoint, opts) {
       return { ok: true, tag: "bus", url: "./",
                title: "No word yet that your bus has left Church",
                body: "It was due to leave at " + dueAt + "." +
-                     (p.scheduled ? " Yours is timetabled " + p.scheduled + " at " + String(p.stop || "your stop") + "." : "") };
+                     (p.scheduled ? " Yours is due " + p.scheduled + " at " + String(p.stop || "your stop") + "." : "") };
     }
   }
 
@@ -10291,9 +10358,9 @@ function rnNextDue(item, done, was, given) {
   if (prior && done <= prior && done >= rnAddMonths(prior, -2)) {
     return { next: rnAddMonths(prior, 12), how: "a year on from the old expiry" };
   }
-  return { next: rnYearLessDay(done), how: !prior ? "a year from the renewal, less a day"
-                                          : done > prior ? "a year from the renewal, less a day: it had lapsed"
-                                          : "a year from the renewal, less a day: more than two months before the old one ran out" };
+  return { next: rnYearLessDay(done), how: !prior ? "a year from the " + RENEWALS[item].label.toLowerCase() + " date, less a day"
+                                          : done > prior ? "a year from the " + RENEWALS[item].label.toLowerCase() + " date, less a day: it had lapsed"
+                                          : "a year from the " + RENEWALS[item].label.toLowerCase() + " date, less a day: more than two months before the old one ran out" };
 }
 
 /* ---- the vehicle log, on the live server --------------------------------
@@ -10654,114 +10721,9 @@ async function actVfix(env, me, act, id) {
   return { ok: true, sunday: "", body: body, words: words, quiet: true };
 }
 
-/* ONE ENTRY PUT RIGHT, once, from w2.112.0 (Asim, 25 Nov 2026). His Bus used
-   correction for NH56 FWP on 24 Nov was filed with the mileage when taken in
-   the old form's Mileage box, so it read as the mileage left and became the
-   next walkaround's base. Corrected again with the mileage left blank. */
-const USED_FIX_KEY = "fix_w2112_used";
-async function usedLeftFix(env) {
-  try {
-    if (await cacheGet(env, USED_FIX_KEY)) return;
-    await ensureCoord(env);
-    const view = await coordVehiclesView(env);
-    const x = (view.log["NH56 FWP"] || []).filter((e) => e.what === "Bus used" && e.status === "Correction" &&
-      !e.correctedBy && e.done === "2026-11-24" && Number(e.miles) === 53914 && Number(e.taken) === 53914)[0];
-    if (x) {
-      const out = await coordAct(env, { name: "Minibus app" }, { id: "fix-w2112-used", kind: "vfix", corrects: x.id, miles: "",
-        why: "Mileage when left was not given." });
-      if (!out || !out.ok) return;
-    }
-    await cachePut(env, USED_FIX_KEY, Date.now()).run();
-  } catch (e) {}
-}
-
-/* EVERY STOP 5 MINUTES EARLIER, once, from w2.131.0 (Asim, 13 Dec 2026):
-   five minutes in hand before Church. Each route's Depart, every pickup and
-   the Arrival move back 5 minutes on the Bus Stops tab, so the timetable
-   gaps stay as they were and the bus is due at Church 10:55. Saved as the
-   Coordinator App saves a stop time, one stop at a time from the top of each
-   route, but quiet: no "Change by", and no "New time at" to passengers
-   (fitBookingsToStops moves each booking's time without telling). Not on a
-   Sunday before 14:00 London. The times it started from are kept first
-   (TIME_FIX_KEY + "_base"), so a run cut short and run again moves no stop
-   twice. Stops switched off are left as they are. */
-const TIME_FIX_KEY = "fix_w2131_times";
-const TIME_FIX_MIN = 5;
-const TIME_FIX_QUIET_MS = 3 * 86400000;
-async function stopTimesFix(env, now) {
-  try {
-    if (await cacheGet(env, TIME_FIX_KEY)) return;
-    const t = londonParts(now || new Date());
-    if (t.dow === 0 && t.hh < 14) return;
-    await ensureCoord(env);
-    let base = await cacheGet(env, TIME_FIX_KEY + "_base");
-    if (!base || !base.times) {
-      const view = await coordStopsView(env);
-      if (!view || !view.stops.length) return;
-      const times = {}, order = [];
-      for (const s of view.stops) {
-        if (!s.active || !/^\d{1,2}:\d{2}$/.test(String(s.time || "").trim())) continue;
-        times[s.id] = s.time;
-        order.push(s.id);
-      }
-      if (!order.length) return;
-      base = { at: Date.now(), times: times, order: order };
-      await cachePut(env, TIME_FIX_KEY + "_base", base).run();
-    }
-    const me = { name: "Bro Asim", server: true };
-    for (const id of base.order) {
-      const out = await coordAct(env, me, { id: "fix-w2131-" + id, kind: "stop", stopId: id, quiet: true,
-        set: { time: hhmmLess(base.times[id], TIME_FIX_MIN) } });
-      const same = out && !out.ok && out.error === "Nothing to change.";
-      if (!out || (!out.ok && !same)) return;
-    }
-    await cachePut(env, TIME_FIX_KEY, Date.now()).run();
-  } catch (e) {}
-}
-/* A booking's time moved by that change alone, in the days after it. */
-async function timeFixQuiet(env, b, stop) {
-  const base = await cacheGet(env, TIME_FIX_KEY + "_base");
-  if (!base || !base.times || Date.now() - (Number(base.at) || 0) > TIME_FIX_QUIET_MS) return false;
-  return hhmmLess(b.sched, TIME_FIX_MIN) === String(stop.time || "");
-}
-
-/* THE ROTA FROM 13 DEC 2026, saved once, from w2.124.0 (Asim, 6 Dec 2026):
-   the same four-week cycle from 6 Dec, week 1 being 6 Dec. Pst Kehinde comes
-   off it as backup; Bro Moses now alternates routes, every other week, like
-   Bro Asim and Bro Adebola; Bro Abiodun (North) and Bro Tunde (South) once in
-   four. Saved as Plan the rota saves it, so each driver whose Sundays change
-   gets one "Rota updated". Pst Kehinde is a coordinator, whom that alert
-   passes by, so he is told on his own. Sent between 08:00 and 21:00 London,
-   on a Sunday only from 12:00, after the runs. Merged after 13 Dec, it starts on the next Sunday still
-   to come, same cycle. Replaces the w2.121.0 save (fix_w2121_plan), done. */
-const PLAN_FIX_KEY = "fix_w2124_plan";
-const PLAN_FIX = { anchor: "2026-12-06",
-  north: ["Bro Moses", "Bro Asim", "Bro Adebola", "Bro Abiodun"],
-  south: ["Bro Adebola", "Bro Tunde", "Bro Moses", "Bro Asim"] };
-async function rotaPlanFix(env) {
-  try {
-    if (await cacheGet(env, PLAN_FIX_KEY)) return;
-    const t = londonParts(new Date());
-    if (t.hh < 8 || t.hh >= 21 || (t.dow === 0 && t.hh < 12)) return;
-    /* On a Sunday afternoon, after the runs, from next Sunday on. */
-    const first = t.dow === 0 ? keyAddWeeks(runSunday(), 1) : runSunday();
-    let start = PLAN_FIX.anchor, w = 0;
-    while (start < first) { start = keyAddWeeks(start, 1); w++; }
-    const turn = (l) => l.slice(w % l.length).concat(l.slice(0, w % l.length));
-    const me = { name: "Bro Asim" };
-    const out = await coordAct(env, me, { id: "fix-w2124-plan", kind: "rotaplan", start: start,
-      north: turn(PLAN_FIX.north), south: turn(PLAN_FIX.south) });
-    const none = out && !out.ok && out.error === "Nothing to change.";
-    if (!out || (!out.ok && !none)) return;
-    await cachePut(env, PLAN_FIX_KEY, Date.now()).run();
-    if (out.ok && !out.duplicate) {
-      /* Its own tag, so its email cannot share an id with the drivers'
-         email written the same millisecond. */
-      await tellDriversEach(env, me, [{ name: "Pst Kehinde", title: PLAN_TELL.title, body: PLAN_TELL.body }],
-        "planlead", false, true);
-    }
-  } catch (e) {}
-}
+/* The one-off jobs of w2.112.0, w2.124.0 and w2.131.0 (a Bus used entry put
+   right, the rota from 13 Dec, every stop 5 minutes earlier) were done and
+   came out in w2.150.0 (audit 20 Dec 2026). */
 
 async function actJob(env, me, act) {
   const reg = String(act.reg || "").trim().toUpperCase();
@@ -11993,7 +11955,7 @@ async function splitView(env, key, route, raw) {
 }
 
 /* A coordinator: no second trip, split again, or a stop to the other trip.
-   Until 09:30 and before Trip 1 has started. */
+   Until passengers are told at 07:00 and before Trip 1 has started. */
 async function actTripSplit(env, me, act) {
   const key = runSunday();
   if (key !== londonKey(new Date())) return { ok: false, error: "Only today's runs can be split." };
@@ -15393,9 +15355,6 @@ async function coordAct(env, me, act) {
   else if (kind === "parked") r = await actParked(env, me, act);
   else return { ok: false, error: "unknown kind" };
   if (!r || !r.ok) return r || { ok: false, error: "refused" };
-  /* The server's own one-off change, told to nobody (w2.131.0). me.server is
-     never set for a coordinator: coordAuth builds me from the drivers table. */
-  if (me && me.server === true && act.quiet === true) r.quiet = true;
 
   const stmts = (r.stmts || []).slice();
   /* A change that lives on this server alone (local) is done as it is made,
@@ -15674,7 +15633,10 @@ export default {
         if (action === "unsubscribe") return await handleUnsubscribe(env, body);
         if (action === "pushwhat") {
           const said = await pushWhat(env, body.endpoint, body);
-          try { await sentWordsFor(env, body.endpoint, said); } catch (e) {}
+          {
+            const sw = sentWordsFor(env, body.endpoint, said).catch(() => {});
+            if (ctx && typeof ctx.waitUntil === "function") ctx.waitUntil(sw); else await sw;
+          }
           /* Shown, and the receipt the phone keeps for Opened (w2.149.0). */
           let x = null;
           try { x = await rcptShown(env, body.endpoint, said); } catch (e) {}
@@ -15855,12 +15817,9 @@ export default {
   /* The Cron Trigger. See THE CLOCK. */
   async scheduled(event, env, ctx) {
     await sheetVersionLoad(env);
-    await usedLeftFix(env);
-    await rotaPlanFix(env);
-    await stopTimesFix(env);
     await clockTick(env);
     /* What the clock itself changes on a Sunday morning (bookings closing at
-       09:30, a run the server ends): every open app told once a minute,
+       06:00, a run the server ends): every open app told once a minute,
        07:00 to 14:00 London, from w2.122.0. */
     if (clockPokeDue(new Date()) && env.HUB) {
       try { ctx.waitUntil(hubPoke(env, "clock")); } catch (e) {}

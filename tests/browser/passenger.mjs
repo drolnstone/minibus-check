@@ -138,8 +138,10 @@ if (want("P3")) {
         big === "12 min" && bold.indexOf("10:41") > -1 && sub.indexOf("timetabled") === -1 &&
         sub.indexOf("4 minutes behind schedule") > -1 && sub.indexOf("Left Church 10:25") > -1,
         "big '" + big + "', sub '" + sub + "', bold " + JSON.stringify(bold));
-  check("P3b", "his own stop's row shows the estimate in bold, and the other rows the timetable in plain",
-        rowTime.text === "10:41" && Number(rowTime.weight) >= 700 && other.text === "10:36" && Number(other.weight) < 600,
+  /* v1.229.0 (Asim, 20 Dec 2026): after Start trip an unbooked stop shows a
+     dash, never a timetable time. */
+  check("P3b", "his own stop's row shows the estimate in bold, and an unbooked row a plain dash",
+        rowTime.text === "10:41" && Number(rowTime.weight) >= 700 && other.text === "\u2013" && Number(other.weight) < 600,
         "own row " + JSON.stringify(rowTime) + ", next row " + JSON.stringify(other));
   await me.ctx.close();
 }

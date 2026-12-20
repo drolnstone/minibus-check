@@ -1871,7 +1871,7 @@ var QKEY = "fleet.queue.v1";
    whoever is debugging off after the wrong thing entirely. If these three
    ever disagree again, the highest one is the truth and the others were
    forgotten. */
-var APP_VERSION = "v1.231.0";
+var APP_VERSION = "v1.232.0";
 /* How often an open screen asks the live server again (v1.201.0, Asim
    6 Dec 2026: every app as live as it can be). */
 var POLL_LIVE_MS = 5000;
@@ -5209,7 +5209,7 @@ var rotaStopCountsFor = "";
    for keeping them current while the Stops and bookings sheet is open.
 
    A driver can open that screen at ten past nine and still be reading it at
-   half past, and bookings arrive until 09:30. Without the poll the list is
+   half past, and bookings change until 06:00. Without the poll the list is
    frozen from the moment he opened it, with nothing on screen to say so. */
 var rotaCountsAt = 0;
 var rotaCountsBusy = false;
@@ -9810,7 +9810,7 @@ function tripCoverHtml(route){
 /* THE STOPPED BUS, ON THE COORDINATOR'S OWN SCREEN.
 
    Authorise was only ever drawn inside the Start buttons, and those are only
-   drawn for the man rostered on that route, after 09:30. So the person the app
+   drawn for the man rostered on that route, once bookings closed. So the person the app
    tells every driver to ring could not act from his own phone unless he was
    driving that route himself or had done the check with his own hands; the
    rest of the time the only way was the Checks tab. These are the same lines
@@ -10146,12 +10146,9 @@ function pickLeft(tapped){
   return !speedKnown && tripNow() - ref >= PICK_LEAVE_MS;
 }
 
-/* Why the pop-up should come up for this stop now: "near" (stopped at its
-   pin), "eta" (a minute or less away) or "" (not yet). From v1.130.0 (Asim,
-   25 Oct 2026: Ottley Street came up straight after Westbrook Road) the
-   estimate only raises it while the phone's location, when it has one,
-   puts the bus within PICK_FAR_M of the stop's pin. */
-var PICK_FAR_M = 1000;
+/* Why the pop-up should come up for this stop now: "near" (inside the
+   stop's fence) or "" (not yet). pickFar and its 1 km went in v1.232.0
+   (audit 20 Dec 2026), unused since the estimate stopped raising it. */
 function pickDueWhy(s){
   if(pickMovedOn(s)) return "near";
   if(!pickLeft() || !pickCleared(s)) return "";
@@ -10216,16 +10213,6 @@ function pickCleared(s){
   var gap = geoTo(a.lat, a.lng, b), dLast = geoTo(f.lat, f.lng, a), dNext = geoTo(f.lat, f.lng, b);
   if(gap === null || dLast === null || dNext === null) return true;
   return dNext < dLast && dLast >= Math.min(PICK_CLEAR_M, gap / 2);
-}
-/* Metres from the bus to the stop's pin, on a recent fix sure to within
-   PICK_FAR_M. null with no such fix or no pin: the estimate decides alone. */
-function pickFar(s){
-  var f = pickFix;
-  var lat = Number(s && s.lat), lng = Number(s && s.lng);
-  if(!f || Date.now() - f.at > 15000 || f.acc > PICK_FAR_M) return null;
-  if(!s || s.lat === "" || s.lat == null || s.lng === "" || s.lng == null ||
-     !isFinite(lat) || !isFinite(lng)) return null;
-  return geoTo(f.lat, f.lng, { lat:lat, lng:lng });
 }
 /* Stopped at the stop, by the phone's location, for three seconds. Not on
    a stale fix, a fix too vague to say, a phone that does not report its

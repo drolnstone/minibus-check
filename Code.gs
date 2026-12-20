@@ -47,7 +47,7 @@
    script the copy I last pasted? Both apps print it beside their own.
 
    Reported by "Is everything working?" and stamped on every reply. */
-var SCRIPT_VERSION = "v1.161.0";
+var SCRIPT_VERSION = "v1.162.0";
 
 var TOKEN = "minibusapp";                   // must match config.js
 
@@ -93,7 +93,7 @@ var BUS_PAGE_URL = "https://drolnstone.github.io/minibus-check/sunday/";
 /* The backstop for rolling the booking page on to next Sunday.
 
    Next week opens when this Sunday's runs have ENDED, not at the booking
-   cutoff, because between 09:30 and the bus getting back the list a driver is
+   cutoff, because between 06:00 and the bus getting back the list a driver is
    working from is today's and so is the one a passenger is watching. Rolling
    at the cutoff put two different Sundays on one screen for the whole morning.
 
@@ -405,7 +405,10 @@ function noteSentMail(m, buzz) {
         var e = a.replace(/^.*</, "").replace(/>.*$/, "").trim();
         if (!e) return;
         if (!coords[e.toLowerCase()]) outward = true;
-        var who = byMail[e.toLowerCase()] || e;
+        /* A name, never an address, on every coordinator's phone (v1.162.0,
+           audit 20 Dec 2026): COORDINATOR_EMAIL is on no Drivers row. */
+        var who = byMail[e.toLowerCase()] ||
+                  (coords[e.toLowerCase()] ? (coordinatorName() || "the coordinator") : e);
         if (to.indexOf(who) === -1) to.push(who);
       });
     });
@@ -680,11 +683,10 @@ var LINK_RULES = {
      Wednesday evening   the middle of the week, for whoever has not got
                          round to it.
      Saturday evening    the last one that can do anything. Bookings close at
-                         half past nine on Sunday morning, so this is the
+                         06:00 on Sunday morning, so this is the
                          final evening anybody can act, and the wording says so.
-     Sunday morning      from v1.113.0, 08:00 to 09:00, the very last chance
-                         before bookings close at 09:30. People with no seat
-                         only.
+     Sunday morning      from v1.113.0, 08:00 to 09:00, until v1.159.0 moved
+                         the close to 06:00.
 
    IT WAS TWO, SUNDAY AND THURSDAY, and it was really one. oncePerWeek was
    true, which tags every window in a week the same, so a man nudged on the
@@ -953,6 +955,12 @@ function ensureBuses(ss) {
   ensureCols(sh, BUSES_HEADERS);
   var bc = colsHard(sh, BUSES_SHEET);
   if (!hadPairing) busColumnsFirstFill(sh, bc);
+  /* The note as it stands (v1.162.0, audit 20 Dec 2026: it said 30 days for
+     all four, written once on first fill). */
+  else {
+    try { if (sh.getRange(1, bc.mot).getNote() !== BUSES_DUE_NOTE) sh.getRange(1, bc.mot).setNote(BUSES_DUE_NOTE); }
+    catch (err) {}
+  }
   if (!existing) {
     sh.setColumnWidth(bc.reg, 130);
     sh.setColumnWidth(bc.seats, 160);
@@ -1011,11 +1019,13 @@ function readBuses(ss) {
    formats, a North/South dropdown, and what the code used to hold copied in
    for any bus it knew. Never run again once the pairing column exists, so
    nothing typed on the tab is ever written over. */
+var BUSES_DUE_NOTE =
+  "When each one is due: MOT, service, insurance, permit. The apps show MOT, service and insurance\n" +
+  "60 days ahead and the parking permit 30 days ahead, and say when one has passed.\n" +
+  "Leave blank for anything this bus does not have.";
 function busColumnsFirstFill(sh, bc) {
   try {
-    sh.getRange(1, bc.mot).setNote(
-      "When each one is due: MOT, service, insurance, permit. The driver app warns 30 days ahead and says\n" +
-      "when one has passed. Leave blank for anything this bus does not have.");
+    sh.getRange(1, bc.mot).setNote(BUSES_DUE_NOTE);
     sh.getRange(1, bc.oddRoute).setNote(
       "North or South: the route this bus takes in odd-numbered months\n" +
       "(January, March...). Even months are the other way round. Blank for a\n" +
@@ -1219,9 +1229,9 @@ function rnNextDue(item, done, was, given) {
   if (prior && done <= prior && done >= rnAddMonths(prior, -2)) {
     return { next: rnAddMonths(prior, 12), how: "a year on from the old expiry" };
   }
-  return { next: rnYearLessDay(done), how: !prior ? "a year from the renewal, less a day"
-                                          : done > prior ? "a year from the renewal, less a day: it had lapsed"
-                                          : "a year from the renewal, less a day: more than two months before the old one ran out" };
+  return { next: rnYearLessDay(done), how: !prior ? "a year from the " + RENEWALS[item].label.toLowerCase() + " date, less a day"
+                                          : done > prior ? "a year from the " + RENEWALS[item].label.toLowerCase() + " date, less a day: it had lapsed"
+                                          : "a year from the " + RENEWALS[item].label.toLowerCase() + " date, less a day: more than two months before the old one ran out" };
 }
 
 /* 17/06/2027 from 2027-06-17, as every tab and email writes a day. */

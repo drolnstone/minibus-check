@@ -10,6 +10,7 @@
    over goes back after the morning's last trip. */
 
 import { join } from "node:path";
+import { readFileSync } from "node:fs";
 import { Suite } from "../lib/t.mjs";
 import { makeDB } from "../lib/d1.mjs";
 import { loadWorker, env as makeEnv, installGlobals } from "../lib/worker.mjs";
@@ -634,12 +635,43 @@ export default async function (root) {
     await atTime(T("08:00"), () => W.rcptQueue(env, sub, "p|x|y|North", ""));
     const x = await atTime(T("08:01"), () => W.rcptShown(env, sub.endpoint, { ok: true, tag: "bus" }));
     a.ok(x && x.rid, "a receipt");
-    await atTime(T("08:01"), () => W.rcptMark(env, x.g, "", "shown"));
+    await atTime(T("08:01"), () => W.rcptMark(env, x.g, "", "shown", x.ph));
     await atTime(T("08:02"), () => W.handlePushOpen(env, { endpoint: sub.endpoint, rid: x.rid }));
     const line = (await atTime(T("08:03"), () => W.coordAlertsFor(env, "Bro Asim"))).list.find((m) => m.title === "Test");
     a.eq(line.seen, "Shown on 1 of 2 phones, opened 1.");
     const none = await atTime(T("08:04"), () => W.rcptShown(env, sub.endpoint, { ok: true, tag: "c|nothing" }));
     a.ok(!none, "a coordinator alert that is no line matches nothing");
+  });
+
+  s.test("each phone once on a line; receipts in rows of their own, none lost together (w2.150.0)", async (a) => {
+    const { env } = await fresh();
+    await atTime(T("10:10"), () => W.sentNote(env, { g: "p|next|x|North", title: "Twice", ids: ["a", "b"], stops: ["A"] }));
+    await atTime(T("10:20"), () => W.sentNote(env, { g: "p|next|x|North", title: "Twice", ids: ["b", "c"], stops: ["B"] }));
+    await atTime(T("10:21"), () => Promise.all(["a", "b", "c"].map((ph) => W.rcptMark(env, "p|next|x|North", "", "shown", ph))));
+    await atTime(T("10:21"), () => W.rcptMark(env, "p|next|x|North", "", "shown", "a"));
+    const line = (await atTime(T("10:22"), () => W.coordAlertsFor(env, "Bro Asim"))).list.find((m) => m.title === "Twice");
+    a.eq(line.body, "To 3 passenger phones: A, B.");
+    a.eq(line.seen, "Shown on 3 of 3 phones.");
+    const log = await W.cacheGet(env, "sent_log");
+    a.ok(!log.some((m) => m.shown || m.shownN), "the list itself is not written by a receipt");
+  });
+
+  s.test("a driver's words caught when the phone asks before the line is noted (w2.150.0)", async (a) => {
+    const { db, env } = await fresh();
+    const ep = "https://push.test/dw";
+    await db.prepare("INSERT INTO push_subs (endpoint, p256dh, auth, role, ref, pid, driver, made, last) VALUES (?,?,?,?,?,?,?,?,?)")
+      .bind(ep, "p", "a", "driver", "", "", "Bro Adrian", Date.now(), "duty|" + KEY + "|North").run();
+    const asked = W.sentWordsFor(env, ep, { ok: true, tag: "duty", body: "North. Depart 09:50." });
+    await W.sentNote(env, { g: "d|duty|" + KEY + "|North", title: "North: You are driving today", who: ["Bro Adrian"] });
+    await asked;
+    const line = (await W.coordAlertsFor(env, "Bro Asim")).list.find((m) => m.title === "North: You are driving today");
+    a.eq(line && line.words, "North. Depart 09:50.");
+  });
+
+  s.test("passengers: the last stop with its time, never 'just left'; 'due', never 'timetabled' (w2.150.0)", async (a) => {
+    const src = readFileSync(join(root, "server", "worker.js"), "utf8");
+    a.ok(src.indexOf('"Last stop: " + p.lastStop') !== -1 && src.indexOf('"It has just left "') === -1, "last stop words");
+    a.ok(src.indexOf('Yours is timetabled') === -1, "timetabled");
   });
 
   s.test("the read-only key reads the Alerts list and nothing else (w2.149.0)", async (a) => {
