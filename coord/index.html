@@ -36,7 +36,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" media="print" onload="this.media='all';this.onload=null"
-      href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@500;600&display=swap">
+      href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap">
 <style>
 /* The driver app's colours, names and themes, so the two read as one app.
    Green, amber and red keep their meanings in every theme: done, waiting,
@@ -55,7 +55,7 @@
   --dash-ink:#EEF1F4;--dash-dim:#ACB7C2;
   --scrim:rgba(22,25,31,.48);
   color-scheme:light;
-  --r:10px;--tap:52px;
+  --r:12px;--tap:52px;
   --safe-b:env(safe-area-inset-bottom,0px);
   /* The top safe area and 40px more: a phone added to the Home Screen before
      v1.138.0 still draws the page under the clock, and iOS 26 frosts that
@@ -103,19 +103,19 @@ input,textarea,select{font:inherit;color:inherit}
 .bar-in{max-width:640px;margin:0 auto;display:flex;align-items:center;gap:8px;min-height:54px;
   padding:6px calc(12px + var(--safe-r)) 6px calc(12px + var(--safe-l))}
 /* From v1.180.0 (Asim, 20 Nov 2026) the back button says where it goes. */
-.bar-back{flex:none;height:40px;max-width:40%;padding:0 10px 0 4px;margin-left:-4px;border-radius:8px;color:var(--dash-ink);
-  border:1.5px solid rgba(255,255,255,.35);display:flex;align-items:center;gap:2px;justify-content:center}
+.bar-back{flex:none;height:40px;max-width:40%;padding:0 10px 0 4px;margin-left:-4px;border-radius:12px;color:var(--dash-ink);
+  border:1px solid rgba(255,255,255,.35);display:flex;align-items:center;gap:2px;justify-content:center}
 .bar-back svg{width:20px;height:20px;flex:none}
-.bar-back span{font-family:"Barlow Condensed",sans-serif;font-weight:700;font-size:14px;letter-spacing:.06em;
-  text-transform:uppercase;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.bar-back span{font-family:"IBM Plex Sans",system-ui,sans-serif;font-weight:700;font-size:14px;letter-spacing:.01em;
+  text-transform:none;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .bar-id{flex:1;min-width:0}
 .bar-id b{display:block;font-family:"Barlow Condensed",sans-serif;font-weight:700;font-size:19px;
-  letter-spacing:.08em;text-transform:uppercase;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:1.15}
-.bar-id span{display:block;font-family:"Barlow Condensed",sans-serif;font-weight:500;font-size:12px;
-  letter-spacing:.1em;text-transform:uppercase;color:var(--dash-dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  letter-spacing:.01em;text-transform:none;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:1.15}
+.bar-id span{display:block;font-family:"IBM Plex Sans",system-ui,sans-serif;font-weight:500;font-size:13px;
+  letter-spacing:.01em;text-transform:none;color:var(--dash-dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 /* Home, from v1.140.0 (Asim): top right on every screen but the first, one
    tap back to it however deep. Shaped like the bell, which shows only there. */
-.bar-bell,.bar-home{flex:none;width:40px;height:40px;border-radius:8px;border:1.5px solid rgba(255,255,255,.35);
+.bar-bell,.bar-home{flex:none;width:40px;height:40px;border-radius:12px;border:1px solid rgba(255,255,255,.35);
   color:var(--dash-ink);display:flex;align-items:center;justify-content:center;background:transparent}
 .bar-bell[hidden],.bar-home[hidden]{display:none}
 .bar-bell svg,.bar-home svg{width:20px;height:20px;display:block}
@@ -123,7 +123,7 @@ input,textarea,select{font:inherit;color:inherit}
 .bar-bell:disabled{opacity:.5}
 /* The unread count on the bell, from v1.96.6, as the Ushers app has it. */
 .bar-bell{position:relative}
-.bell-n{position:absolute;top:-6px;right:-6px;min-width:19px;height:19px;padding:0 5px;border-radius:10px;
+.bell-n{position:absolute;top:-6px;right:-6px;min-width:19px;height:19px;padding:0 5px;border-radius:12px;
   background:var(--stop);color:var(--stop-on);font-size:11px;font-weight:700;line-height:19px;text-align:center;
   box-shadow:0 0 0 2px var(--steel)}
 .bell-n[hidden]{display:none}
@@ -131,23 +131,23 @@ input,textarea,select{font:inherit;color:inherit}
    The page gets that much more room at its own foot while it shows, so
    nothing is ever stuck under it (the Ushers app's PR #20). */
 .astrip{position:fixed;left:calc(12px + var(--safe-l, 0px));right:calc(12px + var(--safe-r));bottom:calc(12px + var(--safe-b));
-  z-index:70;display:none;align-items:center;gap:10px;padding:11px 12px;border-radius:10px;
+  z-index:70;display:none;align-items:center;gap:10px;padding:11px 12px;border-radius:12px;
   background:var(--steel);color:var(--on-accent);box-shadow:0 4px 16px rgba(20,25,32,.34)}
 .astrip.is-on{display:flex}
 .astrip.stop{background:var(--stop);color:var(--stop-on)}
 .astrip button.open{flex:1;min-width:0;background:none;border:0;color:inherit;text-align:left;padding:0;font:inherit;cursor:pointer}
 .astrip b{display:block;font-size:15px}
 .astrip small{display:block;font-size:13px;opacity:.9;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.astrip button.x{flex:none;width:34px;height:34px;border-radius:8px;border:1.5px solid rgba(255,255,255,.45);
+.astrip button.x{flex:none;width:34px;height:34px;border-radius:12px;border:1px solid rgba(255,255,255,.45);
   background:none;color:inherit;font-size:18px;line-height:1;cursor:pointer}
 body.strip-on .wrap{padding-bottom:calc(var(--strip-h, 0px) + 48px + var(--safe-b))}
 body.strip-on .totop{bottom:calc(var(--strip-h, 0px) + 28px + var(--safe-b))}
 /* The emergency calls card: the name and number on a line of their own,
    however short the name (v1.141.0, Asim). */
 .ec-who{display:block}
-.bar-btn{flex:none;min-height:36px;padding:0 12px;border:1.5px solid rgba(255,255,255,.35);border-radius:8px;
-  color:var(--dash-ink);font-family:"Barlow Condensed",sans-serif;font-weight:700;font-size:14px;
-  letter-spacing:.08em;text-transform:uppercase}
+.bar-btn{flex:none;min-height:36px;padding:0 12px;border:1px solid rgba(255,255,255,.35);border-radius:12px;
+  color:var(--dash-ink);font-family:"IBM Plex Sans",system-ui,sans-serif;font-weight:700;font-size:14px;
+  letter-spacing:.01em;text-transform:none}
 .banner{display:none;background:var(--warn-bg);border-bottom:1px solid var(--warn);color:var(--warn-ink);
   padding:9px calc(14px + var(--safe-r)) 9px calc(14px + var(--safe-l));font-size:14px;text-align:center}
 .banner.is-on{display:block}
@@ -156,7 +156,7 @@ body.strip-on .totop{bottom:calc(var(--strip-h, 0px) + 28px + var(--safe-b))}
 body.bar-away .banner{padding-top:calc(9px + var(--safe-t))}
 /* The passenger page's notice, as it has it: a card in the page, not a strip
    along the top. Used for no signal on the sign-in screen, from v1.100.1. */
-.note{border-radius:9px;padding:12px 13px;font-size:14px;line-height:1.5;margin:0 0 14px}
+.note{border-radius:12px;padding:12px 13px;font-size:14px;line-height:1.5;margin:0 0 14px}
 .note b{font-weight:600}
 .note-warn{background:var(--warn-bg);border:1px solid var(--warn-line);color:var(--warn-ink)}
 
@@ -173,21 +173,21 @@ body.bar-away .wrap{padding-top:calc(16px + var(--safe-t))}
 .brand img{width:52px;height:52px;flex:none}
 .brand-txt b{display:block;font-family:"Barlow Condensed",sans-serif;font-weight:700;font-size:20px;
   line-height:1.1;letter-spacing:.02em;color:var(--ink)}
-.brand-txt span{display:block;font-family:"Barlow Condensed",sans-serif;font-weight:500;font-size:13px;
-  letter-spacing:.14em;text-transform:uppercase;color:var(--muted);margin-top:2px}
+.brand-txt span{display:block;font-family:"IBM Plex Sans",system-ui,sans-serif;font-weight:500;font-size:13px;
+  letter-spacing:.01em;text-transform:none;color:var(--muted);margin-top:2px}
 .screen{display:none}
 .screen.is-on{display:block;animation:fade .2s ease}
 @keyframes fade{from{opacity:0;transform:translateY(5px)}to{opacity:1;transform:none}}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
-.eyebrow{font-family:"Barlow Condensed",sans-serif;font-weight:600;font-size:13px;letter-spacing:.16em;
-  text-transform:uppercase;color:var(--muted);margin:0 0 4px}
+.eyebrow{font-family:"IBM Plex Sans",system-ui,sans-serif;font-weight:600;font-size:13px;letter-spacing:.01em;
+  text-transform:none;color:var(--muted);margin:0 0 4px}
 h1{font-family:"Barlow Condensed",sans-serif;font-weight:700;font-size:30px;line-height:1.06;margin:0 0 12px}
 /* With no heading under the bar (from v1.90.0), a screen that opens on a
    bus's plate starts at the top like every other. */
 .screen > div > h3:first-child{margin-top:0}
 h2{font-family:"Barlow Condensed",sans-serif;font-weight:700;font-size:26px;line-height:1.1;margin:0 0 8px}
-h3{font-family:"Barlow Condensed",sans-serif;font-weight:700;font-size:15px;letter-spacing:.1em;
-  text-transform:uppercase;color:var(--muted);margin:18px 0 8px}
+h3{font-family:"Barlow Condensed",sans-serif;font-weight:700;font-size:15px;letter-spacing:.01em;
+  text-transform:none;color:var(--muted);margin:18px 0 8px}
 .card{background:var(--card);border:1px solid var(--hair);border-radius:var(--r);padding:12px 13px}
 .card+.card{margin-top:10px}
 .drv.off,.stp.off{opacity:.7}
@@ -199,24 +199,24 @@ h3{font-family:"Barlow Condensed",sans-serif;font-weight:700;font-size:15px;lett
 .did{overflow-wrap:anywhere}
 .tiny{font-size:13px;color:var(--muted);margin:6px 0 0}
 .center{text-align:center}
-.mono{font-family:"IBM Plex Mono",monospace}
+.mono{font-family:"IBM Plex Sans",system-ui,sans-serif;font-variant-numeric:tabular-nums}
 .empty{text-align:center;padding:28px 12px;color:var(--muted)}
 .say{min-height:1.3em;margin:10px 0 0;font-size:14px;color:var(--muted)}
 .say.bad{color:var(--stop);font-weight:700}
-.version{display:block;width:100%;text-align:center;margin-top:18px;font-family:"Barlow Condensed",sans-serif;
-  font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:var(--faint);padding:4px 0}
+.version{display:block;width:100%;text-align:center;margin-top:18px;font-family:"IBM Plex Sans",system-ui,sans-serif;
+  font-size:13px;letter-spacing:.01em;text-transform:none;color:var(--faint);padding:4px 0}
 .version .vpart{white-space:nowrap}
 /* The same chips as the driver app and the passenger page. */
 .themes{display:flex;gap:6px;justify-content:center;flex-wrap:wrap;margin:10px 0 3px}
-.themes button{min-height:32px;padding:0 11px;border:1.5px solid var(--hair);
+.themes button{min-height:32px;padding:0 11px;border:1px solid var(--hair);
   border-radius:16px;background:var(--card);color:var(--muted);
-  font-family:"Barlow Condensed",sans-serif;font-weight:700;font-size:13px;
-  letter-spacing:.06em;text-transform:uppercase}
+  font-family:"IBM Plex Sans",system-ui,sans-serif;font-weight:700;font-size:13px;
+  letter-spacing:.01em;text-transform:none}
 .themes button.on{background:var(--steel);border-color:var(--steel);color:var(--on-accent)}
 .diag li b{display:block;font-weight:600}
 .diag li small{font-size:14px;white-space:pre-line}
-.foot-link{display:block;margin:10px auto 0;font-family:"Barlow Condensed",sans-serif;font-size:13px;
-  letter-spacing:.1em;text-transform:uppercase;color:var(--muted);text-align:center}
+.foot-link{display:block;margin:10px auto 0;font-family:"IBM Plex Sans",system-ui,sans-serif;font-size:13px;
+  letter-spacing:.01em;text-transform:none;color:var(--muted);text-align:center}
 .foot-links{display:flex;justify-content:center;gap:28px}
 
 /* ---- how to put it on a phone, from v1.83.0 ------------------------------
@@ -224,11 +224,11 @@ h3{font-family:"Barlow Condensed",sans-serif;font-weight:700;font-size:15px;lett
    three apps say it the same way. Under the appearance on the sign-in screen,
    and offered once on the first visit in a browser. */
 .how-link{display:block;margin:12px auto 0;background:none;border:none;padding:4px 8px;
-  font-family:"Barlow Condensed",sans-serif;font-size:11px;letter-spacing:.12em;
-  text-transform:uppercase;color:var(--muted);text-decoration:underline;cursor:pointer}
+  font-family:"IBM Plex Sans",system-ui,sans-serif;font-size:13px;letter-spacing:.01em;
+  text-transform:none;color:var(--muted);text-decoration:underline;cursor:pointer}
 .how-wrap{z-index:130}
-.how-lab{font-family:"Barlow Condensed",sans-serif;font-size:12px;font-weight:700;
-  letter-spacing:.11em;text-transform:uppercase;color:var(--muted);margin:0 0 11px}
+.how-lab{font-family:"IBM Plex Sans",system-ui,sans-serif;font-size:13px;font-weight:700;
+  letter-spacing:.01em;text-transform:none;color:var(--muted);margin:0 0 11px}
 .how-steps{list-style:none;margin:0;padding:0}
 .how-steps li{display:flex;gap:11px;align-items:flex-start;margin:0 0 13px;font-size:14px;line-height:1.5}
 .how-steps li:last-child{margin-bottom:0}
@@ -237,7 +237,7 @@ h3{font-family:"Barlow Condensed",sans-serif;font-weight:700;font-size:15px;lett
   color:var(--on-accent);font-size:12px;font-weight:700;line-height:1;
   display:flex;align-items:center;justify-content:center;margin-top:1px}
 .how-note{font-size:13px;line-height:1.5;background:var(--warn-bg);
-  border:1px solid var(--warn-line);border-radius:9px;padding:10px 12px;margin:0 0 14px}
+  border:1px solid var(--warn-line);border-radius:12px;padding:10px 12px;margin:0 0 14px}
 .how-more{margin-top:15px;border-top:1px solid var(--hair);padding-top:4px}
 .how-more summary{font-size:13px;font-weight:600;color:var(--muted);padding:8px 0;cursor:pointer}
 .how-btn{width:100%;margin:0 0 16px}
@@ -246,10 +246,10 @@ h3{font-family:"Barlow Condensed",sans-serif;font-weight:700;font-size:15px;lett
 /* ---- fields and buttons ---- */
 .field{margin-bottom:12px}
 .field:last-child{margin-bottom:0}
-.field label{display:block;font-family:"Barlow Condensed",sans-serif;font-weight:600;font-size:14px;
-  letter-spacing:.11em;text-transform:uppercase;color:var(--muted);margin-bottom:5px}
-.field input,.field textarea,.field select{width:100%;padding:12px;border:1.5px solid var(--hair);
-  border-radius:8px;background:var(--card);font-size:17px}
+.field label{display:block;font-family:"IBM Plex Sans",system-ui,sans-serif;font-weight:600;font-size:14px;
+  letter-spacing:.01em;text-transform:none;color:var(--muted);margin-bottom:5px}
+.field input,.field textarea,.field select{width:100%;padding:12px;border:1px solid var(--hair);
+  border-radius:12px;background:var(--card);font-size:17px}
 .field textarea{min-height:84px;resize:vertical}
 .field select{appearance:none;-webkit-appearance:none;padding-right:40px;
   background:var(--card) url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='14' height='9'><path d='M1 1l6 6 6-6' stroke='%235C6672' stroke-width='2' fill='none' stroke-linecap='round'/></svg>") no-repeat right 14px center}
@@ -259,9 +259,9 @@ h3{font-family:"Barlow Condensed",sans-serif;font-weight:700;font-size:15px;lett
 .idrow .grow{flex:1 1 auto;min-width:0}
 .idrow .pinf{flex:0 0 108px}
 .pinbox{text-align:center;letter-spacing:.32em}
-.btn{min-height:var(--tap);padding:0 16px;border-radius:9px;font-family:"Barlow Condensed",sans-serif;
-  font-weight:700;font-size:18px;letter-spacing:.05em;text-transform:uppercase;display:inline-flex;
-  align-items:center;justify-content:center;border:1.5px solid transparent;transition:transform .08s,opacity .15s;
+.btn{min-height:var(--tap);padding:0 16px;border-radius:12px;font-family:"Barlow Condensed",sans-serif;
+  font-weight:700;font-size:18px;letter-spacing:.01em;text-transform:none;display:inline-flex;
+  align-items:center;justify-content:center;border:1px solid transparent;transition:transform .08s,opacity .15s;
   text-align:center;line-height:1.1}
 .btn:active{transform:scale(.98)}
 .btn[disabled]{opacity:.4;pointer-events:none}
@@ -271,17 +271,17 @@ h3{font-family:"Barlow Condensed",sans-serif;font-weight:700;font-size:15px;lett
 .btn-ghost{background:var(--card);border-color:var(--hair);color:var(--ink)}
 .btn-stop{background:var(--stop);color:var(--stop-on)}
 .btn-wide{width:100%}
-.mini{min-height:38px;padding:0 11px;border:1.5px solid var(--hair);border-radius:7px;background:var(--card);
-  font-family:"Barlow Condensed",sans-serif;font-weight:700;font-size:14px;letter-spacing:.05em;
-  text-transform:uppercase;white-space:nowrap;flex:none;display:inline-flex;align-items:center;justify-content:center}
+.mini{min-height:38px;padding:0 11px;border:1px solid var(--hair);border-radius:12px;background:var(--card);
+  font-family:"IBM Plex Sans",system-ui,sans-serif;font-weight:700;font-size:14px;letter-spacing:.01em;
+  text-transform:none;white-space:nowrap;flex:none;display:inline-flex;align-items:center;justify-content:center}
 .mini.warn{border-color:var(--stop-line);color:var(--stop)}
 .mini:active{transform:scale(.97)}
 .chips{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 12px}
-.chips button{min-height:40px;padding:0 14px;border:1.5px solid var(--hair);border-radius:20px;background:var(--card);
+.chips button{min-height:40px;padding:0 14px;border:1px solid var(--hair);border-radius:999px;background:var(--card);
   font-size:14px;font-weight:500}
 .chips button.on{background:var(--steel);border-color:var(--steel);color:var(--on-accent)}
 /* The buses at the top of Record something (v1.191.0), as plates read. */
-.chips.plates button{font-family:"Barlow Condensed",sans-serif;font-weight:700;font-size:17px;letter-spacing:.05em}
+.chips.plates button{font-family:"Barlow Condensed",sans-serif;font-weight:700;font-size:17px;letter-spacing:.01em}
 .field label .lc{text-transform:none;letter-spacing:0;font-family:"IBM Plex Sans",sans-serif;font-weight:400}
 /* THE DATES STAY IN VIEW, from v1.90.0. On Bookings and the Run record the
    row of Sundays is pinned under the bar while the list scrolls, so the one
@@ -303,19 +303,19 @@ h3{font-family:"Barlow Condensed",sans-serif;font-weight:700;font-size:15px;lett
   box-shadow:0 10px 12px -12px rgba(27,34,44,.5)}
 
 /* ---- small labels ---- */
-.tag{display:inline-block;font-family:"Barlow Condensed",sans-serif;font-weight:700;font-size:11px;
-  letter-spacing:.1em;text-transform:uppercase;padding:2px 6px;border-radius:4px;border:1px solid var(--hair);
+.tag{display:inline-block;font-family:"IBM Plex Sans",system-ui,sans-serif;font-weight:700;font-size:13px;
+  letter-spacing:.01em;text-transform:none;padding:2px 6px;border-radius:6px;border:1px solid var(--hair);
   color:var(--muted);background:var(--card);white-space:nowrap;vertical-align:middle}
 .tag.pass{background:var(--pass-bg);color:var(--pass);border-color:var(--pass-line)}
 .tag.warn{background:var(--warn-bg);color:var(--warn);border-color:var(--warn-line)}
 .tag.stop{background:var(--stop-bg);color:var(--stop);border-color:var(--stop-line)}
 .tag.info{background:var(--info-bg);color:var(--info-deep);border-color:var(--info-line)}
 .plate{display:inline-block;background:var(--plate);color:var(--plate-ink);font-family:"Barlow Condensed",sans-serif;
-  font-weight:700;font-size:14px;letter-spacing:.05em;padding:0 6px;border-radius:3px;border:1.5px solid var(--plate-ink);
+  font-weight:700;font-size:14px;letter-spacing:.01em;padding:0 6px;border-radius:6px;border:1px solid var(--plate-ink);
   white-space:nowrap;line-height:1.35}
 
 /* ---- home ---- */
-.need{display:flex;align-items:center;gap:10px;border:1.5px solid var(--warn-line);background:var(--warn-bg);
+.need{display:flex;align-items:center;gap:10px;border:1px solid var(--warn-line);background:var(--warn-bg);
   color:var(--warn-ink);border-radius:var(--r);padding:7px 10px 7px 12px;margin:0 0 7px;width:100%;text-align:left;min-height:46px}
 .need.stop{border-color:var(--stop-line);background:var(--stop-bg);color:var(--stop-ink)}
 .need p{margin:0;flex:1;font-size:15px;font-weight:500;line-height:1.3}
@@ -347,14 +347,14 @@ h3{font-family:"Barlow Condensed",sans-serif;font-weight:700;font-size:15px;lett
 .sun:active{background:var(--press)}
 .sun-head{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:4px}
 /* On the first screen only: the card is the way into the Rota, and says so. */
-.sun-cue{font-family:"Barlow Condensed",sans-serif;font-weight:700;font-size:12px;letter-spacing:.1em;
-  text-transform:uppercase;color:var(--muted);white-space:nowrap}
-.sun-date{flex:1;font-family:"Barlow Condensed",sans-serif;font-weight:700;font-size:18px;letter-spacing:.04em;
-  text-transform:uppercase;white-space:nowrap}
+.sun-cue{font-family:"IBM Plex Sans",system-ui,sans-serif;font-weight:700;font-size:13px;letter-spacing:.01em;
+  text-transform:none;color:var(--muted);white-space:nowrap}
+.sun-date{flex:1;font-family:"Barlow Condensed",sans-serif;font-weight:700;font-size:18px;letter-spacing:.01em;
+  text-transform:none;white-space:nowrap}
 .leg{display:grid;grid-template-columns:44px minmax(0,1fr) auto;align-items:center;gap:8px;padding:4px 0;
   border-top:1px solid var(--hair)}
-.leg-rt{font-family:"Barlow Condensed",sans-serif;font-weight:700;font-size:12px;letter-spacing:.1em;
-  text-transform:uppercase;color:var(--muted)}
+.leg-rt{font-family:"IBM Plex Sans",system-ui,sans-serif;font-weight:700;font-size:13px;letter-spacing:.01em;
+  text-transform:none;color:var(--muted)}
 .leg-who{min-width:0;font-weight:600;font-size:15px;line-height:1.25;overflow-wrap:anywhere}
 .leg-who small{display:block;font-weight:400;font-size:13px;color:var(--muted)}
 .leg-who.off{color:var(--stop)}
@@ -365,7 +365,7 @@ body.reopening #s-sign{visibility:hidden}
 .pl-tiles{list-style:none;margin:0 0 8px;padding:0}
 .pl-tile{display:grid;grid-template-columns:26px minmax(0,1fr) auto;align-items:center;gap:8px;padding:6px 0;border-top:1px solid var(--hair)}
 .pl-tile:first-child{border-top:0}
-.pl-tile .n{font-family:"IBM Plex Mono",monospace;font-size:13px;color:var(--muted)}
+.pl-tile .n{font-family:"IBM Plex Sans",system-ui,sans-serif;font-variant-numeric:tabular-nums;font-size:13px;color:var(--muted)}
 .pl-tile .acts{display:flex;gap:6px}
 .pl-tile .mini{min-width:42px;padding:0 8px;font-size:16px}
 .pl-sun{background:var(--card);border:1px solid var(--hair);border-radius:var(--r);padding:8px 10px}
@@ -374,7 +374,7 @@ body.reopening #s-sign{visibility:hidden}
 .pl-sun.clash{border-color:var(--stop-line);background:var(--stop-bg)}
 .pl-head{display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-weight:600;margin-bottom:4px}
 .pl-cells{display:grid;grid-template-columns:1fr 1fr;gap:6px}
-.pl-cell{display:block;width:100%;text-align:left;min-height:50px;padding:6px 9px;border:1.5px solid var(--hair);border-radius:8px;
+.pl-cell{display:block;width:100%;text-align:left;min-height:50px;padding:6px 9px;border:1px solid var(--hair);border-radius:12px;
   background:var(--paper);color:var(--ink);font:inherit}
 .pl-cell small{display:block;font-size:12px;color:var(--muted)}
 .pl-cell b{display:block;font-weight:600}
@@ -382,22 +382,22 @@ body.reopening #s-sign{visibility:hidden}
 .pl-cell.on{border-color:var(--steel);box-shadow:0 0 0 2px var(--steel)}
 .pl-cell[disabled]{cursor:default}
 .pl-count{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 10px}
-.pl-count span{font-size:13px;padding:3px 9px;border:1px solid var(--hair);border-radius:14px;background:var(--card)}
+.pl-count span{font-size:13px;padding:3px 9px;border:1px solid var(--hair);border-radius:16px;background:var(--card)}
 .seats.over{color:var(--stop);font-weight:600}
 
 /* ---- editing a Sunday ---- */
 .seg{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin:0 0 12px}
-.seg button{min-height:46px;border:1.5px solid var(--hair);border-radius:8px;background:var(--card);
-  font-family:"Barlow Condensed",sans-serif;font-weight:700;font-size:14px;letter-spacing:.03em;
-  text-transform:uppercase;line-height:1.05;padding:0 4px}
+.seg button{min-height:46px;border:1px solid var(--hair);border-radius:12px;background:var(--card);
+  font-family:"IBM Plex Sans",system-ui,sans-serif;font-weight:700;font-size:14px;letter-spacing:.03em;
+  text-transform:none;line-height:1.05;padding:0 4px}
 .seg button.on{background:var(--pass);border-color:var(--pass);color:var(--pass-on)}
 .seg button.on.off{background:var(--stop);border-color:var(--stop);color:var(--stop-on)}
 .route-card{padding-top:9px;padding-bottom:4px}
 .route-card h3{margin:0;font-size:14px}
 .row{display:flex;align-items:center;gap:10px;padding:6px 0;border-top:1px solid var(--hair);min-height:50px}
 .route-card .row:first-of-type{border-top:none}
-.row .k{flex:0 0 56px;font-family:"Barlow Condensed",sans-serif;font-weight:700;font-size:13px;
-  letter-spacing:.1em;text-transform:uppercase;color:var(--muted)}
+.row .k{flex:0 0 56px;font-family:"IBM Plex Sans",system-ui,sans-serif;font-weight:700;font-size:13px;
+  letter-spacing:.01em;text-transform:none;color:var(--muted)}
 .row .v{flex:1;min-width:0;font-weight:600;overflow-wrap:anywhere}
 .row .v small{display:block;font-weight:400;color:var(--muted);font-size:13px}
 .row .v.none{font-weight:400;color:var(--muted)}
@@ -421,9 +421,9 @@ body.reopening #s-sign{visibility:hidden}
 .pick button.on{background:var(--info-bg);box-shadow:inset 4px 0 0 var(--info)}
 .pick button[disabled]{opacity:.45;cursor:default}
 .stepper{display:flex;align-items:center;gap:10px}
-.stepper button{width:52px;height:52px;border:1.5px solid var(--hair);border-radius:9px;background:var(--card);
+.stepper button{width:52px;height:52px;border:1px solid var(--hair);border-radius:12px;background:var(--card);
   font-size:26px;font-weight:600;line-height:1}
-.stepper output{min-width:48px;text-align:center;font-family:"IBM Plex Mono",monospace;font-size:24px;font-weight:600}
+.stepper output{min-width:48px;text-align:center;font-family:"IBM Plex Sans",system-ui,sans-serif;font-variant-numeric:tabular-nums;font-size:24px;font-weight:600}
 
 /* ---- requests ---- */
 .req{background:var(--card);border:1px solid var(--hair);border-left:5px solid var(--warn);border-radius:var(--r);
@@ -446,9 +446,9 @@ body.reopening #s-sign{visibility:hidden}
 .bk-head b{flex:1;font-family:"Barlow Condensed",sans-serif;font-weight:700;font-size:21px}
 .bs{padding:8px 0;border-top:1px solid var(--hair)}
 .bs-h{display:flex;align-items:baseline;gap:8px}
-.bs-h .tm{flex:0 0 44px;font-family:"IBM Plex Mono",monospace;font-size:13px;color:var(--muted)}
+.bs-h .tm{flex:0 0 44px;font-family:"IBM Plex Sans",system-ui,sans-serif;font-variant-numeric:tabular-nums;font-size:13px;color:var(--muted)}
 .bs-h .nm{flex:1;min-width:0;font-weight:500}
-.bs-h .ct{font-family:"IBM Plex Mono",monospace;font-weight:600;font-size:15px}
+.bs-h .ct{font-family:"IBM Plex Sans",system-ui,sans-serif;font-variant-numeric:tabular-nums;font-weight:600;font-size:15px}
 .bs.nobody .nm,.bs.nobody .ct{color:var(--muted);font-weight:400}
 .bs.passed .nm{color:var(--muted)}
 .bk{display:flex;align-items:center;gap:8px;margin:4px 0 0 52px;font-size:14px;min-height:36px}
@@ -477,7 +477,7 @@ details.more summary{font-size:14px;font-weight:600;color:var(--muted);padding:8
 .def-foot{display:flex;align-items:center;gap:8px;margin-top:6px}
 /* Photos on a defect, from v1.104.0. */
 .def-pics{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
-.def-pic{width:64px;height:64px;padding:0;border:1px solid var(--hair);border-radius:8px;overflow:hidden;
+.def-pic{width:64px;height:64px;padding:0;border:1px solid var(--hair);border-radius:12px;overflow:hidden;
   background:var(--hair)}
 .def-pic img{width:100%;height:100%;object-fit:cover;display:block}
 .photo-view{position:fixed;inset:0;z-index:200;background:rgba(0,0,0,.92);display:none;
@@ -508,18 +508,18 @@ details.more summary{font-size:14px;font-weight:600;color:var(--muted);padding:8
   border-top:1px solid var(--hair)}
 .bus-head+.due,.card>.due:first-child{border-top:none}
 .due b{font-weight:600;font-size:15px}
-.due .when{font-family:"IBM Plex Mono",monospace;font-size:14px;text-align:right}
+.due .when{font-family:"IBM Plex Sans",system-ui,sans-serif;font-variant-numeric:tabular-nums;font-size:14px;text-align:right}
 .due small{grid-column:1/-1;font-size:13px;color:var(--muted)}
 .due .late{color:var(--stop);font-weight:600}
 .due .soon{color:var(--warn);font-weight:600}
 /* The fuel slider (v1.169.0): sixteen steps on one red-to-green bar. */
 .fg{display:block;position:relative;margin-top:4px;user-select:none;-webkit-user-select:none;touch-action:pan-y;outline:none}
-.fg-read{display:block;font-family:"IBM Plex Mono",monospace;font-weight:600;font-size:20px;line-height:26px;min-height:26px;text-align:center;color:var(--ink)}
-.fg-track{display:block;position:relative;height:30px;border-radius:15px;margin:4px 14px 0;overflow:visible}
-.fg-track::after{content:"";position:absolute;inset:0;border-radius:15px;pointer-events:none;
+.fg-read{display:block;font-family:"IBM Plex Sans",system-ui,sans-serif;font-variant-numeric:tabular-nums;font-weight:600;font-size:20px;line-height:26px;min-height:26px;text-align:center;color:var(--ink)}
+.fg-track{display:block;position:relative;height:30px;border-radius:16px;margin:4px 14px 0;overflow:visible}
+.fg-track::after{content:"";position:absolute;inset:0;border-radius:16px;pointer-events:none;
   background:repeating-linear-gradient(to right,transparent 0,transparent calc(6.25% - 1.5px),rgba(255,255,255,.45) calc(6.25% - 1.5px),rgba(255,255,255,.45) 6.25%)}
-.fg-rest{position:absolute;top:0;bottom:0;right:0;border-radius:0 15px 15px 0;background:var(--card);opacity:.8;pointer-events:none}
-.fg-unset .fg-rest{border-radius:15px}
+.fg-rest{position:absolute;top:0;bottom:0;right:0;border-radius:0 16px 16px 0;background:var(--card);opacity:.8;pointer-events:none}
+.fg-unset .fg-rest{border-radius:16px}
 .fg-knob{position:absolute;top:50%;width:34px;height:34px;margin:-17px 0 0 -17px;border-radius:50%;background:#fff;
   border:2px solid var(--ink);box-shadow:0 1px 4px rgba(0,0,0,.35);pointer-events:none;z-index:1}
 .fg-unset .fg-knob{display:none}
@@ -556,21 +556,21 @@ details.more summary{font-size:14px;font-weight:600;color:var(--muted);padding:8
 .check small{color:var(--muted);font-size:13px}
 .radios{display:flex;gap:28px}
 .radios .check{display:flex;gap:10px;text-transform:none;letter-spacing:0;font-weight:500;font-size:16px;color:var(--ink);align-items:center;margin:0}
-.preview{background:var(--info-bg);border:1px solid var(--info-line);border-radius:8px;padding:9px 11px;
+.preview{background:var(--info-bg);border:1px solid var(--info-line);border-radius:12px;padding:9px 11px;
   font-size:14px;line-height:1.4;margin:0 0 12px;color:var(--ink)}
 
 /* ---- a stop's number ---- */
-.sid{font-family:"IBM Plex Mono",monospace;font-size:12px;font-weight:600;color:var(--muted);margin-right:5px;
+.sid{font-family:"IBM Plex Sans",system-ui,sans-serif;font-variant-numeric:tabular-nums;font-size:12px;font-weight:600;color:var(--muted);margin-right:5px;
   letter-spacing:0;white-space:nowrap}
 .then{display:block;font-weight:400;color:var(--muted);font-size:12px;font-style:italic}
 
 /* ---- the run record ---- */
 .ev{display:grid;grid-template-columns:44px 1fr auto auto;align-items:center;gap:8px;padding:7px 0;
   border-top:1px solid var(--hair)}
-.ev .tm{font-family:"IBM Plex Mono",monospace;font-size:13px;color:var(--muted)}
+.ev .tm{font-family:"IBM Plex Sans",system-ui,sans-serif;font-variant-numeric:tabular-nums;font-size:13px;color:var(--muted)}
 .ev .nm{min-width:0;font-weight:500;line-height:1.25}
 .ev .nm small{display:block;font-weight:400;color:var(--muted);font-size:12px}
-.ev .at{font-family:"IBM Plex Mono",monospace;font-size:14px;font-weight:600;text-align:right;white-space:nowrap}
+.ev .at{font-family:"IBM Plex Sans",system-ui,sans-serif;font-variant-numeric:tabular-nums;font-size:14px;font-weight:600;text-align:right;white-space:nowrap}
 .ev .at small{display:block;font-weight:500;font-size:12px;color:var(--muted)}
 .ev .at.late small{color:var(--warn)}
 .ev.miss .at{color:var(--muted);font-weight:400}
@@ -599,18 +599,18 @@ details.more summary{font-size:14px;font-weight:600;color:var(--muted);padding:8
 .sheet-wrap{position:fixed;inset:0;z-index:120;background:var(--scrim);display:none;align-items:flex-end;justify-content:center;
   padding-top:calc(var(--safe-t) + 12px)}
 .sheet-wrap.is-on{display:flex}
-.sheet{width:min(640px,100%);background:var(--paper);border-radius:14px 14px 0 0;
+.sheet{width:min(640px,100%);background:var(--paper);border-radius:16px 16px 0 0;
   padding:16px calc(14px + var(--safe-r)) calc(10px + var(--safe-b)) calc(14px + var(--safe-l));max-height:min(92vh,100%);overflow:auto}
 /* A sheet with only Close has nothing to say: no empty line above it. */
 .sheet-wrap.only-close .say:empty{display:none}
-@media (min-width:641px){.sheet-wrap{align-items:center}.sheet{border-radius:14px}}
+@media (min-width:641px){.sheet-wrap{align-items:center}.sheet{border-radius:16px}}
 .sheet p.line{margin:0 0 12px;font-size:15px;color:var(--ink-2)}
 .sheet-acts{display:flex;gap:8px;margin-top:14px}
 .sheet-acts .btn{flex:1 1 0;min-width:0}
 .sheet-acts .btn:last-child{flex-grow:2}
 
 .toast{position:fixed;left:50%;bottom:calc(24px + var(--safe-b));transform:translateX(-50%) translateY(14px);
-  background:var(--steel);color:var(--on-accent);padding:11px 16px;border-radius:8px;font-size:14px;opacity:0;
+  background:var(--steel);color:var(--on-accent);padding:11px 16px;border-radius:12px;font-size:14px;opacity:0;
   pointer-events:none;transition:.25s;z-index:200;width:max-content;max-width:92vw;text-align:center}
 .toast.is-on{opacity:1;transform:translateX(-50%) translateY(0)}
 .toast.bad{background:var(--stop);color:var(--stop-on);font-weight:700}
@@ -641,6 +641,41 @@ details.more summary{font-size:14px;font-weight:600;color:var(--muted);padding:8
   }
   .upright b{font-size:20px;line-height:1.3;letter-spacing:.01em}
 }
+
+/* ==================================================================
+   THE LOOK (v1.238.0, Asim, 20 Dec 2026). One layer, the same in all
+   three apps: the app's own colour on every theme, three corner sizes
+   (6px small, 12px cards and buttons, round chips), sentence case,
+   and a quiet feel: taps press, screens rise, sheets slide up, ticks
+   draw. Every effect is under a quarter of a second and none of it
+   runs on a phone set to reduce motion.
+   ================================================================== */
+html[data-theme="light"]{--steel:#28166F;--accent-ink:#28166F}
+html[data-theme="dark"]{--steel:#3A2690}
+button,.btn,a{-webkit-tap-highlight-color:transparent}
+@keyframes lk-rise{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+@keyframes lk-up{from{transform:translateY(40px);opacity:.4}to{transform:none;opacity:1}}
+@keyframes lk-fade{from{opacity:0}to{opacity:1}}
+@keyframes lk-tick{from{stroke-dashoffset:24}to{stroke-dashoffset:0}}
+@keyframes lk-pop{0%{transform:scale(.6);opacity:0}70%{transform:scale(1.08);opacity:1}100%{transform:scale(1)}}
+@keyframes lk-shimmer{from{background-position:-240px 0}to{background-position:240px 0}}
+.lk-skel{display:block;border-radius:12px;min-height:64px;margin:0 0 10px;
+  background:linear-gradient(90deg,var(--hair) 0,var(--card) 50%,var(--hair) 100%) 0 0/480px 100% var(--hair);opacity:.55}
+.lk-tick{display:inline-flex;align-items:center;justify-content:center;width:44px;height:44px;border-radius:50%;
+  background:var(--steel);color:var(--on-accent);flex:none}
+.lk-tick svg{width:24px;height:24px}
+.lk-tick path{fill:none;stroke:currentColor;stroke-width:3;stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:24}
+@media (prefers-reduced-motion:no-preference){
+  button,.btn,[role="button"]{transition:transform .12s ease,background-color .15s ease,border-color .15s ease,color .15s ease}
+  button:active:not(:disabled),.btn:active,[role="button"]:active{transform:scale(.97)}
+  .screen.is-on{animation:lk-rise .22s ease-out}
+  .is-on>.rota-sheet,.is-on>.sheet,.is-on>.modal-card,.is-on>.ask{animation:lk-up .24s cubic-bezier(.2,.8,.2,1)}
+  .lk-skel{animation:lk-shimmer 1.2s linear infinite}
+  .lk-tick{animation:lk-pop .32s ease-out}
+  .lk-tick path{animation:lk-tick .3s .12s ease-out both}
+  .lk-in{animation:lk-fade .2s ease-out}
+}
+
 </style>
 <script>
 /* The theme the driver app keeps on this phone, before the first paint.
