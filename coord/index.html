@@ -8,7 +8,7 @@
 <meta name="apple-mobile-web-app-title" content="Coordinator App">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
-<!-- BUILD v1.232.0 · THE COORDINATOR'S APP.
+<!-- BUILD v1.233.0 · THE COORDINATOR'S APP.
 
      What the coordinator used to open the spreadsheet for, on his phone: the
      rota, rota requests, bookings, defects, each bus's dates and records (from
@@ -818,7 +818,7 @@ details.more summary{font-size:14px;font-weight:600;color:var(--muted);padding:8
 
 /* Bump with APP_VERSION in index.html, CACHE in sw.js and the passenger
    page's two. One number for every page in the release. */
-var PAGE_VERSION = "v1.232.0";
+var PAGE_VERSION = "v1.233.0";
 
 var CFG = window.CONFIG || {};
 var LIVE = String(CFG.liveEndpoint || "").replace(/\/+$/, "");
@@ -1867,7 +1867,8 @@ function paintSunday(key){
      (v1.223.0, audit 19 Dec 2026). */
   if(key === D.today) ["North","South"].forEach(function(rt){
     var sp = (D.splits || {})[rt];
-    if(!sp || (!sp.on && !sp.stopped)) return;
+    /* Called off with nothing left to press: no card (v1.233.0, Asim, 20 Dec 2026). */
+    if(!sp || (!sp.on && !(sp.stopped && sp.mayChange))) return;
     var row = function(x, n){
       return '<div class="row"><span class="v">' + esc(x.stop) + ' · ' + x.booked + (n === 2 && x.at ? ', about ' + esc(x.at) : '') + '</span>' +
              ((sp.mayChange || (sp.mayPull && n === 2)) && sp.on && !x.moved ? '<span class="acts"><button class="mini" type="button" data-do="splitmove" data-route="' + rt + '" data-id="' + esc(x.id) + '">To Trip ' + (n === 1 ? 2 : 1) + '</button></span>' : '') + '</div>';
