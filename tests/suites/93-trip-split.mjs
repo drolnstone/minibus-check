@@ -351,8 +351,19 @@ export default async function (root) {
     await atTime(T("06:01"), () => W.sweepTripSplit(env));
     await atTime(T("07:00"), () => W.sweepTripSplit(env));
     const sun = KEY;
-    const no = await atTime(T("07:30"), () => act(env, { kind: "booking", op: "add", sunday: sun, stopId: "N01", seats: 2 }));
-    a.ok(!no.ok); a.eq(no.error, "Trip 1: 1 seat left.");
+    /* From w2.142.0 the late caller rides Trip 2 instead of being refused. */
+    const late = await atTime(T("07:30"), () => act(env, { kind: "booking", op: "add", phone: "07700900123", sunday: sun, stopId: "N01", seats: 2 }));
+    a.ok(late.ok, JSON.stringify(late));
+    const lr = db._rows("SELECT route, stop_id FROM bookings WHERE stop_id LIKE 'N01%' AND seats=2")[0] || {};
+    a.eq(lr.stop_id, "N01-2"); a.eq(lr.route, "North");
+    const rec = (await W.splitDay(env, KEY)).North;
+    a.ok(rec.t2.indexOf("N01-2") !== -1, rec.t2.join(","));
+    a.ok(rec.t1.indexOf("N01") !== -1);
+    const day = await atTime(T("07:31"), () => W.getStops(env, KEY));
+    const x = day.find((y) => y.id === "N01-2") || {};
+    a.eq(x.route, "North~2"); a.eq(x.extraOf, "N01");
+    await atTime(T("07:32"), () => W.sweepTripSplit(env));
+    a.ok(!!(await W.splitDay(env, KEY)).North.times["N01-2"], "Trip 2 time worked out");
     const yes = await atTime(T("07:31"), () => act(env, { kind: "booking", op: "add", sunday: sun, stopId: "N01", seats: 1 }));
     a.ok(yes.ok, JSON.stringify(yes));
     const t2 = await atTime(T("07:32"), () => act(env, { kind: "booking", op: "add", sunday: sun, stopId: "N07", seats: 2 }));
