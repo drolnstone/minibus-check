@@ -43,8 +43,8 @@
      browser fetch it without waiting; onload switches it back. The body
      falls back to system fonts, so text appears at once and swaps. -->
 <link rel="stylesheet" media="print" onload="this.media='all';this.onload=null"
-      href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@500;600&display=swap">
-<noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@500;600&display=swap"></noscript>
+      href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap">
+<noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap"></noscript>
 <style>
 :root{
   --ink:#16191F;--paper:#F4F5F6;--card:#FFFFFF;
@@ -152,7 +152,7 @@
   --dead-ink:#FFFFFF;            /* the label on a disabled Confirm */
 
   color-scheme:light;
-  --r:10px;--tap:56px;
+  --r:12px;--tap:56px;
   --safe-b:env(safe-area-inset-bottom,0px);
   /* The top safe area and 40px more: a phone added to the Home Screen before
      v1.138.0 still draws the page under the clock, and iOS 26 frosts that
@@ -244,10 +244,10 @@ html[data-theme="dark"] .field select{
 /* The picker itself. Borrows the chip shape already on the review screen, so
    it is not a new kind of control, only a new place for an old one. */
 .themes{display:flex;gap:6px;justify-content:center;flex-wrap:wrap;margin:13px 0 3px}
-.themes button{min-height:32px;padding:0 11px;border:1.5px solid var(--hair);
+.themes button{min-height:32px;padding:0 11px;border:1px solid var(--hair);
   border-radius:16px;background:var(--card);color:var(--muted);
-  font-family:"Barlow Condensed",sans-serif;font-weight:700;font-size:13px;
-  letter-spacing:.06em;text-transform:uppercase}
+  font-family:"IBM Plex Sans",system-ui,sans-serif;font-weight:700;font-size:13px;
+  letter-spacing:.01em;text-transform:none}
 .themes button.on{background:var(--steel);border-color:var(--steel);color:var(--on-accent)}
 
 /* ---- One colour choice. Light, and identical to the default in every
@@ -286,9 +286,9 @@ input,textarea{font:inherit;color:inherit}
 .dash-top{display:flex;align-items:center;gap:10px;
   padding:9px calc(14px + var(--safe-r)) 9px calc(14px + var(--safe-l))}
 .plate{display:inline-flex;align-items:center;background:var(--plate);color:var(--plate-ink);
-  font-family:"Barlow Condensed",sans-serif;font-weight:700;font-size:20px;letter-spacing:.055em;
-  padding:3px 9px 2px;border-radius:4px;border:1.5px solid var(--plate-ink);flex:none}
-.plate.blank{background:var(--dash-slot);color:var(--dash-dim);border-color:var(--dash-plate-edge);letter-spacing:.14em;font-size:14px}
+  font-family:"Barlow Condensed",sans-serif;font-weight:700;font-size:20px;letter-spacing:.01em;
+  padding:3px 9px 2px;border-radius:6px;border:1px solid var(--plate-ink);flex:none}
+.plate.blank{background:var(--dash-slot);color:var(--dash-dim);border-color:var(--dash-plate-edge);letter-spacing:.01em;font-size:14px}
 /* No bus chosen: the bar is the app's, not the check's. See paintDash. */
 .dash.no-veh .plate,.dash.no-veh .lamps{display:none}
 /* And on the first screen, no bar at all: the logo says whose app it is, as
@@ -298,9 +298,9 @@ input,textarea{font:inherit;color:inherit}
 body.dash-away .wrap{padding-top:calc(16px + var(--safe-t))}
 .dash-id{flex:1;min-width:0}
 .dash-id b{display:block;font-family:"Barlow Condensed",sans-serif;font-weight:600;font-size:16px;
-  letter-spacing:.09em;text-transform:uppercase;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:1.15}
-.dash-id span{display:block;font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:var(--dash-dim);
-  font-family:"Barlow Condensed",sans-serif;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  letter-spacing:.01em;text-transform:none;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:1.15}
+.dash-id span{display:block;font-size:13px;letter-spacing:.01em;text-transform:none;color:var(--dash-dim);
+  font-family:"IBM Plex Sans",system-ui,sans-serif;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .dash.is-warn .dash-id span,.dash.is-stop .dash-id span{color:var(--dash-warn-ink)}
 .lamps{display:flex;gap:5px;flex:none}
 .lamp{width:11px;height:11px;border-radius:50%;background:var(--dash-slot);transition:background .2s,box-shadow .2s}
@@ -314,7 +314,7 @@ body.dash-away .wrap{padding-top:calc(16px + var(--safe-t))}
 .dash-alert{display:none;
   padding:9px calc(14px + var(--safe-r)) 11px calc(14px + var(--safe-l));
   font-family:"Barlow Condensed",sans-serif;font-weight:700;
-  font-size:20px;letter-spacing:.06em;text-transform:uppercase;line-height:1.1}
+  font-size:20px;letter-spacing:.01em;text-transform:none;line-height:1.1}
 .dash-alert small{display:block;font-family:"IBM Plex Sans",sans-serif;font-weight:400;font-size:13px;
   letter-spacing:0;text-transform:none;margin-top:3px;color:var(--dash-stop-ink)}
 .dash.is-stop .dash-alert{display:block}
@@ -326,8 +326,8 @@ body.dash-away .wrap{padding-top:calc(16px + var(--safe-t))}
 .screen{display:none}
 .screen.is-on{display:block;animation:fade .22s ease}
 @keyframes fade{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
-.eyebrow{font-family:"Barlow Condensed",sans-serif;font-weight:600;font-size:13px;letter-spacing:.16em;
-  text-transform:uppercase;color:var(--muted);margin:0 0 5px}
+.eyebrow{font-family:"IBM Plex Sans",system-ui,sans-serif;font-weight:600;font-size:13px;letter-spacing:.01em;
+  text-transform:none;color:var(--muted);margin:0 0 5px}
 h1{font-family:"Barlow Condensed",sans-serif;font-weight:700;font-size:32px;line-height:1.06;margin:0 0 10px}
 h2{font-family:"Barlow Condensed",sans-serif;font-weight:700;font-size:28px;line-height:1.1;margin:0 0 4px}
 p.lede{color:var(--muted);margin:0 0 18px;font-size:15px}
@@ -337,9 +337,9 @@ p.lede{color:var(--muted);margin:0 0 18px;font-size:15px}
 /* ---------- fields ---------- */
 .field{margin-bottom:14px}
 .field:last-child{margin-bottom:0}
-.field label{display:block;font-family:"Barlow Condensed",sans-serif;font-weight:600;font-size:14px;
-  letter-spacing:.11em;text-transform:uppercase;color:var(--muted);margin-bottom:5px}
-.field input,.field textarea{width:100%;padding:13px 12px;border:1.5px solid var(--hair);border-radius:8px;
+.field label{display:block;font-family:"IBM Plex Sans",system-ui,sans-serif;font-weight:600;font-size:14px;
+  letter-spacing:.01em;text-transform:none;color:var(--muted);margin-bottom:5px}
+.field input,.field textarea{width:100%;padding:13px 12px;border:1px solid var(--hair);border-radius:12px;
   background:var(--card);font-size:17px}
 .field input:focus,.field textarea:focus{outline:3px solid var(--info-ring);outline-offset:1px;border-color:var(--steel-2)}
 .field .hint{font-size:13px;color:var(--muted);margin-top:5px}
@@ -364,12 +364,12 @@ p.lede{color:var(--muted);margin:0 0 18px;font-size:15px}
 }
 .hint{font-size:13px;color:var(--muted);margin-top:5px}
 .lbl{font-family:"Barlow Condensed",sans-serif;font-weight:700;font-size:17px;
-  letter-spacing:.05em;text-transform:uppercase;color:var(--ink)}
-.mono{font-family:"IBM Plex Mono",monospace}
+  letter-spacing:.01em;text-transform:none;color:var(--ink)}
+.mono{font-family:"IBM Plex Sans",system-ui,sans-serif;font-variant-numeric:tabular-nums}
 
 /* ---------- vehicle picker ---------- */
 .veh{display:flex;align-items:center;gap:13px;width:100%;text-align:left;background:var(--card);
-  border:1.5px solid var(--hair);border-left:5px solid var(--steel-2);border-radius:var(--r);
+  border:1px solid var(--hair);border-left:5px solid var(--steel-2);border-radius:var(--r);
   padding:14px 13px;margin-bottom:11px;transition:transform .08s}
 .veh:active{transform:scale(.99)}
 /* CHOSEN, AT A GLANCE, from v1.89.0. It was a near-black border for a
@@ -383,22 +383,22 @@ p.lede{color:var(--muted);margin:0 0 18px;font-size:15px}
   border-radius:50%;background:var(--info);color:var(--info-on);font-size:18px;font-weight:700;line-height:1}
 #vehList.has-pick .veh:not(.is-on){opacity:.55}
 .veh-plate{background:var(--plate);color:var(--plate-ink);font-family:"Barlow Condensed",sans-serif;font-weight:700;
-  font-size:20px;letter-spacing:.05em;padding:5px 10px 4px;border-radius:5px;border:2px solid var(--plate-ink);flex:none}
+  font-size:20px;letter-spacing:.01em;padding:5px 10px 4px;border-radius:6px;border:2px solid var(--plate-ink);flex:none}
 .veh-txt{flex:1;min-width:0}
 .veh-txt b{display:block;font-family:"Barlow Condensed",sans-serif;font-weight:700;font-size:20px;line-height:1.15}
 .veh-txt span{display:block;font-size:13px;color:var(--muted)}
 
 /* ---------- gate ---------- */
 .confirm{display:flex;align-items:center;gap:12px;width:100%;min-height:var(--tap);padding:10px 12px;
-  background:var(--card);border:1.5px solid var(--hair);border-radius:8px;text-align:left;font-size:15px;font-weight:500}
-.confirm .box{width:26px;height:26px;border:2px solid var(--muted);border-radius:5px;flex:none;
+  background:var(--card);border:1px solid var(--hair);border-radius:12px;text-align:left;font-size:15px;font-weight:500}
+.confirm .box{width:26px;height:26px;border:2px solid var(--muted);border-radius:6px;flex:none;
   display:grid;place-items:center;font-size:16px;color:var(--pass-on)}
 .confirm.is-on{border-color:var(--pass);background:var(--pass-bg)}
 .confirm.is-on .box{background:var(--pass);border-color:var(--pass)}
 
 /* ---------- steps + items ---------- */
 .steps{display:flex;gap:6px;margin-bottom:14px}
-.steps div{flex:1;height:5px;border-radius:3px;background:var(--hair)}
+.steps div{flex:1;height:5px;border-radius:6px;background:var(--hair)}
 .steps div.done{background:var(--steel-2)}
 .steps div.now{background:var(--info-soft)}
 .item{background:var(--card);border:1px solid var(--hair);border-left:5px solid var(--hair);
@@ -415,8 +415,8 @@ p.lede{color:var(--muted);margin:0 0 18px;font-size:15px}
 .item.is-adv.crit.adv-stops{border-left-color:var(--stop);background:var(--stop-tint)}
 .item h3{margin:0 0 3px;font-family:"Barlow Condensed",sans-serif;font-weight:700;font-size:20px;line-height:1.15}
 .tags{display:flex;flex-wrap:wrap;gap:5px;margin-bottom:7px}
-.tag{font-family:"Barlow Condensed",sans-serif;font-weight:600;font-size:11px;letter-spacing:.11em;
-  text-transform:uppercase;padding:2px 7px;border-radius:4px}
+.tag{font-family:"IBM Plex Sans",system-ui,sans-serif;font-weight:600;font-size:13px;letter-spacing:.01em;
+  text-transform:none;padding:2px 7px;border-radius:6px}
 .tag.t-crit{background:var(--stop-bg);color:var(--stop);border:1px solid var(--stop-line)}
 .tag.t-watch{background:var(--warn-bg);color:var(--warn);border:1px solid var(--warn-line)}
 .tag.t-adv{background:var(--info-bg);color:var(--info-deep);border:1px solid var(--info-line)}
@@ -427,13 +427,13 @@ p.lede{color:var(--muted);margin:0 0 18px;font-size:15px}
   border-radius:0 6px 6px 0;margin:0 0 10px;color:var(--warn-ink)}
 .history b{font-weight:600}
 .choose{display:grid;grid-template-columns:1fr 1fr;gap:9px}
-.choose button{min-height:var(--tap);border:1.5px solid var(--hair);border-radius:8px;background:var(--card);
-  font-family:"Barlow Condensed",sans-serif;font-weight:700;font-size:20px;letter-spacing:.06em;
-  text-transform:uppercase;display:flex;align-items:center;justify-content:center;transition:transform .08s}
+.choose button{min-height:var(--tap);border:1px solid var(--hair);border-radius:12px;background:var(--card);
+  font-family:"Barlow Condensed",sans-serif;font-weight:700;font-size:20px;letter-spacing:.01em;
+  text-transform:none;display:flex;align-items:center;justify-content:center;transition:transform .08s}
 .choose button:active{transform:scale(.97)}
 .choose .ok.on{background:var(--pass);border-color:var(--pass);color:var(--pass-on)}
 /* Bus used (v1.191.0): the bus and the day, chosen as the Record form's. */
-.used-pick button{font-family:"Barlow Condensed",sans-serif;font-weight:700;font-size:18px;letter-spacing:.06em;text-transform:uppercase}
+.used-pick button{font-family:"Barlow Condensed",sans-serif;font-weight:700;font-size:18px;letter-spacing:.01em;text-transform:none}
 .used-pick button.on{background:var(--steel);border-color:var(--steel);color:var(--on-accent)}
 .used-pick + .lbl{margin-top:14px}
 .field label .lc{text-transform:none;letter-spacing:0;font-family:"IBM Plex Sans",sans-serif;font-weight:400}
@@ -452,18 +452,18 @@ p.lede{color:var(--muted);margin:0 0 18px;font-size:15px}
 .note.is-on{display:block}
 .note.is-adv textarea{border-color:var(--info)}
 .note.is-adv .lbl{color:var(--info)}
-.note textarea{width:100%;min-height:74px;padding:11px;border:1.5px solid var(--warn);border-radius:8px;
+.note textarea{width:100%;min-height:74px;padding:11px;border:1px solid var(--warn);border-radius:12px;
   background:var(--card);font-size:16px;resize:vertical}
-.note .lbl{font-family:"Barlow Condensed",sans-serif;font-weight:600;font-size:13px;letter-spacing:.11em;
-  text-transform:uppercase;color:var(--warn);margin-bottom:5px}
+.note .lbl{font-family:"IBM Plex Sans",system-ui,sans-serif;font-weight:600;font-size:13px;letter-spacing:.01em;
+  text-transform:none;color:var(--warn);margin-bottom:5px}
 /* Photos on a report, from v1.104.0. */
 .pics{display:flex;flex-wrap:wrap;gap:8px;margin-top:9px;align-items:center}
-.pic{position:relative;width:64px;height:64px;border-radius:8px;overflow:hidden;border:1.5px solid var(--hair);flex:none}
+.pic{position:relative;width:64px;height:64px;border-radius:12px;overflow:hidden;border:1px solid var(--hair);flex:none}
 .pic img{width:100%;height:100%;object-fit:cover;display:block}
 .pic button{position:absolute;top:2px;right:2px;width:24px;height:24px;border-radius:50%;border:0;
   background:rgba(0,0,0,.65);color:#fff;font-size:14px;line-height:24px;padding:0}
-.addpic{min-height:var(--tap);padding:0 16px;border:1.5px dashed var(--warn);border-radius:8px;background:var(--card);
-  font-family:"Barlow Condensed",sans-serif;font-weight:700;font-size:18px;letter-spacing:.05em;text-transform:uppercase;
+.addpic{min-height:var(--tap);padding:0 16px;border:1.5px dashed var(--warn);border-radius:12px;background:var(--card);
+  font-family:"Barlow Condensed",sans-serif;font-weight:700;font-size:18px;letter-spacing:.01em;text-transform:none;
   color:var(--warn);display:inline-flex;align-items:center;justify-content:center}
 .note.is-adv .addpic{border-color:var(--info);color:var(--info)}
 .addpic.busy{opacity:.45;pointer-events:none}
@@ -473,9 +473,9 @@ p.lede{color:var(--muted);margin:0 0 18px;font-size:15px}
   backdrop-filter:blur(8px);border-top:1px solid var(--hair);
   padding:10px calc(14px + var(--safe-r)) calc(10px + var(--safe-b)) calc(14px + var(--safe-l))}
 .footbar-in{max-width:640px;margin:0 auto;display:flex;gap:9px;align-items:center}
-.btn{min-height:var(--tap);padding:0 18px;border-radius:9px;font-family:"Barlow Condensed",sans-serif;
-  font-weight:700;font-size:20px;letter-spacing:.06em;text-transform:uppercase;display:inline-flex;
-  align-items:center;justify-content:center;border:1.5px solid transparent;transition:transform .08s,opacity .15s}
+.btn{min-height:var(--tap);padding:0 18px;border-radius:12px;font-family:"Barlow Condensed",sans-serif;
+  font-weight:700;font-size:20px;letter-spacing:.01em;text-transform:none;display:inline-flex;
+  align-items:center;justify-content:center;border:1px solid transparent;transition:transform .08s,opacity .15s}
 .btn:active{transform:scale(.98)}
 .btn-main{background:var(--steel);color:var(--on-accent);flex:1}
 .btn[disabled]{opacity:.38;pointer-events:none}
@@ -503,15 +503,15 @@ p.lede{color:var(--muted);margin:0 0 18px;font-size:15px}
 /* Only ever seen when something is genuinely waiting, so it is allowed to
    carry the amber. */
 .btn-warn{background:var(--warn-bg);border-color:var(--warn-line);color:var(--warn)}
-.count{font-family:"IBM Plex Mono",monospace;font-size:13px;color:var(--muted);text-align:center;margin-bottom:7px}
+.count{font-family:"IBM Plex Sans",system-ui,sans-serif;font-variant-numeric:tabular-nums;font-size:13px;color:var(--muted);text-align:center;margin-bottom:7px}
 
 /* ---------- review / result ---------- */
 .sum{border:1px solid var(--hair);border-radius:var(--r);overflow:hidden;background:var(--card);margin-bottom:14px}
 .sum-row{display:flex;justify-content:space-between;gap:12px;padding:11px 13px;border-bottom:1px solid var(--hair);font-size:15px}
 .sum-row:last-child{border-bottom:none}
 .sum-row b{font-weight:600}
-.sum-row .v{font-family:"IBM Plex Mono",monospace;font-size:14px;text-align:right}
-.verdict{border-radius:var(--r);padding:15px;margin-bottom:16px;border:1.5px solid}
+.sum-row .v{font-family:"IBM Plex Sans",system-ui,sans-serif;font-variant-numeric:tabular-nums;font-size:14px;text-align:right}
+.verdict{border-radius:var(--r);padding:15px;margin-bottom:16px;border:1px solid}
 .verdict p{margin:0;font-size:14px}
 .v-go{background:var(--pass-bg);border-color:var(--pass);color:var(--pass-ink)}
 .v-go h2{color:var(--pass)}
@@ -523,12 +523,12 @@ p.lede{color:var(--muted);margin:0 0 18px;font-size:15px}
 .deflist li{padding:8px 0;border-top:1px dashed var(--dashed);font-size:14px}
 .deflist li:first-child{border-top:none}
 .deflist b{font-weight:600}
-.advhead{margin:12px 0 0;font-family:"Barlow Condensed",sans-serif;font-weight:700;
-  font-size:12px;letter-spacing:.11em;text-transform:uppercase;color:var(--info-deep)}
+.advhead{margin:12px 0 0;font-family:"IBM Plex Sans",system-ui,sans-serif;font-weight:700;
+  font-size:13px;letter-spacing:.01em;text-transform:none;color:var(--info-deep)}
 .advlist li{border-top-color:var(--info-line)}
 
 /* ---------- send status ---------- */
-.sendbox{border-radius:var(--r);padding:14px;margin-bottom:14px;border:1.5px solid;display:flex;gap:12px;align-items:flex-start}
+.sendbox{border-radius:var(--r);padding:14px;margin-bottom:14px;border:1px solid;display:flex;gap:12px;align-items:flex-start}
 .sendbox .ico{width:30px;height:30px;border-radius:50%;flex:none;display:grid;place-items:center;
   font-size:17px;color:var(--on-accent);font-weight:700}
 .sendbox b{display:block;font-family:"Barlow Condensed",sans-serif;font-size:20px;font-weight:700;letter-spacing:.03em}
@@ -547,7 +547,7 @@ p.lede{color:var(--muted);margin:0 0 18px;font-size:15px}
   padding:12px;margin-bottom:10px}
 .pend-h{display:flex;justify-content:space-between;gap:10px;align-items:baseline}
 .pend-h b{font-family:"Barlow Condensed",sans-serif;font-size:20px;font-weight:700}
-.pend-h .d{font-family:"IBM Plex Mono",monospace;font-size:13px;color:var(--muted)}
+.pend-h .d{font-family:"IBM Plex Sans",system-ui,sans-serif;font-variant-numeric:tabular-nums;font-size:13px;color:var(--muted)}
 .pend p{margin:5px 0 0;font-size:14px;color:var(--ink-3)}
 .empty{text-align:center;padding:34px 16px;color:var(--muted)}
 .empty b{display:block;font-family:"Barlow Condensed",sans-serif;font-size:20px;color:var(--ink);margin-bottom:5px}
@@ -564,7 +564,7 @@ p.lede{color:var(--muted);margin:0 0 18px;font-size:15px}
 .linkrow #toCheck,.linkrow #toUsed{flex-basis:100%}
 .tiny{font-size:12px;color:var(--muted);text-align:center;margin-top:20px;line-height:1.5}
 .toast{position:fixed;left:50%;bottom:calc(84px + var(--safe-b));transform:translateX(-50%) translateY(14px);
-  background:var(--steel);color:var(--on-accent);padding:11px 17px;border-radius:8px;font-size:14px;opacity:0;
+  background:var(--steel);color:var(--on-accent);padding:11px 17px;border-radius:12px;font-size:14px;opacity:0;
   pointer-events:none;transition:.25s;z-index:200;max-width:90vw;text-align:center}
 /* 200, above the request sheet at 120. It used to sit at 90, which put every
    message fired while the sheet was open BEHIND the dark overlay. The rules
@@ -578,23 +578,23 @@ p.lede{color:var(--muted);margin:0 0 18px;font-size:15px}
 .is-bad{color:var(--stop)!important;font-weight:700!important}
 
 /* ---------- select ---------- */
-.field select{width:100%;padding:13px 40px 13px 12px;border:1.5px solid var(--hair);border-radius:8px;
+.field select{width:100%;padding:13px 40px 13px 12px;border:1px solid var(--hair);border-radius:12px;
   background:var(--card) url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='14' height='9'><path d='M1 1l6 6 6-6' stroke='%235C6672' stroke-width='2' fill='none' stroke-linecap='round'/></svg>") no-repeat right 14px center;
   font-size:17px;appearance:none;-webkit-appearance:none}
 .field select:focus{outline:3px solid var(--info-ring);outline-offset:1px;border-color:var(--steel-2)}
 
 /* ---------- due dates ---------- */
-.due{border-radius:var(--r);padding:13px;margin-bottom:14px;border:1.5px solid}
+.due{border-radius:var(--r);padding:13px;margin-bottom:14px;border:1px solid}
 .due.soon{background:var(--warn-bg);border-color:var(--warn);color:var(--warn-ink);animation:pulseWarn 1.9s ease-in-out infinite}
 .due.over{background:var(--stop-bg);border-color:var(--stop);color:var(--stop-ink);animation:pulseStop 1.4s ease-in-out infinite}
 .due h4{margin:0 0 7px;font-family:"Barlow Condensed",sans-serif;font-weight:700;font-size:20px;
-  letter-spacing:.05em;text-transform:uppercase}
+  letter-spacing:.01em;text-transform:none}
 .due ul{list-style:none;margin:0;padding:0}
 .due li{display:flex;justify-content:space-between;gap:12px;padding:5px 0;font-size:14px;
   border-top:1px dashed var(--dashed)}
 .due li:first-child{border-top:none}
 .due li b{font-weight:600}
-.due li .w{font-family:"IBM Plex Mono",monospace;font-size:13px;white-space:nowrap;text-align:right}
+.due li .w{font-family:"IBM Plex Sans",system-ui,sans-serif;font-variant-numeric:tabular-nums;font-size:13px;white-space:nowrap;text-align:right}
 .due li .w .bk{display:block;font-weight:600}
 @keyframes pulseWarn{0%,100%{box-shadow:0 0 0 0 rgba(178,107,0,0)}50%{box-shadow:0 0 0 5px rgba(178,107,0,.18)}}
 @keyframes pulseStop{0%,100%{box-shadow:0 0 0 0 rgba(168,35,27,0)}50%{box-shadow:0 0 0 6px rgba(168,35,27,.24)}}
@@ -606,8 +606,8 @@ p.lede{color:var(--muted);margin:0 0 18px;font-size:15px}
    screens. Deliberately NOT the same blue as the route chip beside it: those
    two say different kinds of thing and must not look like one sentence. */
 .chip.mine{background:var(--pass-bg);color:var(--pass);border-color:var(--pass-line)}
-.chip{display:inline-block;font-family:"Barlow Condensed",sans-serif;font-weight:600;font-size:11px;
-  letter-spacing:.1em;text-transform:uppercase;padding:2px 7px;border-radius:4px;margin-top:5px}
+.chip{display:inline-block;font-family:"IBM Plex Sans",system-ui,sans-serif;font-weight:600;font-size:13px;
+  letter-spacing:.01em;text-transform:none;padding:2px 7px;border-radius:6px;margin-top:5px}
 .chip.soon{background:var(--warn-bg);color:var(--warn);border:1px solid var(--warn-line)}
 .chip.over{background:var(--stop-bg);color:var(--stop);border:1px solid var(--stop-line)}
 /* Checked today (v1.156.0): the green of "Vehicle check done". */
@@ -615,20 +615,20 @@ p.lede{color:var(--muted);margin:0 0 18px;font-size:15px}
 .verdict .auth-btn{margin-top:10px;background:var(--card)}
 .verdict .auth-note{margin-top:10px;font-size:14px;font-weight:600}
 .callbtn{display:flex;align-items:center;justify-content:center;min-height:52px;margin-top:12px;
-  background:var(--stop);color:var(--stop-on);border-radius:9px;font-family:"Barlow Condensed",sans-serif;
-  font-weight:700;font-size:20px;letter-spacing:.06em;text-transform:uppercase;text-decoration:none}
+  background:var(--stop);color:var(--stop-on);border-radius:12px;font-family:"Barlow Condensed",sans-serif;
+  font-weight:700;font-size:20px;letter-spacing:.01em;text-transform:none;text-decoration:none}
 
 /* ---------- church branding ---------- */
 .brand{display:flex;align-items:center;gap:12px;margin:0 0 16px}
 .brand img{width:52px;height:52px;flex:none}
 .brand-txt b{display:block;font-family:"Barlow Condensed",sans-serif;font-weight:700;font-size:20px;
   line-height:1.1;letter-spacing:.02em;color:var(--ink)}
-.brand-txt span{display:block;font-family:"Barlow Condensed",sans-serif;font-weight:500;font-size:13px;
-  letter-spacing:.14em;text-transform:uppercase;color:var(--muted);margin-top:2px}
+.brand-txt span{display:block;font-family:"IBM Plex Sans",system-ui,sans-serif;font-weight:500;font-size:13px;
+  letter-spacing:.01em;text-transform:none;color:var(--muted);margin-top:2px}
 .footer-brand{display:flex;align-items:center;justify-content:center;gap:8px;margin-top:22px;opacity:.75}
 .footer-brand img{width:24px;height:24px}
-.version{text-align:center;margin-top:6px;font-family:"Barlow Condensed",sans-serif;
-  font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:var(--hair);
+.version{text-align:center;margin-top:6px;font-family:"IBM Plex Sans",system-ui,sans-serif;
+  font-size:13px;letter-spacing:.01em;text-transform:none;color:var(--hair);
   line-height:1.7}
 .version .vpart{white-space:nowrap}
 
@@ -638,11 +638,11 @@ p.lede{color:var(--muted);margin:0 0 18px;font-size:15px}
    screen, which is where somebody looks when they are asking what this is
    rather than driving with it. */
 .how-link{display:block;margin:9px auto 0;background:none;border:none;padding:4px 8px;
-  font-family:"Barlow Condensed",sans-serif;font-size:11px;letter-spacing:.12em;
-  text-transform:uppercase;color:var(--muted);text-decoration:underline}
+  font-family:"IBM Plex Sans",system-ui,sans-serif;font-size:13px;letter-spacing:.01em;
+  text-transform:none;color:var(--muted);text-decoration:underline}
 .how-modal{z-index:130}
-.how-lab{font-family:"Barlow Condensed",sans-serif;font-size:12px;font-weight:700;
-  letter-spacing:.11em;text-transform:uppercase;color:var(--muted);margin:0 0 11px}
+.how-lab{font-family:"IBM Plex Sans",system-ui,sans-serif;font-size:13px;font-weight:700;
+  letter-spacing:.01em;text-transform:none;color:var(--muted);margin:0 0 11px}
 .how-steps{list-style:none;margin:0;padding:0}
 .how-steps li{display:flex;gap:11px;align-items:flex-start;margin:0 0 13px;
   font-size:14px;line-height:1.5}
@@ -652,27 +652,27 @@ p.lede{color:var(--muted);margin:0 0 18px;font-size:15px}
   color:var(--on-accent);font-size:12px;font-weight:700;line-height:1;
   display:flex;align-items:center;justify-content:center;margin-top:1px}
 .how-note{font-size:13px;line-height:1.5;background:var(--warn-bg);
-  border:1px solid var(--warn-line);border-radius:9px;padding:10px 12px;margin:0 0 14px}
+  border:1px solid var(--warn-line);border-radius:12px;padding:10px 12px;margin:0 0 14px}
 .how-more{margin-top:15px;border-top:1px solid var(--hair);padding-top:4px}
 .how-more summary{font-size:13px;font-weight:600;color:var(--muted);padding:8px 0;cursor:pointer}
 .how-btn{width:100%;margin:0 0 16px}
-.footer-brand span{font-family:"Barlow Condensed",sans-serif;font-size:12px;letter-spacing:.12em;
-  text-transform:uppercase;color:var(--muted)}
+.footer-brand span{font-family:"IBM Plex Sans",system-ui,sans-serif;font-size:13px;letter-spacing:.01em;
+  text-transform:none;color:var(--muted)}
 
 /* ---------- dash call button ---------- */
 .dash-call{display:inline-flex;align-items:center;gap:7px;margin-top:8px;background:var(--card);color:var(--call-ink);
-  border-radius:7px;padding:9px 14px;text-decoration:none;font-family:"Barlow Condensed",sans-serif;
-  font-weight:700;font-size:17px;letter-spacing:.05em;text-transform:uppercase}
+  border-radius:12px;padding:9px 14px;text-decoration:none;font-family:"Barlow Condensed",sans-serif;
+  font-weight:700;font-size:17px;letter-spacing:.01em;text-transform:none}
 
 /* ---------- mileage confirm ---------- */
 /* The fuel slider (v1.169.0): sixteen steps on one red-to-green bar. */
 .fg{display:block;position:relative;margin-top:4px;user-select:none;-webkit-user-select:none;touch-action:pan-y;outline:none}
-.fg-read{display:block;font-family:"IBM Plex Mono",monospace;font-weight:600;font-size:20px;line-height:26px;min-height:26px;text-align:center;color:var(--ink)}
-.fg-track{display:block;position:relative;height:30px;border-radius:15px;margin:4px 14px 0;overflow:visible}
-.fg-track::after{content:"";position:absolute;inset:0;border-radius:15px;pointer-events:none;
+.fg-read{display:block;font-family:"IBM Plex Sans",system-ui,sans-serif;font-variant-numeric:tabular-nums;font-weight:600;font-size:20px;line-height:26px;min-height:26px;text-align:center;color:var(--ink)}
+.fg-track{display:block;position:relative;height:30px;border-radius:16px;margin:4px 14px 0;overflow:visible}
+.fg-track::after{content:"";position:absolute;inset:0;border-radius:16px;pointer-events:none;
   background:repeating-linear-gradient(to right,transparent 0,transparent calc(6.25% - 1.5px),rgba(255,255,255,.45) calc(6.25% - 1.5px),rgba(255,255,255,.45) 6.25%)}
-.fg-rest{position:absolute;top:0;bottom:0;right:0;border-radius:0 15px 15px 0;background:var(--card);opacity:.8;pointer-events:none}
-.fg-unset .fg-rest{border-radius:15px}
+.fg-rest{position:absolute;top:0;bottom:0;right:0;border-radius:0 16px 16px 0;background:var(--card);opacity:.8;pointer-events:none}
+.fg-unset .fg-rest{border-radius:16px}
 .fg-knob{position:absolute;top:50%;width:34px;height:34px;margin:-17px 0 0 -17px;border-radius:50%;background:#fff;
   border:2px solid var(--ink);box-shadow:0 1px 4px rgba(0,0,0,.35);pointer-events:none;z-index:1}
 .fg-unset .fg-knob{display:none}
@@ -691,15 +691,15 @@ p.lede{color:var(--muted);margin:0 0 18px;font-size:15px}
 
 #sign{font-style:italic}
 .chips{display:flex;flex-wrap:wrap;gap:8px}
-.chips button{min-height:44px;padding:0 15px;border:1.5px solid var(--hair);border-radius:22px;
+.chips button{min-height:44px;padding:0 15px;border:1px solid var(--hair);border-radius:999px;
   background:var(--card);color:var(--ink);font-size:14px;font-weight:500}
 .chips button.on{background:var(--steel);border-color:var(--steel);color:var(--on-accent)}
 .chips button:active{transform:scale(.97)}
 
-.openbox{border:1.5px solid var(--warn);background:var(--warn-bg);border-radius:var(--r);
+.openbox{border:1px solid var(--warn);background:var(--warn-bg);border-radius:var(--r);
   padding:13px;margin-bottom:14px;color:var(--warn-ink)}
 .openbox h4{margin:0 0 7px;font-family:"Barlow Condensed",sans-serif;font-weight:700;font-size:20px;
-  letter-spacing:.05em;text-transform:uppercase}
+  letter-spacing:.01em;text-transform:none}
 .openbox ul{list-style:none;margin:0;padding:0}
 .openbox li{padding:5px 0;font-size:14px;border-top:1px dashed var(--dashed)}
 .openbox li:first-child{border-top:none}
@@ -711,29 +711,29 @@ p.lede{color:var(--muted);margin:0 0 18px;font-size:15px}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 
 /* ---------- rolling driving rota ---------- */
-.dash-back{flex:none;min-height:44px;padding:0 12px;border:1.5px solid var(--dash-dim);border-radius:8px;
+.dash-back{flex:none;min-height:44px;padding:0 12px;border:1px solid var(--dash-dim);border-radius:12px;
   background:transparent;color:var(--dash-ink);font-family:"Barlow Condensed",sans-serif;font-weight:700;
-  font-size:16px;letter-spacing:.05em;text-transform:uppercase}
+  font-size:16px;letter-spacing:.01em;text-transform:none}
 .dash-back[hidden]{display:none}
 .dash-back:active{transform:scale(.98)}
 #s-stops .rota-top,#s-rota .rota-top{display:none}
 .rota-top{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;margin-bottom:14px}
-.rota-back{min-height:44px;padding:0 12px;border:1.5px solid var(--hair);border-radius:8px;background:var(--card);font-family:"Barlow Condensed",sans-serif;font-weight:700;font-size:16px;letter-spacing:.05em;text-transform:uppercase}
+.rota-back{min-height:44px;padding:0 12px;border:1px solid var(--hair);border-radius:12px;background:var(--card);font-family:"Barlow Condensed",sans-serif;font-weight:700;font-size:16px;letter-spacing:.01em;text-transform:none}
 .rota-back:active{transform:scale(.98)}
 .rota-card{background:var(--card);border:1px solid var(--hair);border-radius:var(--r);overflow:hidden;margin-bottom:10px}
 .rota-card.current{border:2px solid var(--steel);box-shadow:0 2px 8px rgba(27,34,44,.08)}
 .rota-row{display:grid;grid-template-columns:82px 1fr;gap:12px;padding:12px 13px;border-bottom:1px solid var(--hair)}
 .rota-row:last-child{border-bottom:none}
-.rota-date{font-family:"IBM Plex Mono",monospace;font-size:13px;font-weight:600;color:var(--muted);padding-top:2px}
-.rota-date b{display:block;font-family:"Barlow Condensed",sans-serif;font-size:15px;letter-spacing:.06em;text-transform:uppercase;color:var(--ink);margin-bottom:2px}
+.rota-date{font-family:"IBM Plex Sans",system-ui,sans-serif;font-variant-numeric:tabular-nums;font-size:13px;font-weight:600;color:var(--muted);padding-top:2px}
+.rota-date b{display:block;font-family:"Barlow Condensed",sans-serif;font-size:15px;letter-spacing:.01em;text-transform:none;color:var(--ink);margin-bottom:2px}
 .rota-main{min-width:0}
 .rota-actions{display:flex;gap:7px;margin-top:9px}
-.rota-edit{min-height:40px;padding:0 11px;border:1.5px solid var(--hair);border-radius:7px;background:var(--card);font-family:"Barlow Condensed",sans-serif;font-weight:700;font-size:14px;letter-spacing:.04em;text-transform:uppercase}
-.rota-current{font-family:"Barlow Condensed",sans-serif;font-size:11px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--on-accent);background:var(--steel);border-radius:4px;padding:3px 7px;white-space:nowrap}
+.rota-edit{min-height:40px;padding:0 11px;border:1px solid var(--hair);border-radius:12px;background:var(--card);font-family:"IBM Plex Sans",system-ui,sans-serif;font-weight:700;font-size:14px;letter-spacing:.01em;text-transform:none}
+.rota-current{font-family:"IBM Plex Sans",system-ui,sans-serif;font-size:13px;font-weight:700;letter-spacing:.01em;text-transform:none;color:var(--on-accent);background:var(--steel);border-radius:6px;padding:3px 7px;white-space:nowrap}
 .rota-controls{display:flex;gap:8px;margin:12px 0;flex-wrap:wrap}
 .rota-controls .btn{min-height:46px;font-size:16px}
-.rota-request{border:1.5px solid var(--warn);background:var(--warn-bg);border-radius:var(--r);padding:12px;margin-top:9px}.rota-request b{color:var(--warn)}
-.rota-status{font-family:"Barlow Condensed",sans-serif;font-size:12px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;padding:3px 7px;border-radius:4px;border:1px solid var(--hair);white-space:nowrap}.rota-status.pending{background:var(--warn-bg);color:var(--warn);border-color:var(--warn-line)}.rota-status.approved{background:var(--pass-bg);color:var(--pass);border-color:var(--pass-line)}.rota-status.rejected{background:var(--stop-bg);color:var(--stop);border-color:var(--stop-line)}
+.rota-request{border:1px solid var(--warn);background:var(--warn-bg);border-radius:var(--r);padding:12px;margin-top:9px}.rota-request b{color:var(--warn)}
+.rota-status{font-family:"IBM Plex Sans",system-ui,sans-serif;font-size:13px;font-weight:700;letter-spacing:.01em;text-transform:none;padding:3px 7px;border-radius:6px;border:1px solid var(--hair);white-space:nowrap}.rota-status.pending{background:var(--warn-bg);color:var(--warn);border-color:var(--warn-line)}.rota-status.approved{background:var(--pass-bg);color:var(--pass);border-color:var(--pass-line)}.rota-status.rejected{background:var(--stop-bg);color:var(--stop);border-color:var(--stop-line)}
 /* One row per route. Neither is a headline and neither is an afterthought:
    same weight, same size, same indent. The old layout put North in a big
    bold heading and South in a grey dashed box underneath, so a South driver
@@ -743,18 +743,19 @@ p.lede{color:var(--muted);margin:0 0 18px;font-size:15px}
 .rota-leg-name{font-family:"Barlow Condensed",sans-serif;font-size:20px;font-weight:700;line-height:1.15}
 .rota-leg.is-mine .rota-leg-name{color:var(--ink)}
 .rota-leg.is-mine{background:var(--info-bg);margin:0 -8px;padding-left:8px;padding-right:8px;border-radius:6px;box-shadow:inset 3px 0 0 var(--info)}
-.rota-you{display:inline-block;font-family:"Barlow Condensed",sans-serif;font-size:11px;font-weight:700;
-  letter-spacing:.1em;text-transform:uppercase;color:var(--info);border:1px solid var(--info-line);
-  background:var(--card);border-radius:4px;padding:1px 5px;margin-left:7px;vertical-align:2px}
+.rota-you{display:inline-block;font-family:"IBM Plex Sans",system-ui,sans-serif;font-size:13px;font-weight:700;
+  letter-spacing:.01em;text-transform:none;color:var(--info);border:1px solid var(--info-line);
+  background:var(--card);border-radius:6px;padding:1px 5px;margin-left:7px;vertical-align:2px}
 .rota-leg.is-mine+.rota-leg{border-top-color:transparent}
 .rota-leg-note{font-size:13px;color:var(--muted);margin-top:2px}
 .rota-leg-none{font-family:"Barlow Condensed",sans-serif;font-size:20px;font-weight:700;color:var(--stop)}
 /* Route chips sit where PRIMARY used to. Words, not arrows: an up arrow at
    this size reads as "increase", and a compass rose reads as nothing. */
-.rota-route{font-family:"Barlow Condensed",sans-serif;font-size:11px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;border-radius:4px;padding:2px 6px;white-space:nowrap;margin-top:4px}
+.rota-route{font-family:"IBM Plex Sans",system-ui,sans-serif;font-size:13px;font-weight:700;letter-spacing:.01em;text-transform:none;border-radius:6px;padding:2px 6px;white-space:nowrap;margin-top:4px}
 .rota-route.north{color:var(--info-deep);background:var(--info-bg);border:1px solid var(--info-line)}
 .rota-route.south{color:var(--south);background:var(--south-bg);border:1px solid var(--south-line)}
 /* Quieter than the PIN nudge: this is an offer, not an outstanding job. */
+#hello:empty{display:none}
 .hub-alert{background:var(--rail);border:1px solid var(--hair);color:var(--muted);
   border-radius:var(--r);padding:10px 13px;margin:0 0 14px;font-size:14px;line-height:1.45}
 .hub-alert button{text-decoration:underline;color:var(--accent-ink);font-weight:600;padding:2px 0}
@@ -774,24 +775,24 @@ p.lede{color:var(--muted);margin:0 0 18px;font-size:15px}
    It is now inside this wrapper, so the wrapper is the flex item and the
    column below it keeps the chip exactly where it was. */
 .rota-legright{display:flex;flex-direction:column;align-items:flex-end;flex:0 0 auto}
-.rota-bus{margin-top:3px;font-size:11px;letter-spacing:.06em;
+.rota-bus{margin-top:3px;font-size:11px;letter-spacing:.01em;
   font-family:"Barlow Condensed",sans-serif;color:var(--muted)}
 .rota-hint{margin-top:6px;color:var(--accent-ink);font-weight:600}
 .rota-earlier{display:block;width:100%;min-height:44px;margin-bottom:12px;border:1px dashed var(--hair);
-  border-radius:8px;background:transparent;color:var(--muted);
-  font-family:"Barlow Condensed",sans-serif;font-weight:600;font-size:14px;
-  letter-spacing:.09em;text-transform:uppercase}
+  border-radius:12px;background:transparent;color:var(--muted);
+  font-family:"IBM Plex Sans",system-ui,sans-serif;font-weight:600;font-size:14px;
+  letter-spacing:.01em;text-transform:none}
 .rota-earlier:active{background:var(--press)}
 .rota-controls .btn.is-active{background:var(--steel);color:var(--on-accent);border-color:var(--steel)}
 .rota-empty{padding:34px 16px;text-align:center;color:var(--muted)}
 /* Explains why a list is empty. An empty dropdown tells a driver nothing
    except that something is wrong with the app. */
 .rota-swap-note{margin-top:7px;font-size:13px;line-height:1.45;color:var(--muted);
-  background:var(--warn-bg);border:1px solid var(--warn-line);border-radius:7px;padding:8px 10px}
-.rota-stops-btn{display:block;width:100%;margin:0 0 12px;padding:11px;border-radius:9px;
+  background:var(--warn-bg);border:1px solid var(--warn-line);border-radius:12px;padding:8px 10px}
+.rota-stops-btn{display:block;width:100%;margin:0 0 12px;padding:11px;border-radius:12px;
   border:1px solid var(--hair);background:var(--paper);color:var(--ink);
   font-family:"Barlow Condensed",sans-serif;font-size:15px;font-weight:700;
-  letter-spacing:.06em;text-transform:uppercase;cursor:pointer}
+  letter-spacing:.01em;text-transform:none;cursor:pointer}
 .stop-row{display:flex;gap:10px;padding:7px 0;border-top:1px solid var(--hair);font-size:14px;line-height:1.4}
 .stop-row:first-of-type{border-top:0}
 /* ---- movement tracking ------------------------------------------------
@@ -806,11 +807,11 @@ p.lede{color:var(--muted);margin:0 0 18px;font-size:15px}
 /* A skipped stop (v1.196.0): waiting at the end, before Church. */
 .trip-skipped{box-shadow:inset 3px 0 0 var(--hair)}
 .trip-skip-at{color:var(--muted)}
-.trip-at{display:block;font-family:"Barlow Condensed",sans-serif;font-size:12px;font-weight:700;
-  letter-spacing:.06em;text-transform:uppercase;color:var(--pass);margin-top:3px}
-.trip-undo{flex:0 0 auto;align-self:center;font-family:"Barlow Condensed",sans-serif;
-  font-size:13px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--accent-ink);
-  border:1.5px solid var(--hair);border-radius:7px;padding:7px 11px;background:var(--card)}
+.trip-at{display:block;font-family:"IBM Plex Sans",system-ui,sans-serif;font-size:13px;font-weight:700;
+  letter-spacing:.01em;text-transform:none;color:var(--pass);margin-top:3px}
+.trip-undo{flex:0 0 auto;align-self:center;font-family:"IBM Plex Sans",system-ui,sans-serif;
+  font-size:13px;font-weight:700;letter-spacing:.01em;text-transform:none;color:var(--accent-ink);
+  border:1px solid var(--hair);border-radius:12px;padding:7px 11px;background:var(--card)}
 /* Same radius and padding as every other card on this screen. The trip work
    was the newest layer and looked it: its own radii, its own spacing, and a
    sticky block nothing else in the app used. */
@@ -826,7 +827,7 @@ p.lede{color:var(--muted);margin:0 0 18px;font-size:15px}
    so a screen reader and a long press both say what it does. */
 .alertbtn{display:inline-flex;align-items:center;justify-content:center;
   flex:0 0 auto;width:40px;height:40px;padding:0;margin:0;
-  border:1px solid var(--hair);border-radius:10px;background:transparent;
+  border:1px solid var(--hair);border-radius:12px;background:transparent;
   color:var(--muted);cursor:pointer;-webkit-tap-highlight-color:transparent}
 .alertbtn svg{width:20px;height:20px;display:block}
 .alertbtn:active{transform:translateY(1px)}
@@ -839,8 +840,8 @@ p.lede{color:var(--muted);margin:0 0 18px;font-size:15px}
 .dw-row{cursor:pointer}
 .dw-on{box-shadow:inset 0 0 0 2px var(--accent-ink)}
 .dw{border:1px solid var(--hair);border-radius:var(--r);padding:13px 14px;margin:0 0 8px;background:var(--card)}
-.dw-eyebrow{font-family:"Barlow Condensed",sans-serif;font-size:12px;font-weight:700;
-  letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin:0}
+.dw-eyebrow{font-family:"IBM Plex Sans",system-ui,sans-serif;font-size:13px;font-weight:700;
+  letter-spacing:.01em;text-transform:none;color:var(--muted);margin:0}
 .dw-big{font-family:"Barlow Condensed",sans-serif;font-size:30px;font-weight:700;line-height:1.15;margin:1px 0 2px}
 .dw-sub{font-size:13px;line-height:1.45;color:var(--muted);margin:0}
 .dw-sub b{color:var(--ink)}
@@ -862,7 +863,7 @@ p.lede{color:var(--muted);margin:0 0 18px;font-size:15px}
 /* Shut until noon (v1.143.0): seen, faded, not typed into. */
 .park-shut{opacity:.5}
 .park-shut input,.park-shut .btn{pointer-events:none}
-.park-due{margin:6px 0 8px;padding:11px 12px;border-radius:8px;
+.park-due{margin:6px 0 8px;padding:11px 12px;border-radius:12px;
   background:var(--stop);color:var(--stop-on);font-weight:700;text-align:center}
 /* The confirm-it-is-you panel, in the trip strip and in the request form. */
 .pingate{margin-top:11px;padding-top:11px;border-top:1px solid var(--hair)}
@@ -887,8 +888,8 @@ p.lede{color:var(--muted);margin:0 0 18px;font-size:15px}
 /* A stop gone past without being marked. Amber where it sits in the list,
    rather than a card above repeating what the row already says. */
 .trip-missed-row{background:var(--warn-bg);box-shadow:inset 3px 0 0 var(--warn)}
-.trip-past{display:block;font-family:"Barlow Condensed",sans-serif;font-size:12px;font-weight:700;
-  letter-spacing:.06em;text-transform:uppercase;color:var(--warn);margin-top:3px}
+.trip-past{display:block;font-family:"IBM Plex Sans",system-ui,sans-serif;font-size:13px;font-weight:700;
+  letter-spacing:.01em;text-transform:none;color:var(--warn);margin-top:3px}
 /* Sticky is right here and only here: it is the one control a driver reaches
    for without looking, and it must not scroll away behind fifteen stops.
 
@@ -929,9 +930,9 @@ body.no-foot .trip-actions{padding-bottom:calc(10px + var(--safe-b))}
 /* Small, but unmistakably a button: a border, a fill, and the same condensed
    uppercase face every other button in the app uses. They were grey text on
    white before, which nobody reads as tappable. */
-.trip-mini{flex:1;min-height:44px;border:1.5px solid var(--steel);border-radius:8px;
+.trip-mini{flex:1;min-height:44px;border:1px solid var(--steel);border-radius:12px;
   background:var(--card);color:var(--accent-ink);font-family:"Barlow Condensed",sans-serif;
-  font-size:15px;font-weight:700;letter-spacing:.05em;text-transform:uppercase}
+  font-size:15px;font-weight:700;letter-spacing:.01em;text-transform:none}
 .trip-mini:active{transform:scale(.98)}
 .is-dead{opacity:.4}
 /* A plain time is the timetable. A bold one is the estimate. From v1.75.0
@@ -952,8 +953,8 @@ body.no-foot .trip-actions{padding-bottom:calc(10px + var(--safe-b))}
    address. Outlined rather than coloured in: it is a way out of the app, not
    the action of the screen, and the green button stays the loudest thing. */
 .stop-go{display:inline-block;margin-top:4px;padding:6px 10px;min-height:32px;
-  border:1.5px solid var(--steel);border-radius:8px;background:var(--card);
-  color:var(--accent-ink);font-size:12px;font-weight:700;letter-spacing:.04em;
+  border:1px solid var(--steel);border-radius:12px;background:var(--card);
+  color:var(--accent-ink);font-size:12px;font-weight:700;letter-spacing:.01em;
   text-decoration:none}
 .stop-go:active{transform:scale(.98)}
 /* The booked count with the map button at its right, under the name. */
@@ -961,15 +962,15 @@ body.no-foot .trip-actions{padding-bottom:calc(10px + var(--safe-b))}
 .stop-line .stop-n{margin-top:0}
 .stop-line .stop-go{margin-top:0;margin-left:auto;flex:0 0 auto}
 .stop-arrival{color:var(--muted)}
-.stop-n{display:block;font-size:12px;font-weight:700;color:var(--muted);margin-top:3px;
-  text-transform:uppercase;letter-spacing:.05em}
+.stop-n{display:block;font-size:13px;font-weight:700;color:var(--muted);margin-top:3px;
+  text-transform:none;letter-spacing:.01em}
 .stop-n.has{color:var(--pass)}
 /* Route tabs inside the stops sheet. Same two-state look as All routes /
    My duties, so it is one gesture the driver already knows. */
 .stop-tabs{display:flex;gap:8px;margin:2px 0 10px}
-.stop-tab{flex:1;min-height:46px;padding:8px 6px;border-radius:9px;border:1px solid var(--hair);
+.stop-tab{flex:1;min-height:46px;padding:8px 6px;border-radius:12px;border:1px solid var(--hair);
   background:var(--card);color:var(--ink);font-family:"Barlow Condensed",sans-serif;
-  font-size:15px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;line-height:1.15}
+  font-size:15px;font-weight:700;letter-spacing:.01em;text-transform:none;line-height:1.15}
 .stop-tab small{display:block;font-family:"IBM Plex Sans",sans-serif;font-size:11px;font-weight:500;
   letter-spacing:.01em;text-transform:none;color:var(--muted);margin-top:2px}
 .stop-tab.is-active{background:var(--steel);border-color:var(--steel);color:var(--on-accent)}
@@ -1011,15 +1012,15 @@ body.no-foot .trip-actions{padding-bottom:calc(10px + var(--safe-b))}
    from the padding, which is why it is not a bare link. */
 .stop-notme{border:0;background:none;padding:4px 2px;font:inherit;font-size:13px;
   color:var(--accent-ink);text-decoration:underline;cursor:pointer}
-.stop-yours{display:inline-block;font-family:"Barlow Condensed",sans-serif;font-size:11px;
-  font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--pass);
-  background:var(--pass-bg);border:1px solid var(--pass-line);border-radius:5px;padding:1px 6px;margin-left:6px}
+.stop-yours{display:inline-block;font-family:"IBM Plex Sans",system-ui,sans-serif;font-size:13px;
+  font-weight:700;letter-spacing:.01em;text-transform:none;color:var(--pass);
+  background:var(--pass-bg);border:1px solid var(--pass-line);border-radius:6px;padding:1px 6px;margin-left:6px}
 .stop-tab.is-mine{border-color:var(--steel)}
-.stop-tabmine{display:block;font-family:"Barlow Condensed",sans-serif;font-size:10px;
-  letter-spacing:.06em;text-transform:uppercase;color:var(--accent-ink);margin-top:2px}
-.stop-whose{display:inline-block;font-family:"Barlow Condensed",sans-serif;font-size:11px;
-  letter-spacing:.06em;text-transform:uppercase;color:var(--muted);border:1px solid var(--hair);
-  border-radius:5px;padding:1px 7px;margin-left:8px;vertical-align:2px}
+.stop-tabmine{display:block;font-family:"IBM Plex Sans",system-ui,sans-serif;font-size:13px;
+  letter-spacing:.01em;text-transform:none;color:var(--accent-ink);margin-top:2px}
+.stop-whose{display:inline-block;font-family:"IBM Plex Sans",system-ui,sans-serif;font-size:13px;
+  letter-spacing:.01em;text-transform:none;color:var(--muted);border:1px solid var(--hair);
+  border-radius:6px;padding:1px 7px;margin-left:8px;vertical-align:2px}
 /* Back to top. The rota runs two years deep, so scrolling out of it by hand
    was a real journey. */
 /* Clear of the bottom bar. It sat at 20px, which put it behind the bar on
@@ -1033,11 +1034,11 @@ body.no-foot .trip-actions{padding-bottom:calc(10px + var(--safe-b))}
   font-size:20px;line-height:1;box-shadow:0 3px 12px rgba(22,25,31,.32);
   display:none;align-items:center;justify-content:center}
 .totop.is-on{display:flex}
-.rota-locked{margin-top:8px;padding:8px 10px;border-radius:7px;font-size:13px;line-height:1.45;
+.rota-locked{margin-top:8px;padding:8px 10px;border-radius:12px;font-size:13px;line-height:1.45;
   background:var(--warn-bg);border:1px solid var(--warn-line);color:var(--ink)}
 .rota-modal{position:fixed;inset:0;z-index:120;background:var(--scrim);display:none;align-items:flex-end;justify-content:center}
 .rota-modal.is-on{display:flex}
-.rota-sheet{width:min(640px,100%);background:var(--paper);border-radius:14px 14px 0 0;padding:16px calc(14px + var(--safe-r)) calc(18px + var(--safe-b)) calc(14px + var(--safe-l));max-height:88vh;overflow:auto}
+.rota-sheet{width:min(640px,100%);background:var(--paper);border-radius:16px 16px 0 0;padding:16px calc(14px + var(--safe-r)) calc(18px + var(--safe-b)) calc(14px + var(--safe-l));max-height:88vh;overflow:auto}
 .rota-sheet h2{margin-bottom:10px}
 .rota-sheet .field{margin-bottom:12px}
 .rota-modal-actions{display:flex;gap:8px;margin-top:12px}
@@ -1045,7 +1046,7 @@ body.no-foot .trip-actions{padding-bottom:calc(10px + var(--safe-b))}
    bottom, and above the request sheet; the PIN sheet and the red refusals
    still come above it. */
 .pick-modal{z-index:130;align-items:center;padding:16px}
-.pick-modal .pick-sheet{border-radius:14px;max-height:calc(100vh - 32px);
+.pick-modal .pick-sheet{border-radius:16px;max-height:calc(100vh - 32px);
   padding:18px calc(16px + var(--safe-r)) 18px calc(16px + var(--safe-l))}
 .pick-sheet h2{margin-bottom:4px}
 .pick-n{margin:0 0 14px;font-size:15px;color:var(--muted)}
@@ -1055,7 +1056,7 @@ body.no-foot .trip-actions{padding-bottom:calc(10px + var(--safe-b))}
 .pick-call{display:flex;flex-direction:column;align-items:center;justify-content:center;
   min-height:58px;line-height:1.15}
 .pick-call small{font-family:inherit;font-size:13px;font-weight:400;color:var(--muted);letter-spacing:0}
-.pick-moving{display:none;margin:0 0 10px;padding:11px 12px;border-radius:8px;
+.pick-moving{display:none;margin:0 0 10px;padding:11px 12px;border-radius:12px;
   background:var(--stop);color:var(--stop-on);font-weight:700;text-align:center}
 .pick-moving.is-on{display:block}
 .pick-row{cursor:pointer}
@@ -1076,7 +1077,7 @@ body.no-foot .trip-actions{padding-bottom:calc(10px + var(--safe-b))}
 .pick-modal.is-alert .btn-ghost{background:transparent;color:var(--stop-on);border-color:var(--stop-on)}
 .pick-modal.is-alert .btn-tap{background:var(--stop-on);color:var(--stop);border-color:var(--stop-on)}
 .rota-modal-actions .btn{flex:1}
-@media (min-width:641px){.rota-modal{align-items:center}.rota-sheet{border-radius:14px;max-height:80vh}}
+@media (min-width:641px){.rota-modal{align-items:center}.rota-sheet{border-radius:16px;max-height:80vh}}
 
 
 /* ---- turn it upright ---------------------------------------------------
@@ -1103,6 +1104,53 @@ body.no-foot .trip-actions{padding-bottom:calc(10px + var(--safe-b))}
   }
   .upright b{font-size:20px;line-height:1.3;letter-spacing:.01em}
 }
+
+/* ==================================================================
+   THE LOOK (v1.238.0, Asim, 20 Dec 2026). One layer, the same in all
+   three apps: the app's own colour on every theme, three corner sizes
+   (6px small, 12px cards and buttons, round chips), sentence case,
+   and a quiet feel: taps press, screens rise, sheets slide up, ticks
+   draw. Every effect is under a quarter of a second and none of it
+   runs on a phone set to reduce motion.
+   ================================================================== */
+html[data-theme="light"]{--steel:#1E3260;--accent-ink:#1E3260}
+html[data-theme="dark"]{--steel:#24407A}
+.version{color:var(--muted);opacity:.8}
+button,.btn,a{-webkit-tap-highlight-color:transparent}
+@keyframes lk-rise{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+@keyframes lk-up{from{transform:translateY(40px);opacity:.4}to{transform:none;opacity:1}}
+@keyframes lk-fade{from{opacity:0}to{opacity:1}}
+@keyframes lk-tick{from{stroke-dashoffset:24}to{stroke-dashoffset:0}}
+@keyframes lk-pop{0%{transform:scale(.6);opacity:0}70%{transform:scale(1.08);opacity:1}100%{transform:scale(1)}}
+@keyframes lk-shimmer{from{background-position:-240px 0}to{background-position:240px 0}}
+.lk-skel{display:block;border-radius:12px;min-height:64px;margin:0 0 10px;
+  background:linear-gradient(90deg,var(--hair) 0,var(--card) 50%,var(--hair) 100%) 0 0/480px 100% var(--hair);opacity:.55}
+.lk-tick{display:inline-flex;align-items:center;justify-content:center;width:44px;height:44px;border-radius:50%;
+  background:var(--steel);color:var(--on-accent);flex:none}
+.lk-tick svg{width:24px;height:24px}
+.lk-tick path{fill:none;stroke:currentColor;stroke-width:3;stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:24}
+/* Icons on the hub (v1.238.0): one line drawing each, no new words. */
+#toRota,#toStops{flex-direction:column;gap:4px;line-height:1.1}
+#toRota::before,#toStops::before{margin:0}
+.lk-ico::before,#toRota::before,#toStops::before,#toCheck::before,#toUsed::before,#toCoord::before,#toPending::before{content:"";display:inline-block;width:20px;height:20px;margin-right:8px;flex:none;vertical-align:-4px;
+  background:currentColor;-webkit-mask-size:contain;mask-size:contain;-webkit-mask-repeat:no-repeat;mask-repeat:no-repeat}
+#toRota::before{-webkit-mask-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='3' y='4' width='18' height='18' rx='2'/%3E%3Cpath d='M16 2v4M8 2v4M3 10h18'/%3E%3C/svg%3E");mask-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='3' y='4' width='18' height='18' rx='2'/%3E%3Cpath d='M16 2v4M8 2v4M3 10h18'/%3E%3C/svg%3E")}
+#toStops::before{-webkit-mask-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z'/%3E%3Ccircle cx='12' cy='10' r='3'/%3E%3C/svg%3E");mask-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z'/%3E%3Ccircle cx='12' cy='10' r='3'/%3E%3C/svg%3E")}
+#toCheck::before{-webkit-mask-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='8' y='2' width='8' height='4' rx='1'/%3E%3Cpath d='M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2'/%3E%3Cpath d='m9 14 2 2 4-4'/%3E%3C/svg%3E");mask-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='8' y='2' width='8' height='4' rx='1'/%3E%3Cpath d='M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2'/%3E%3Cpath d='m9 14 2 2 4-4'/%3E%3C/svg%3E")}
+#toUsed::before{-webkit-mask-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 22h12M4 9h10M14 22V4a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v18'/%3E%3Cpath d='M14 13h2a2 2 0 0 1 2 2v2a2 2 0 0 0 4 0V9.8a2 2 0 0 0-.6-1.4L18 5'/%3E%3C/svg%3E");mask-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 22h12M4 9h10M14 22V4a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v18'/%3E%3Cpath d='M14 13h2a2 2 0 0 1 2 2v2a2 2 0 0 0 4 0V9.8a2 2 0 0 0-.6-1.4L18 5'/%3E%3C/svg%3E")}
+#toCoord::before{-webkit-mask-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z'/%3E%3C/svg%3E");mask-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z'/%3E%3C/svg%3E")}
+#toPending::before{-webkit-mask-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M17.5 19H9a7 7 0 1 1 6.7-9h1.8a4.5 4.5 0 1 1 0 9Z'/%3E%3C/svg%3E");mask-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M17.5 19H9a7 7 0 1 1 6.7-9h1.8a4.5 4.5 0 1 1 0 9Z'/%3E%3C/svg%3E")}
+@media (prefers-reduced-motion:no-preference){
+  button,.btn,[role="button"]{transition:transform .12s ease,background-color .15s ease,border-color .15s ease,color .15s ease}
+  button:active:not(:disabled),.btn:active,[role="button"]:active{transform:scale(.97)}
+  .screen.is-on{animation:lk-rise .22s ease-out}
+  .is-on>.rota-sheet,.is-on>.sheet,.is-on>.modal-card,.is-on>.ask{animation:lk-up .24s cubic-bezier(.2,.8,.2,1)}
+  .lk-skel{animation:lk-shimmer 1.2s linear infinite}
+  .lk-tick{animation:lk-pop .32s ease-out}
+  .lk-tick path{animation:lk-tick .3s .12s ease-out both}
+  .lk-in{animation:lk-fade .2s ease-out}
+}
+
 </style>
 
 <script>
@@ -1196,7 +1244,6 @@ body.no-foot .trip-actions{padding-bottom:calc(10px + var(--safe-b))}
          so this screen was a sign-in AND a launcher and a driver met seven
          things on the way to doing one. They have moved to a screen of their
          own, one tap on. -->
-    <div class="footer-brand"><img src="logo.png" alt=""><span>RCCG Dominion Assembly Liverpool</span></div>
     <!-- Appearance. On the sign-in screen and nowhere else: it is a thing you
          set once, not a thing you meet again halfway through a check. No
          label above it and no sentence under it — five words that are their
@@ -1286,6 +1333,8 @@ body.no-foot .trip-actions{padding-bottom:calc(10px + var(--safe-b))}
 
   <!-- 6. SENT -->
   <section class="screen" id="s-sent">
+    <!-- A calm tick that draws itself once (v1.238.0); hidden for a stopped bus. -->
+    <span class="lk-tick" id="sentTick" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span>
     <p class="eyebrow">Finished</p>
     <h1 id="sentTitle">Check complete</h1>
     <div id="sendStatus"></div>
@@ -1871,7 +1920,7 @@ var QKEY = "fleet.queue.v1";
    whoever is debugging off after the wrong thing entirely. If these three
    ever disagree again, the highest one is the truth and the others were
    forgotten. */
-var APP_VERSION = "v1.237.0";
+var APP_VERSION = "v1.238.0";
 /* How often an open screen asks the live server again (v1.201.0, Asim
    6 Dec 2026: every app as live as it can be). */
 var POLL_LIVE_MS = 5000;
@@ -2534,9 +2583,9 @@ function paintMilesHint(){
        as though the check had been done at midnight. The sheet now sends the
        day and the time of day separately, and older phones that have a
        cached payload without a time simply do not show one. */
-    hint.textContent = "Last recorded: " + Number(prev.miles).toLocaleString("en-GB") +
-      " on " + prev.date + (prev.time ? " at " + prev.time : "") +
-      (prev.driver ? " by " + prev.driver : "") +
+    hint.textContent = "Last " + Number(prev.miles).toLocaleString("en-GB") +
+      " \u00B7 " + shortDay(prev.date) + (prev.time ? " " + prev.time : "") +
+      (prev.driver ? " \u00B7 " + prev.driver : "") +
       (added !== null && added >= 0 ? "  \u00B7  " + added.toLocaleString("en-GB") + " since" : "") +
       (lastMilesAt ? "" : "  \u00B7  this phone\u2019s last copy, not just checked");
     hint.classList.remove("is-bad");
@@ -3597,7 +3646,8 @@ function btn(label,cls,fn,dis,why,line){
        for both a name and a PIN before it will open. */
     var goDrv = btn("Continue","btn-main",function(){ show("hub"); });
     goDrv.id="goOn";
-    if(!named) c.textContent="Choose your name";
+    /* The box already says Choose your name (v1.238.0): not said twice. */
+    if(!named) c.textContent="";
     else if(!pinOk) c.textContent="PIN not keyed yet";
     /* The transition, not the state. Every route to a correct PIN — the live
        check, this phone's own copy, the cached answer, no signal at all —
@@ -3849,7 +3899,8 @@ function renderVehicles(){
 
      There is no first name to take. The registered name IS what the man is
      called, by everybody, including himself. Use it whole. */
-  $("hello").textContent = "Hello " + st.driver.trim();
+  /* THE LOOK (v1.238.0): no greeting; the name is in the bar. */
+  $("hello").textContent = "";
   var box=$("vehList"); box.innerHTML="";
   /* His bus at the top, so the obvious button is the right one. Only when
      the record actually says which — otherwise the order is left alone
@@ -3886,7 +3937,7 @@ function renderVehicles(){
     var done = checkedToday(v.reg);
     var doneChip = done ? '<span class="chip '+(done.stopped?"over":"done")+'">'+esc(checkedLine(done))+'</span>' : "";
     b.innerHTML='<span class="veh-plate">'+esc(v.reg)+'</span>'+
-      '<span class="veh-txt"><b>'+esc(v.name)+'</b><span>'+esc(v.detail||"")+'</span>'+
+      '<span class="veh-txt"><b>'+esc(v.name)+'</b><span>'+esc(shortDetail(v.detail))+'</span>'+
       yours+doneChip+chip+'</span><span class="veh-tick" aria-hidden="true">\u2713</span>';
     b.addEventListener("click",function(){
       var pick=function(){
@@ -5055,6 +5106,7 @@ function submit(){
                           check would call it sent before it has gone */
 
   $("sentTitle").textContent = rec.level==="stop" ? "Bus stopped" : "Check complete";
+  if($("sentTick")) $("sentTick").style.display = rec.level==="stop" ? "none" : "";
   $("sentVerdict").innerHTML = verdictHTML(rec.level, rec.defects, rec.advisories);
   $("sentSum").innerHTML = sumHTML(rec);
   paintAuthorise(rec);
@@ -5232,6 +5284,7 @@ var rotaStopsOpen = false;
 var rotaViewMode = "all";
 var rotaEditDate = null;
 var rotaLoadedWeeks = 104;
+var rotaShownWeeks = 8;     /* Sundays ahead on screen until Later Sundays */
 var rotaPastWeeks = 0;      /* history stays hidden until asked for */
 var rotaAnchorKey = null;   /* Sunday to hold in place across a re-render */
 var rotaLastFetch = 0;      /* when the sheet was last asked, in ms */
@@ -7180,9 +7233,9 @@ function usedPaint(){
   var lm = pk && (!last || Number(pk.miles) >= Number(last.miles)) ? pk : last;
   var lastLine = "";
   if(lm && Number(lm.miles)){
-    lastLine = "Last recorded: " + Number(lm.miles).toLocaleString("en-GB") +
-               (lm === pk ? " " + parkedWords(pk, last) : (last.date ? " on " + last.date : "") + (last.time ? " at " + last.time : "") +
-                (last.driver ? " by " + last.driver : ""));
+    lastLine = "Last " + Number(lm.miles).toLocaleString("en-GB") +
+               (lm === pk ? " " + parkedWords(pk, last) : (last.date ? " \u00B7 " + shortDay(last.date) : "") + (last.time ? " " + last.time : "") +
+                (last.driver ? " \u00B7 " + last.driver : ""));
   }
   var sample = lm && Number(lm.miles) ? Number(lm.miles) : 57363;
   el.innerHTML =
@@ -8334,6 +8387,29 @@ function yoursWhen(){ return sundayIsToday() ? "Yours today" : "Yours this Sunda
    knows the screen is alive, which is the thing he actually wants to know.
    And when it stops moving, that is visible too — so the one case worth
    shouting about says so outright. */
+/* THE LOOK (v1.238.0, Asim, 20 Dec 2026). One way to write a day: "Sun 20
+   Sep", with the year only when it is not this year. Takes dd/mm/yyyy, a
+   yyyy-mm-dd key or a Date; anything else comes back as it was. */
+function shortDay(d){
+  var t=null;
+  if(d instanceof Date) t=d;
+  else if(/^\d{1,2}\/\d{1,2}\/\d{2,4}$/.test(String(d||""))){
+    var p=String(d).split("/"), y=Number(p[2]); if(y<100) y+=2000;
+    t=new Date(y, Number(p[1])-1, Number(p[0]), 12);
+  } else if(/^\d{4}-\d{2}-\d{2}$/.test(String(d||""))){
+    var q=String(d).split("-"); t=new Date(Number(q[0]), Number(q[1])-1, Number(q[2]), 12);
+  }
+  if(!t || isNaN(t)) return String(d||"");
+  var o={weekday:"short",day:"numeric",month:"short"};
+  if(t.getFullYear()!==new Date().getFullYear()) o.year="numeric";
+  return t.toLocaleDateString("en-GB",o).replace(",","").replace("Sept","Sep");
+}
+/* "2007 · 2,402cc diesel · manual · 15 seats including driver" is read
+   every Sunday; the seats are the one part that changes a decision. */
+function shortDetail(d){
+  var m=/(\d+)\s*seats/.exec(String(d||""));
+  return m ? m[1]+" seats" : String(d||"");
+}
 function rotaCountsWords(){
   if(!rotaCountsAt) return "Numbers as last received.";
   var s=Math.round((Date.now()-rotaCountsAt)/1000);
@@ -8554,7 +8630,11 @@ function rotaPaint(keepPosition){
     var today=rotaBaseSunday(0);
     var start=rotaBaseSunday(-rotaPastWeeks);
     var list=$("rotaList"), notice=$("rotaNotice"), html="", shown=0, my=st.driver.trim();
-    var end=new Date(today); end.setDate(end.getDate()+rotaLoadedWeeks*7);
+    /* THE LOOK (v1.238.0): eight Sundays ahead, then Later Sundays. Two
+       years of cards were about fifteen screens. My duties still looks the
+       whole way ahead, because it is short. */
+    var aheadW = rotaViewMode==="mine" ? rotaLoadedWeeks : Math.min(rotaLoadedWeeks, rotaShownWeeks);
+    var end=new Date(today); end.setDate(end.getDate()+aheadW*7);
 
     /* The page opens on This Sunday. Anyone who wants what has already gone
        asks for it. */
@@ -8679,7 +8759,7 @@ function rotaPaint(keepPosition){
       html+='<article class="rota-card'+(current?' current':'')+(past?' past':'')+(unfilled?' unfilled':'')+'" id="rota-'+key+'">'+
         '<div class="rota-row">'+
           '<div class="rota-date"><b>'+esc(d.toLocaleDateString("en-GB",{weekday:"short"}))+'</b>'+
-            esc(pad2(d.getDate())+"/"+pad2(d.getMonth()+1)+"/"+String(d.getFullYear()).slice(-2))+
+            esc(d.toLocaleDateString("en-GB",{day:"numeric",month:"short"}).replace("Sept","Sep")+(d.getFullYear()!==today.getFullYear()?" "+d.getFullYear():""))+
             (mark?'<div style="margin-top:6px">'+mark+'</div>':'')+'</div>'+
           '<div class="rota-main">'+
             legs+
@@ -8689,7 +8769,12 @@ function rotaPaint(keepPosition){
         '</div></article>';
       shown++;
     }
+    if(shown && aheadW<rotaLoadedWeeks)
+      html+='<button class="rota-earlier" type="button" id="rotaLater">Later Sundays</button>';
     list.innerHTML=shown?html:'<div class="rota-empty">Nothing for you here.</div>';
+    if($("rotaLater")) $("rotaLater").addEventListener("click",function(){
+      rotaShownWeeks+=12; rotaPaint(true);
+    });
     notice.innerHTML="";
     $("rotaMyDuties").classList.toggle("is-active",rotaViewMode==="mine");
 
@@ -8909,7 +8994,7 @@ function rotaPaintStops(){
        telling a driver on full signal that his phone has no timetable. */
     if(!rotaStopsAsked){
       rotaStopsAsked=true;
-      $("stopsBody").innerHTML='<p class="lede">Fetching the timetable\u2026</p>';
+      $("stopsBody").innerHTML='<p class="lede">Fetching the timetable\u2026</p>'+'<span class="lk-skel"></span><span class="lk-skel"></span><span class="lk-skel"></span>';
       rotaFetch(rotaBaseSunday(0), 4, function(){
         /* Let it be asked again. It used to latch true for the whole session,
            so one failed attempt meant every later open went straight to the
@@ -8994,9 +9079,10 @@ function rotaPaintStops(){
      two is what stays on screen while the stops scroll. */
   var html='<div class="stop-head">';
   if(showCounts){
-    html+='<p class="lede" style="margin:0 0 8px">Bookings for '+
-          esc(rotaBaseSunday(0).toLocaleDateString("en-GB",{day:"numeric",month:"long"}))+
-          '. <span id="countsAge"'+(rotaCountsLate()?' class="age-late"':'')+
+    /* THE LOOK (v1.238.0): "Sun 27 Sep · Updated 09:55." */
+    html+='<p class="lede" style="margin:0 0 8px">'+
+          esc(rotaBaseSunday(0).toLocaleDateString("en-GB",{weekday:"short",day:"numeric",month:"short"}).replace(",","").replace("Sept","Sep"))+
+          ' \u00B7 <span id="countsAge"'+(rotaCountsLate()?' class="age-late"':'')+
           '>'+esc(rotaCountsWords())+'</span></p>';
   } else {
     /* Counts belonging to a Sunday that has gone are worse than none, so
@@ -9021,7 +9107,9 @@ function rotaPaintStops(){
      are passengers and stewards, and telling them they are not signed in is
      both useless and an invitation. */
   var signedIn=String(st.driver||"").trim();
-  if(signedIn){
+  /* THE LOOK (v1.238.0): the name is in the bar at the top of this screen,
+     so the line is gone. "Not you?" stays reachable from the hub. */
+  if(false && signedIn){
     html+='<p class="stop-who">Signed in as <b>'+esc(signedIn)+'</b> · '+
           '<button type="button" class="stop-notme" id="stopNotMe">Not you?</button></p>';
   }
@@ -9037,7 +9125,7 @@ function rotaPaintStops(){
             (rt===onDuty?' is-mine':'')+'" type="button" '+
             'data-stoproute="'+esc(rt)+'">'+esc(rt)+
             (rt===onDuty?'<span class="stop-tabmine">'+esc(yoursWhen())+'</span>':'')+
-            '<small>'+(n===null?'Times only':(n? n+(n===1?' person':' people'):'Nobody booked'))+
+            '<small>'+(n===null?'Times only':(n? n+' booked':'Nobody booked'))+
             '</small></button>';
     });
     html+='</div>';
@@ -9074,7 +9162,7 @@ function rotaPaintStops(){
   html+='<p class="stop-sum"><b>'+esc(route)+' Liverpool</b> \u00B7 '+list.length+' stops'+
         (showCounts
           ? ' \u00B7 '+(seatsOn(route)
-              ? '<b>'+activeOn(route)+'</b> with people, <b>'+seatsOn(route)+'</b> booked'+
+              ? '<b>'+seatsOn(route)+'</b> booked'+
                 /* Out of how many. Only when a bus is known for the day, and
                    only as a fact — a full bus is his judgement to make at the
                    kerb, not the app's to announce. */
@@ -9086,7 +9174,7 @@ function rotaPaintStops(){
                    ? ' of <b>'+sumSeats+'</b>'+
                      (sumReg ? ' on <b>'+esc(sumReg)+'</b>' : '')
                    : '')
-              : 'nobody booked yet')
+              : 'Nobody booked')
           : '')+
         (onDuty===route
           ? '<span class="stop-yours">'+esc(yoursWhen())+'</span>'
@@ -9308,8 +9396,8 @@ function rotaPaintStops(){
                  (Asim, 15 Nov 2026): beside the name it crowded it. */
               (function(){
                 var go = s.postcode && nextStop && s.id===nextStop.id && (s.where || mapHref(s));
-                var cnt = (n===null?'':'<span class="stop-n'+(n?' has':'')+'">'+
-                   (n? (n+(n===1?' person':' people')+' booked') : 'Nobody booked')+'</span>');
+                /* THE LOOK (v1.238.0): "2 booked", and nothing on an empty stop. */
+                var cnt = (!n?'':'<span class="stop-n has">'+n+' booked</span>');
                 if(!go) return (s.postcode ? '<span class="stop-pc">'+esc(s.postcode)+'</span>' : '')+cnt;
                 return '<span class="stop-line">'+cnt+
                   '<a class="stop-go" href="'+esc(mapHref(s))+'" '+
@@ -9368,8 +9456,7 @@ function rotaPaintStops(){
               stopTimeHtml({ id:"t2|"+x.id, time:x.at||x.time }, null, n2, dayPlanned, !!view.started)+
               '<span class="stop-name">'+esc(x.stop)+
                 (full&&full.postcode ? '<span class="stop-pc">'+esc(full.postcode)+'</span>' : '')+
-                (n2===null?'':'<span class="stop-n'+(n2?' has':'')+'">'+
-                  (n2? (n2+(n2===1?' person':' people')+' booked') : 'Nobody booked')+'</span>')+
+                (!n2?'':'<span class="stop-n has">'+n2+' booked</span>')+
               '</span></div>';
     });
     if(sp3.arr && arr[0]){

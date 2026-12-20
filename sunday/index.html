@@ -19,7 +19,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="Sunday Bus">
-<!-- BUILD v1.237.0 · keep in step with CACHE in sw.js and APP_VERSION in the
+<!-- BUILD v1.238.0 · keep in step with CACHE in sw.js and APP_VERSION in the
      driver app. Up here so a raw fetch of this file answers "which copy is
      live?" without running a line of it. -->
 <title>Sunday Bus · RCCG Dominion Assembly Liverpool</title>
@@ -149,7 +149,7 @@
   --dead-ink:#FFFFFF;            /* the label on a disabled Confirm */
 
   color-scheme:light;
-  --r:10px;--tap:56px;
+  --r:12px;--tap:56px;
   /* The top safe area and 40px more: a phone added to the Home Screen before
      v1.138.0 still draws the page under the clock, and iOS 26 frosts that
      strip and about 40px below it. New installs keep the status bar apart,
@@ -207,9 +207,9 @@ html[data-theme="green"]{ --steel:#00923F;--paper:#F2F6F3;--accent-ink:#007A35; 
 /* The picker. Four words at the foot of the page, in the same shape as the
    route tabs, so it is not a new kind of control. */
 .themes{display:flex;gap:6px;justify-content:center;flex-wrap:wrap;margin:16px 0 4px}
-.themes button{min-height:32px;padding:0 11px;border:1.5px solid var(--hair);
+.themes button{min-height:32px;padding:0 11px;border:1px solid var(--hair);
   border-radius:16px;background:var(--card);color:var(--muted);
-  font:inherit;font-size:12px;font-weight:600;letter-spacing:.04em}
+  font:inherit;font-size:12px;font-weight:600;letter-spacing:.01em}
 .themes button.on{background:var(--steel);border-color:var(--steel);color:var(--on-accent)}
 
 body{background:var(--paper);color:var(--ink);
@@ -219,14 +219,15 @@ body{background:var(--paper);color:var(--ink);
 button{font:inherit;color:inherit;cursor:pointer;border:none;background:none}
 .wrap{max-width:640px;margin:0 auto}
 
-.brand{display:flex;align-items:center;gap:10px;margin-bottom:18px}
-.brand img{width:34px;height:34px;flex:none}
+.brand{display:flex;align-items:center;gap:12px;margin-bottom:6px}
+.brand img{width:40px;height:40px;flex:none}
+.brand h1{margin:0;font-size:34px;line-height:1}
 .brand-txt b{display:block;font-size:15px;font-weight:600;line-height:1.2}
-.brand-txt span{display:block;font-family:"Barlow Condensed",sans-serif;font-size:12px;
-  font-weight:600;letter-spacing:.11em;text-transform:uppercase;color:var(--muted)}
+.brand-txt span{display:block;font-family:"IBM Plex Sans",system-ui,sans-serif;font-size:13px;
+  font-weight:600;letter-spacing:.01em;text-transform:none;color:var(--muted)}
 
-.eyebrow{font-family:"Barlow Condensed",sans-serif;font-size:13px;font-weight:600;
-  letter-spacing:.11em;text-transform:uppercase;color:var(--muted);margin:0 0 3px}
+.eyebrow{font-family:"IBM Plex Sans",system-ui,sans-serif;font-size:13px;font-weight:600;
+  letter-spacing:.01em;text-transform:none;color:var(--muted);margin:0 0 3px}
 h1{font-family:"Barlow Condensed",sans-serif;font-size:36px;font-weight:700;
   line-height:1.03;margin:0 0 3px;letter-spacing:.005em}
 /* See the comment on .live-head in the markup for what is in here and why.
@@ -250,7 +251,7 @@ h1{font-family:"Barlow Condensed",sans-serif;font-size:36px;font-weight:700;
    so a screen reader and a long press both say what it does. */
 .alertbtn{display:inline-flex;align-items:center;justify-content:center;
   flex:0 0 auto;width:40px;height:40px;padding:0;margin:0;
-  border:1px solid var(--hair);border-radius:10px;background:transparent;
+  border:1px solid var(--hair);border-radius:12px;background:transparent;
   color:var(--muted);cursor:pointer;-webkit-tap-highlight-color:transparent}
 .alertbtn svg{width:20px;height:20px;display:block}
 .alertbtn:active{transform:translateY(1px)}
@@ -297,7 +298,7 @@ h1{font-family:"Barlow Condensed",sans-serif;font-size:36px;font-weight:700;
    7.3 to 1 wherever it lands. */
 .tab-room{display:block;width:-moz-fit-content;width:fit-content;
   margin:4px auto 0;padding:1px 8px 2px;
-  border-radius:999px;font-size:12px;font-weight:700;letter-spacing:.04em;
+  border-radius:999px;font-size:12px;font-weight:700;letter-spacing:.01em;
   background:var(--warn);color:var(--chip-ink)}
 .tab-room.is-full{background:var(--stop);color:var(--chip-ink)}
 .room-low{color:var(--warn)}
@@ -307,7 +308,7 @@ h1{font-family:"Barlow Condensed",sans-serif;font-size:36px;font-weight:700;
 .tab{flex:1;min-height:48px;padding:9px 8px;border-radius:var(--r);
   border:1px solid var(--hair);background:var(--card);color:var(--ink);
   font-family:"Barlow Condensed",sans-serif;font-size:16px;font-weight:700;
-  letter-spacing:.06em;text-transform:uppercase;line-height:1.15}
+  letter-spacing:.01em;text-transform:none;line-height:1.15}
 .tab small{display:block;font-family:"IBM Plex Sans",sans-serif;font-size:11px;
   font-weight:500;letter-spacing:.02em;text-transform:none;color:var(--muted);margin-top:2px}
 .tab.is-active{background:var(--steel);border-color:var(--steel);color:var(--on-accent)}
@@ -341,16 +342,16 @@ h1{font-family:"Barlow Condensed",sans-serif;font-size:36px;font-weight:700;
 .stop-name{display:block;font-weight:600;line-height:1.3}
 .stop-pc{display:block;font-size:12px;color:var(--muted);margin-top:3px;
   font-variant-numeric:tabular-nums;letter-spacing:.02em}
-.stop-n{display:block;font-family:"Barlow Condensed",sans-serif;font-size:13px;font-weight:600;
-  letter-spacing:.05em;text-transform:uppercase;color:var(--muted);margin-top:5px}
+.stop-n{display:block;font-family:"IBM Plex Sans",system-ui,sans-serif;font-size:13px;font-weight:600;
+  letter-spacing:.01em;text-transform:none;color:var(--muted);margin-top:5px}
 .stop-n.has{color:var(--pass)}
 .tick{flex:0 0 20px;font-weight:700;color:var(--pass);font-size:19px;line-height:1.25}
 /* Watching, not collected: quieter, and never the colour of a finished thing. */
 .tick-watch{color:var(--muted);font-size:13px}
 .stop-arrival{opacity:.85}
 
-.group-label{font-family:"Barlow Condensed",sans-serif;font-size:13px;font-weight:700;
-  letter-spacing:.09em;text-transform:uppercase;color:var(--muted);margin:20px 0 7px}
+.group-label{font-family:"IBM Plex Sans",system-ui,sans-serif;font-size:13px;font-weight:700;
+  letter-spacing:.01em;text-transform:none;color:var(--muted);margin:20px 0 7px}
 
 /* ---------- seats ---------- */
 .seats{background:var(--card);border:1px solid var(--hair);border-radius:var(--r);
@@ -374,7 +375,7 @@ h1{font-family:"Barlow Condensed",sans-serif;font-size:36px;font-weight:700;
   font-variant-numeric:tabular-nums;color:var(--ink)}
 
 /* ---------- notices ---------- */
-.note{border-radius:9px;padding:12px 13px;font-size:14px;line-height:1.5;margin:0 0 14px}
+.note{border-radius:12px;padding:12px 13px;font-size:14px;line-height:1.5;margin:0 0 14px}
 .note b{font-weight:600}
 .note-warn{background:var(--warn-bg);border:1px solid var(--warn-line)}
 .note-go{background:var(--pass-bg);border:1px solid var(--pass-line)}
@@ -389,7 +390,7 @@ h1{font-family:"Barlow Condensed",sans-serif;font-size:36px;font-weight:700;
 .bar-btns{display:flex;gap:8px}
 .btn{flex:1;min-height:var(--tap);padding:14px 12px;border-radius:var(--r);
   font-family:"Barlow Condensed",sans-serif;font-size:17px;font-weight:700;
-  letter-spacing:.06em;text-transform:uppercase}
+  letter-spacing:.01em;text-transform:none}
 .btn:focus-visible{outline:3px solid var(--steel);outline-offset:2px}
 .btn-main{background:var(--steel);color:var(--on-accent)}
 .btn-main:disabled{background:var(--dead);color:var(--dead-ink);cursor:default}
@@ -430,7 +431,7 @@ h1{font-family:"Barlow Condensed",sans-serif;font-size:36px;font-weight:700;
   align-items:flex-end;justify-content:center}
 .ask.is-on{display:flex}
 .ask-sheet{width:min(640px,100%);background:var(--paper);color:var(--ink);
-  border-radius:14px 14px 0 0;max-height:92vh;overflow:auto;
+  border-radius:16px 16px 0 0;max-height:92vh;overflow:auto;
   padding:18px calc(16px + var(--safe-r)) calc(20px + var(--safe-b)) calc(16px + var(--safe-l))}
 .ask-sheet h2{font-family:"Barlow Condensed",sans-serif;font-size:27px;font-weight:700;
   line-height:1.06;margin:0 0 14px;letter-spacing:.005em}
@@ -439,8 +440,8 @@ h1{font-family:"Barlow Condensed",sans-serif;font-size:36px;font-weight:700;
    zooms the whole page the moment the caret lands in it. */
 ::placeholder{color:var(--muted);opacity:.6}
 .ask-input{width:100%;min-height:var(--tap);border-radius:var(--r);
-  border:1.5px solid var(--hair);background:var(--card);color:var(--ink);
-  font:inherit;font-size:22px;font-weight:600;letter-spacing:.1em;text-align:center;
+  border:1px solid var(--hair);background:var(--card);color:var(--ink);
+  font:inherit;font-size:22px;font-weight:600;letter-spacing:.01em;text-align:center;
   font-variant-numeric:tabular-nums;padding:10px 12px;-webkit-appearance:none}
 .ask-input:focus{outline:3px solid var(--steel);outline-offset:1px}
 .ask-input.is-ok{border-color:var(--pass);box-shadow:0 0 0 1px var(--pass) inset}
@@ -451,7 +452,7 @@ h1{font-family:"Barlow Condensed",sans-serif;font-size:36px;font-weight:700;
 .ask-line{margin:-4px 0 0;font-size:15px;line-height:1.45;color:var(--ink)}
 .ask-line:empty{display:none}
 .ask-btns .btn{flex:1}
-@media (min-width:641px){.ask{align-items:center}.ask-sheet{border-radius:14px;max-height:86vh}}
+@media (min-width:641px){.ask{align-items:center}.ask-sheet{border-radius:16px;max-height:86vh}}
 
 /* The toast sat on --ink, which is the colour of TEXT, not a surface. In a
    light theme those happen to look the same: ink is nearly black, so a
@@ -470,15 +471,15 @@ h1{font-family:"Barlow Condensed",sans-serif;font-size:36px;font-weight:700;
    takes the right one, rather than floating in the middle of nothing on the
    screens where the bar is gone. */
 .totop{position:fixed;right:calc(14px + var(--safe-r));bottom:calc(20px + var(--safe-b));
-  z-index:65;width:48px;height:48px;border-radius:50%;
+  z-index:65;width:42px;height:42px;border-radius:50%;opacity:.92;
   background:var(--steel);color:var(--on-accent);border:0;
-  font-size:20px;line-height:1;box-shadow:0 3px 12px rgba(20,25,32,.34);
+  font-size:18px;line-height:1;box-shadow:0 2px 8px rgba(20,25,32,.22);
   display:none;align-items:center;justify-content:center;cursor:pointer}
 .totop.is-on{display:flex}
 .totop.above-bar{bottom:calc(104px + var(--safe-b))}
 .totop:focus-visible{outline:3px solid var(--steel);outline-offset:3px}
 .toast{position:fixed;left:50%;bottom:calc(112px + var(--safe-b));transform:translateX(-50%) translateY(14px);
-  background:var(--steel);color:var(--on-accent);padding:11px 16px;border-radius:9px;font-size:14px;
+  background:var(--steel);color:var(--on-accent);padding:11px 16px;border-radius:12px;font-size:14px;
   opacity:0;pointer-events:none;transition:.25s;z-index:90;max-width:90vw;text-align:center}
 .toast.is-on{opacity:1;transform:translateX(-50%) translateY(0)}
 .toast.bad{background:var(--stop);color:var(--chip-ink);font-weight:700}
@@ -496,17 +497,17 @@ h1{font-family:"Barlow Condensed",sans-serif;font-size:36px;font-weight:700;
 .callbtn{display:inline-flex;align-items:center;justify-content:center;
   margin-top:11px;min-height:46px;padding:0 16px;
   background:var(--paper);color:var(--ink);
-  border:1px solid var(--hair);border-radius:8px;text-decoration:none;
+  border:1px solid var(--hair);border-radius:12px;text-decoration:none;
   font-family:"Barlow Condensed",sans-serif;font-weight:700;font-size:17px;
-  letter-spacing:.05em;text-transform:uppercase}
+  letter-spacing:.01em;text-transform:none}
 .callbtn:active{transform:translateY(1px)}
 /* Inside a tinted panel the fill flips, or it would vanish into the tint. */
 .live-go .callbtn,.live-warn .callbtn,.note-warn .callbtn,.note-go .callbtn{background:var(--card)}
 .live-go .callbtn{color:var(--pass);border-color:var(--pass-line)}
 .live-warn .callbtn,.note-warn .callbtn{color:var(--warn);border-color:var(--warn-line)}
-.live{border-radius:9px;padding:13px 14px;margin:0 0 14px;border:1px solid var(--hair);background:var(--card)}
-.live-eyebrow{font-family:"Barlow Condensed",sans-serif;font-size:12px;font-weight:700;
-  letter-spacing:.11em;text-transform:uppercase;color:var(--muted);margin:0 0 4px}
+.live{border-radius:12px;padding:13px 14px;margin:0 0 14px;border:1px solid var(--hair);background:var(--card)}
+.live-eyebrow{font-family:"IBM Plex Sans",system-ui,sans-serif;font-size:13px;font-weight:700;
+  letter-spacing:.01em;text-transform:none;color:var(--muted);margin:0 0 4px}
 .live-big{font-family:"Barlow Condensed",sans-serif;font-size:30px;font-weight:700;
   line-height:1.05;margin:0 0 3px;color:var(--accent-ink)}
 .live-sub{margin:0;font-size:13px;color:var(--muted);line-height:1.5}
@@ -535,7 +536,7 @@ h1{font-family:"Barlow Condensed",sans-serif;font-size:36px;font-weight:700;
 /* Last thing on the page and the quietest. Nobody books a seat by reading
    it; it is there for the one morning somebody has to ask which copy a phone
    is running, and answering that from a screenshot beats asking. */
-.foot-ver{display:block;margin-top:12px;font-size:11px;letter-spacing:.07em;color:var(--faint);
+.foot-ver{display:block;margin-top:12px;font-size:11px;letter-spacing:.01em;color:var(--faint);
   line-height:1.7}
 .foot-ver .vpart{white-space:nowrap}
 
@@ -543,8 +544,8 @@ h1{font-family:"Barlow Condensed",sans-serif;font-size:36px;font-weight:700;
    Steps and nothing else. Which phone somebody is holding decides which
    list is open; the other two are behind a fold for the morning somebody is
    reading them out to a person standing next to them. */
-.how-lab{font-family:"Barlow Condensed",sans-serif;font-size:12px;font-weight:700;
-  letter-spacing:.11em;text-transform:uppercase;color:var(--muted);margin:0 0 11px}
+.how-lab{font-family:"IBM Plex Sans",system-ui,sans-serif;font-size:13px;font-weight:700;
+  letter-spacing:.01em;text-transform:none;color:var(--muted);margin:0 0 11px}
 .how-steps{list-style:none;margin:0;padding:0}
 .how-steps li{display:flex;gap:11px;align-items:flex-start;margin:0 0 13px;
   font-size:14px;line-height:1.5}
@@ -554,7 +555,7 @@ h1{font-family:"Barlow Condensed",sans-serif;font-size:36px;font-weight:700;
   color:var(--on-accent);font-size:12px;font-weight:700;line-height:1;
   display:flex;align-items:center;justify-content:center;margin-top:1px}
 .how-note{font-size:13px;line-height:1.5;background:var(--warn-bg);
-  border:1px solid var(--warn-line);border-radius:9px;padding:10px 12px;margin:0 0 14px}
+  border:1px solid var(--warn-line);border-radius:12px;padding:10px 12px;margin:0 0 14px}
 .how-more{margin-top:15px;border-top:1px solid var(--hair);padding-top:4px}
 .how-more summary{font-size:13px;font-weight:600;color:var(--muted);padding:8px 0;cursor:pointer}
 .how-more summary::-webkit-details-marker{color:var(--muted)}
@@ -588,6 +589,55 @@ h1{font-family:"Barlow Condensed",sans-serif;font-size:36px;font-weight:700;
   }
   .upright b{font-size:20px;line-height:1.3;letter-spacing:.01em}
 }
+
+
+/* The bus on a line (v1.238.0). */
+.lk-route{position:relative;height:28px;margin:12px 6px 4px}
+.lk-route::before{content:"";position:absolute;left:0;right:0;top:13px;height:3px;border-radius:3px;background:var(--hair)}
+.lk-fill{position:absolute;left:0;top:13px;height:3px;border-radius:3px;background:var(--steel)}
+.lk-dot{position:absolute;top:9px;width:11px;height:11px;margin-left:-5.5px;border-radius:50%;background:var(--card);border:2px solid var(--hair)}
+.lk-dot.is-done{background:var(--steel);border-color:var(--steel)}
+.lk-dot.is-mine{width:15px;height:15px;margin-left:-7.5px;top:7px;border:3px solid var(--pass);background:var(--card)}
+.lk-dot.lk-church{border-radius:3px;border-color:var(--steel)}
+.lk-bus{position:absolute;top:0;width:26px;height:26px;margin-left:-13px;border-radius:50%;background:var(--steel);
+  color:var(--on-accent);display:flex;align-items:center;justify-content:center;box-shadow:0 2px 6px rgba(0,0,0,.25)}
+.lk-bus svg{width:16px;height:16px;fill:currentColor}
+.lk-bus .lk-win{fill:var(--steel)}
+/* ==================================================================
+   THE LOOK (v1.238.0, Asim, 20 Dec 2026). One layer, the same in all
+   three apps: the app's own colour on every theme, three corner sizes
+   (6px small, 12px cards and buttons, round chips), sentence case,
+   and a quiet feel: taps press, screens rise, sheets slide up, ticks
+   draw. Every effect is under a quarter of a second and none of it
+   runs on a phone set to reduce motion.
+   ================================================================== */
+html[data-theme="light"]{--steel:#007A35;--accent-ink:#007A35}
+html[data-theme="dark"]{--steel:#0B7A3B}
+button,.btn,a{-webkit-tap-highlight-color:transparent}
+@keyframes lk-rise{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+@keyframes lk-up{from{transform:translateY(40px);opacity:.4}to{transform:none;opacity:1}}
+@keyframes lk-fade{from{opacity:0}to{opacity:1}}
+@keyframes lk-tick{from{stroke-dashoffset:24}to{stroke-dashoffset:0}}
+@keyframes lk-pop{0%{transform:scale(.6);opacity:0}70%{transform:scale(1.08);opacity:1}100%{transform:scale(1)}}
+@keyframes lk-shimmer{from{background-position:-240px 0}to{background-position:240px 0}}
+.lk-skel{display:block;border-radius:12px;min-height:64px;margin:0 0 10px;
+  background:linear-gradient(90deg,var(--hair) 0,var(--card) 50%,var(--hair) 100%) 0 0/480px 100% var(--hair);opacity:.55}
+.lk-tick{display:inline-flex;align-items:center;justify-content:center;width:44px;height:44px;border-radius:50%;
+  background:var(--steel);color:var(--on-accent);flex:none}
+.lk-tick svg{width:24px;height:24px}
+.lk-tick-s{width:26px;height:26px;margin-right:8px;vertical-align:-7px;display:inline-flex}.lk-tick-s svg{width:15px;height:15px}
+.lk-tick path{fill:none;stroke:currentColor;stroke-width:3;stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:24}
+@media (prefers-reduced-motion:no-preference){
+  button,.btn,[role="button"]{transition:transform .12s ease,background-color .15s ease,border-color .15s ease,color .15s ease}
+  button:active:not(:disabled),.btn:active,[role="button"]:active{transform:scale(.97)}
+  .screen.is-on{animation:lk-rise .22s ease-out}
+  .is-on>.rota-sheet,.is-on>.sheet,.is-on>.modal-card,.is-on>.ask{animation:lk-up .24s cubic-bezier(.2,.8,.2,1)}
+  .lk-skel{animation:lk-shimmer 1.2s linear infinite}
+  .lk-tick{animation:lk-pop .32s ease-out}
+  .lk-tick path{animation:lk-tick .3s .12s ease-out both}
+  .lk-in{animation:lk-fade .2s ease-out}
+}
+
 </style>
 
 <script>
@@ -618,14 +668,11 @@ h1{font-family:"Barlow Condensed",sans-serif;font-size:36px;font-weight:700;
          than no logo at all. -->
     <img src="../logo.png" alt="" id="brandLogo"
          onerror="if(this.dataset.tried){this.style.display='none';}else{this.dataset.tried=1;this.src='logo.png';}">
-    <span class="brand-txt">
-      <b>RCCG Dominion Assembly</b>
-      <span>Liverpool · Transport</span>
-    </span>
+    <!-- THE LOOK (v1.238.0, Asim, 20 Dec 2026): one line, logo and name.
+         The church name, "Liverpool · Transport" and "Getting you to Church"
+         took a third of the screen before the first stop. -->
+    <h1>Sunday Bus</h1>
   </div>
-
-  <p class="eyebrow">Getting you to Church</p>
-  <h1>Sunday Bus</h1>
   <!-- Frozen while the timetable scrolls underneath.
 
        The closing time and the live panel are the two things somebody at a
@@ -665,7 +712,7 @@ h1{font-family:"Barlow Condensed",sans-serif;font-size:36px;font-weight:700;
     <div id="live"></div>
     <div id="alerts"></div>
   </div>
-  <div id="body"><p class="lede">Loading the stops…</p></div>
+  <div id="body"><p class="lede">Loading the stops…</p><span class="lk-skel"></span><span class="lk-skel"></span><span class="lk-skel"></span></div>
 
   <p class="foot" id="foot"></p>
 
@@ -763,7 +810,7 @@ h1{font-family:"Barlow Condensed",sans-serif;font-size:36px;font-weight:700;
    Bump alongside CACHE in sw.js and APP_VERSION in the driver app. All three
    are one number. It is also in a comment in the head of this file, so it can
    be read from the raw source without running anything. */
-var PAGE_VERSION = "v1.237.0";
+var PAGE_VERSION = "v1.238.0";
 
 /* THE OTHER TWO NUMBERS, so all three read at one glance and nobody has to
    open the spreadsheet to find the third.
@@ -1728,7 +1775,7 @@ function paintAlerts(){
 
   /* The line stays under the panel whatever ALERT_POPUP is set to. It is the
      way back for anybody who tapped Not now, and it costs one line. */
-  box.innerHTML = line("pushOn", MINE_BOOKED ? "Tell me when the bus is near" : "Turn on bus alerts");
+  box.innerHTML = line("pushOn", "Turn on alerts");
   if($("pushOn")) $("pushOn").addEventListener("click", pushTurnOn);
 }
 
@@ -2020,7 +2067,7 @@ function alertAskMaybe(){
                                      : MINE_BOOKED ? "Your seat" : prettyDate(DATE);
     $("alertAskTitle").textContent = needsHome
       ? "Add this page to your Home Screen"
-      : MINE_BOOKED ? "Tell you when the bus is near?" : "Turn on bus alerts?";
+      : "Turn on alerts?";
     /* What they hold, or the prompt to book. Nothing after the cutoff for
        somebody with no seat, because there is nothing left to book. */
     $("alertAskLine").textContent = alertAskWords(seatAt);
@@ -2113,6 +2160,48 @@ function liveAgeStart(){
    coordinator stands in its place. */
 function waHidden(){
   return !!(live && (live.started || live.ended || live.trip===2));
+}
+/* THE BUS ON A LINE (v1.238.0, Asim, 20 Dec 2026). Church, the booked
+   stops in order, Church again: dots, filled once marked, your own stop
+   ringed, and the bus between the last stop marked and the next. No words.
+   It glides to its new place when a stop is marked. */
+var lkBusAt = null;
+function routeStrip(){
+  if(!live || live.live===false || !live.started || !live.route) return "";
+  if(live.mine==="ended" || live.bus==="notstarted" || live.bus==="done" || live.bus==="ended") return "";
+  if(live.church && (live.church.state==="at" || live.church.state==="done")) return "";
+  var t2 = live.trip===2;
+  var pts = STOPS.filter(function(s){
+    return s.route===live.route && !s.depart && !s.arrival && (!!s.trip2===t2) &&
+           ((COUNTS[s.id]||0)>0 || s.stop===live.stop);
+  });
+  if(!pts.length) return "";
+  var done = live.done || {}, last = 0;
+  pts.forEach(function(s, i){ if(done[s.id]) last = i+1; });
+  if(live.mine==="church" || live.bus==="church") last = pts.length;
+  var n = pts.length+1, at = Math.min(100, (last+0.5)/n*100);
+  var dots = '<span class="lk-dot is-done" style="left:0"></span>';
+  pts.forEach(function(s, i){
+    dots += '<span class="lk-dot'+(done[s.id]?' is-done':'')+(s.stop===live.stop?' is-mine':'')+
+            '" style="left:'+((i+1)/n*100).toFixed(2)+'%"></span>';
+  });
+  dots += '<span class="lk-dot lk-church" style="left:100%"></span>';
+  return '<div class="lk-route" aria-hidden="true" data-at="'+at.toFixed(2)+'">'+
+           '<span class="lk-fill" style="width:'+at.toFixed(2)+'%"></span>'+dots+
+           '<span class="lk-bus" style="left:'+at.toFixed(2)+'%"><svg viewBox="0 0 24 24">'+
+           '<rect x="4" y="4" width="16" height="13" rx="3"/><rect x="6.5" y="6.5" width="11" height="4.5" rx="1" class="lk-win"/>'+
+           '<circle cx="8" cy="19" r="1.8"/><circle cx="16" cy="19" r="1.8"/></svg></span>'+
+         '</div>';
+}
+function glideBus(){
+  var r = document.querySelector("#live .lk-route"), b = r && r.querySelector(".lk-bus");
+  if(!b){ lkBusAt = null; return; }
+  var now = Number(r.getAttribute("data-at"));
+  var calm = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  if(lkBusAt!==null && lkBusAt!==now && !calm && b.animate){
+    b.animate([{left:lkBusAt+"%"},{left:now+"%"}], {duration:900, easing:"cubic-bezier(.4,0,.2,1)"});
+  }
+  lkBusAt = now;
 }
 function paintLive(){
   var box=$("live");
@@ -2214,7 +2303,7 @@ function paintLive(){
     sub = wasEmpty
       ? "Nobody was waiting at "+esc(live.stop)+". "+turnTo("Still there?")
       : atChurch ? ""
-      : "The bus has been to "+esc(live.stop)+". "+turnTo("Not on it?");
+      : turnTo("Not on it?");
   } else if(live.mine==="church"){
     /* Skipped, and the driver chose Go to Church (v1.196.0, Asim). */
     head="The bus is on its way to Church";
@@ -2270,18 +2359,19 @@ function paintLive(){
     cls=close ? "live-go live-now" : "";
     head=close ? "Be at your stop"
        : (live.minutes+" min");
-    sub=(close && live.minutes>=0 ? "The bus is a minute or two away. " : "")+
-        "About <b>"+esc(live.etaWords)+"</b> at "+esc(live.stop)+
-        " \u00B7 "+scheduleWords(live.offset)+
+    /* THE LOOK (v1.238.0): two short lines, no sentences. The stop is in
+       the eyebrow and on the strip below. */
+    sub=(close && live.minutes>=0 ? "A minute or two away. " : "")+
+        "About <b>"+esc(live.etaWords)+"</b> \u00B7 "+scheduleWords(live.offset)+
         /* Where it actually is: the thing people open a map for, answered
            without putting a driver's position on a public page. "Left"
            rather than "is at", because that is what the tap means: he marks
            a stop as he pulls away from it. */
         (live.lastStop
-          ? ". Left "+esc(live.lastStop)+
-            (live.lastAtWords? " "+esc(live.lastAtWords) : "")+"."
-          : ". Left Church"+
-            (live.startedAtWords? " "+esc(live.startedAtWords) : "")+".");
+          ? "<br>Left "+esc(live.lastStop)+
+            (live.lastAtWords? " "+esc(live.lastAtWords) : "")
+          : "<br>Left Church"+
+            (live.startedAtWords? " "+esc(live.startedAtWords) : ""));
   } else if(live.mine==="ended"){
     head="The bus has finished its run";
     /* The coordinator, and only the coordinator. The bus is parked at church
@@ -2334,6 +2424,7 @@ function paintLive(){
     '<p class="live-big">'+head+'</p>'+
     (churchLine ? '<p class="live-church" id="liveChurch">'+churchLine+'</p>' : '')+
     (sub ? '<p class="live-sub">'+sub+'</p>' : '')+
+    routeStrip()+
     callBtn+
     (live.watching
       ? '<p class="live-sub" style="margin-top:8px">'+
@@ -2371,6 +2462,7 @@ function paintLive(){
        release after it. */
     '';
   paintStamp();
+  glideBus();
 
   liveAgeStart();
   if($("watchOff")) $("watchOff").addEventListener("click",function(){
@@ -2634,7 +2726,11 @@ function paint(){
          Both numbers are now on screen at once and neither has to be worked
          out from the other. */
       var mineSeats = (booked.seats||1);
-      mineNote = '<div class="note note-go"><b>You are booked.</b> '+
+      /* The tick draws once, on the paint after Confirm (v1.238.0), and
+         never on the polls after it. */
+      var tk = lkJustBooked ? '<span class="lk-tick lk-tick-s" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span>' : '';
+      lkJustBooked = false;
+      mineNote = '<div class="note note-go">'+tk+'<b>You are booked.</b> '+
                  mineSeats+(mineSeats===1?' seat':' seats')+'.</div>';
     }
     /* There is nothing to warn about now. A booking belongs to a number, the
@@ -2650,7 +2746,7 @@ function paint(){
       var n=seatsOn(rt), room=seatsWords(rt);
       html+='<button class="tab'+(rt===route?' is-active':'')+'" type="button" role="tab" '+
             'aria-selected="'+(rt===route)+'" data-route="'+esc(rt)+'">'+esc(rt)+
-            '<small>'+(n? n+(n===1?' person':' people') : 'Nobody yet')+
+            '<small>'+(n? n+' booked' : 'Nobody booked')+
             (room? '<b class="tab-room'+(/full/i.test(room)?' is-full':'')+'">'+esc(room)+'</b>' : '')+
             '</small></button>';
     });
@@ -2676,11 +2772,10 @@ function paint(){
   var active=activeOn(route), total=seatsOn(route);
   var roomNow = seatsWords(route);
   if(!off){
+    /* THE LOOK (v1.238.0): one short line. The tab above already carries
+       the count and Bus full, so neither is said twice. */
     html+='<p class="summary"><b>'+esc(route)+' Liverpool</b> · '+mine.length+' stops · '+
-          (total? '<b>'+active+'</b> with people, <b>'+total+'</b> booked'
-                : 'nobody booked yet')+
-          (roomNow? ' · <b class="'+(/full/i.test(roomNow)?'room-full':'room-low')+'">'+
-                    esc(roomNow)+'</b>' : '')+'</p>';
+          (total? '<b>'+total+'</b> booked' : 'Nobody booked')+'</p>';
   }
   /* Said once, under the line that carries the number, and only when it is
      actually full.
@@ -2737,9 +2832,11 @@ function paint(){
             '<span class="'+stopTimeClass(s)+'">'+esc(s.time)+'</span>'+
             '<span class="stop-body">'+
               '<span class="stop-name">'+esc(s.stop)+'</span>'+
-              (s.postcode?'<span class="stop-pc">'+esc(s.postcode)+'</span>':'')+
-              '<span class="stop-n'+(n?' has':'')+'">'+
-                (n? n+(n===1?' person':' people')+' booked' : 'Nobody booked yet')+'</span>'+
+              /* THE LOOK (v1.238.0): the postcode on your own stop only, and
+                 a count only where somebody is booked. Eight cards saying
+                 "Nobody booked yet" were most of the list. */
+              (s.postcode&&on?'<span class="stop-pc">'+esc(s.postcode)+'</span>':'')+
+              (n?'<span class="stop-n has">'+n+' booked</span>':'')+
             '</span>'+
             /* A tick means done. Before the cutoff that is exactly right:
                the stop is booked, the job is finished.
@@ -3490,11 +3587,13 @@ function applySaved(out){
   paint();
 }
 
+var lkJustBooked = false;
 function saveNow(){
   var first = !booked;
   $("save").innerHTML='<span class="spin"></span>';
   send({ date:DATE, ref:REF, pid:PID, phone:PHONE, stopId:chosen, seats:seats }, function(out){
     $("save").textContent="Confirm";
+    lkJustBooked = first;
     applySaved(out);
     toast(first ? "Booked." : "Changed.");
   });
