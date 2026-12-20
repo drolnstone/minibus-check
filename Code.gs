@@ -47,7 +47,7 @@
    script the copy I last pasted? Both apps print it beside their own.
 
    Reported by "Is everything working?" and stamped on every reply. */
-var SCRIPT_VERSION = "v1.163.0";
+var SCRIPT_VERSION = "v1.164.0";
 
 var TOKEN = "minibusapp";                   // must match config.js
 
@@ -3395,8 +3395,8 @@ function rotaPayload(fromKey, weeks) {
   }
 
   var drivers = readDrivers(ss);
-  var pattern = { north: primaryPattern(drivers, "North"),
-                  south: primaryPattern(drivers, "South") };
+  var pattern = { north: planPattern("North"),
+                  south: planPattern("South") };
   var requests = readLatestRequests(ss);
   var stops = readBusStops(ss);
   var written = readRotaRows(ss);
@@ -4171,8 +4171,7 @@ function pushToWorker() {
   });
 
   var drivers = readDrivers(ss).map(function (d) {
-    return { name: d.name, role: d.role, route: d.route,
-             order: d.order, active: d.active,
+    return { name: d.name, role: d.role, active: d.active,
              /* The default PIN, from the phone number, one way and salted.
                 Empty for a driver with no phone number, which the live
                 server reads as "no default" rather than as a failure. */
@@ -4571,7 +4570,7 @@ function coordAppliedFind(id) {
 
 function coordDriversList(ss) {
   return readDriversFresh(ss).map(function (d) {
-    return { name: d.name, role: d.role, active: d.active, order: d.order, route: d.route,
+    return { name: d.name, role: d.role, active: d.active,
              email: d.email, phone: d.phone, hasPin: !!d.pin };
   });
 }
@@ -4587,11 +4586,10 @@ function driverRoleList(ss) {
   return roles;
 }
 
-/* One driver's row, changed or added. b: { name, add, set: { role, route,
-   active, order, email, phone } }, each one missing for no change. A new
+/* One driver's row, changed or added. b: { name, add, set: { role,
+   active, email, phone } }, each one missing for no change. A new
    phone number is a new default PIN, sent with the next push. */
-var DRIVER_FIELDS = [["role", "Role"], ["route", "Route"], ["active", "Active"], ["order", "Primary order"],
-                     ["email", "Email"], ["phone", "Phone"]];
+var DRIVER_FIELDS = [["role", "Role"], ["active", "Active"], ["email", "Email"], ["phone", "Phone"]];
 function coordDriver(ss, a, b, by) {
   var sh = ss.getSheetByName(DRIVERS_SHEET);
   if (!sh) return { done: true, ok: false, push: true, result: "There is no Drivers tab." };
@@ -4628,7 +4626,6 @@ function coordDriver(ss, a, b, by) {
     if (set[f[0]] === undefined || set[f[0]] === null) return;
     var v = set[f[0]];
     if (f[0] === "active") v = v === true || String(v).toUpperCase() === "YES" ? "YES" : "NO";
-    else if (f[0] === "order") v = Number(v) || 0;
     else v = safeText(String(v).trim());
     var col = dc[f[0]];
     var was = at1(cur, col);
@@ -7025,18 +7022,12 @@ function decorate(r, requests, buses) {
  * to make a four and a three meet is what makes this look hard, and nothing
  * anywhere needs them to.
  */
-function primaryPattern(drivers, route) {
-  route = route || "North";
-  var p = drivers.filter(function (d) { return d.active && d.order && d.route === route; })
-                 .sort(function (a, b) { return a.order - b.order; })
-                 .map(function (d) { return d.name; });
-  if (!p.length) {
-    p = SEED_DRIVERS.filter(function (d) { return d.order && (d.route || "North") === route; })
-                    .sort(function (a, b) { return a.order - b.order; })
-                    .map(function (d) { return d.name; });
-  }
-  /* Which route, so patternDriver can hand the Sunday to the rota plan. */
-  p.route = route;
+function planPattern(route) {
+  /* From v1.164.0 (Asim, 20 Dec 2026) the rota plan is the only source. The
+     old North/South running order from the Drivers tab is gone, so the list
+     is empty and patternDriver answers from the plan, or blank. */
+  var p = [];
+  p.route = route || "North";
   return p;
 }
 
@@ -7055,10 +7046,7 @@ function southDriver(d, pattern) {
 /**
  * Which pair of Rota columns a named driver sits in on a given row.
  *
- * Decided by the row first, because who is actually written against that
- * Sunday beats any general rule about which route someone belongs to. Only
- * if the name is nowhere on the row does it fall back to their Route column,
- * and to North if even that is unset.
+ * Decided by the row alone. A name that is nowhere on the row gets null.
  */
 function routeColumns(ss, rota, rRow, driver) {
   /* By heading. These were fixed numbers — South at 5 and 6 — which were the
@@ -7069,7 +7057,7 @@ function routeColumns(ss, rota, rRow, driver) {
   var NORTH = { scheduled: rc.north, cover: rc.northCover, route: "North" };
   var SOUTH = { scheduled: rc.south, cover: rc.southCover, route: "South" };
   var who = String(driver || "").trim();
-  if (!who) return NORTH;
+  if (!who) return null;
 
   try {
     var row = rota.getRange(rRow, 1, 1, rota.getLastColumn()).getValues()[0];
@@ -7078,9 +7066,9 @@ function routeColumns(ss, rota, rRow, driver) {
     if (at(rc.north) === who || at(rc.northCover) === who) return NORTH;
   } catch (err) {}
 
-  var found = null;
-  readDrivers(ss).forEach(function (d) { if (d.name === who) found = d; });
-  return (found && found.route === "South") ? SOUTH : NORTH;
+  /* Not on that Sunday at all: no route (v1.164.0). There is no home route
+     to fall back to any more; the caller says so or leaves it. */
+  return null;
 }
 
 /**
@@ -7276,9 +7264,8 @@ function coordRotaPlan(ss, a, b, by) {
 
 /* Both routes at once, since almost every caller wants the pair. */
 function bothPatterns(ss) {
-  var drivers = readDrivers(ss);
-  return { north: primaryPattern(drivers, "North"),
-           south: primaryPattern(drivers, "South") };
+  return { north: planPattern("North"),
+           south: planPattern("South") };
 }
 
 /** Which driver the repeating pattern puts on a given Sunday. */
@@ -7372,16 +7359,10 @@ function readDriversFresh(ss) {
       name: name,
       role: String(at1(r, c.role) || "").trim(),
       active: yes(at1(r, c.active)),
-      order: Number(at1(r, c.order)) || 0,
       /* The default PIN, from v1.103.0: the last four digits of Phone. There
          is no PIN column; a driver's own PIN is on the live server only. */
       pin: phoneDefaultPin(at1(r, c.phone)),
       email: String(at1(r, c.email) || "").trim(),
-      /* Blank counts as North. The route column did not exist until the South
-         run started, so every row written before then is a North row, and
-         reading blank as North means nobody has to go back and fill it in. */
-      route: (String(at1(r, c.route) || "").trim().toUpperCase().charAt(0) === "S")
-        ? "South" : "North",
       /* Set in the sheet, never in a file. A driver with no number has no
          WhatsApp button on the passenger page and, from v1.103.0, no default
          PIN, which the health check names. */
@@ -7617,7 +7598,10 @@ function stamp(sh, row, who) {
    read past; a heading renamed or deleted stops the script with a sentence
    naming it. driversHeaderWarning is the smoke alarm beside that: it repairs
    nothing, it only tells a human which heading has gone missing. */
-var DRIVERS_HEADERS = ["Name", "Role", "Active", "Primary order", "Email", "Route", "Phone"];
+/* Route and Primary order went in v1.164.0 (Asim, 20 Dec 2026): the rota
+   plan decides who drives where, so a driver has no home route. */
+var DRIVERS_HEADERS = ["Name", "Role", "Active", "Email", "Phone"];
+var DRIVERS_RETIRED = ["Route", "Primary order"];
 
 /* THE DEFAULT PIN, from v1.103.0, copied from the Ushers app's
    phoneDefaultPin: the last four digits of the phone number, or none with
@@ -7679,35 +7663,6 @@ function driversHeaderWarning(ss) {
   } catch (err) { return ""; }
 }
 
-/* Fills in Route for drivers we already know about, and only where the cell
-   is empty.
-
-   Anyone not in the built-in list is left blank on purpose. Guessing at a
-   name we do not recognise would be inventing a fact about a person. */
-function backfillRoutes(sh) {
-  var last = sh.getLastRow();
-  if (last < 2) return 0;
-
-  var known = {};
-  SEED_DRIVERS.forEach(function (d) { if (d.route) known[d.name] = d.route; });
-
-  var dc = colsSoft(sh, DRIVERS_SHEET);
-  if (!dc.name || !dc.route) return 0;
-  var names  = sh.getRange(2, dc.name, last - 1, 1).getValues();
-  var routes = sh.getRange(2, dc.route, last - 1, 1).getValues();
-  var filled = 0;
-
-  for (var i = 0; i < names.length; i++) {
-    if (String(routes[i][0] || "").trim()) continue;      // already answered
-    var r = known[String(names[i][0] || "").trim()];
-    if (!r) continue;                                     // not ours to guess
-    routes[i][0] = r;
-    filled++;
-  }
-  if (filled) { sh.getRange(2, dc.route, last - 1, 1).setValues(routes); memoDrop("drivers"); }
-  return filled;
-}
-
 /**
  * Puts the scheduled names back where the pattern says they should be, for
  * Sundays still to come.
@@ -7724,17 +7679,11 @@ function rebuildFutureRota() {
   var ss = SpreadsheetApp.getActiveSpreadsheet();
   var ui = SpreadsheetApp.getUi();
 
-  ensureDrivers(ss);                       // make sure Route is filled first
   var pattern = bothPatterns(ss);
 
   var plan = rotaPlan();
-  if (!plan && (pattern.north.length !== 4 || !pattern.south.length)) {
-    ui.alert("Check the Drivers tab first.\n\n" +
-             "North pattern: " + (pattern.north.join(", ") || "(empty)") + "\n" +
-             "South pattern: " + (pattern.south.join(", ") || "(empty)") + "\n\n" +
-             "If the North list is not the four North drivers, the Route column " +
-             "is not filled in and rebuilding now would just write the same " +
-             "wrong names back.");
+  if (!plan) {
+    ui.alert("No rota plan. Save one in the Coordinator App: Rota, Plan the rota.");
     return;
   }
 
@@ -9074,7 +9023,7 @@ function sampleDutyReminder() {
   var drivers = readDrivers(ss);
   var byDate = {};
   readRotaRows(ss).forEach(function (r) { byDate[r.date] = r; });
-  var north = primaryPattern(drivers, "North");
+  var north = planPattern("North");
 
   var sunday = sundayOf(new Date());
   var row = byDate[dateToKey(sunday)];
@@ -10817,20 +10766,12 @@ function ensureDrivers(ss) {
      at a fixed letter — the old version tested whether G and H happened to be
      empty, which is only ever true because nobody had put anything of their
      own there yet. */
-  var hadRoute = !!headerMap(sh)["Route"];
   var hadPhone = !!headerMap(sh)["Phone"];
   ensureCols(sh, DRIVERS_HEADERS);
+  dropRetiredDriverCols(sh);
   var dc = colsHard(sh, DRIVERS_SHEET);
 
   if (existing) {
-    if (!hadRoute) {
-      backfillRoutes(sh);
-      sh.getRange(1, dc.route).setNote(
-        "North or South. Blank counts as North, so rows written before the\n" +
-        "South route started keep working without being edited.");
-      pretty("Drivers Route dropdown", function () {
-        sh.getRange(2, dc.route, 199, 1).setDataValidation(pickRule(ROUTES)); });
-    }
     if (!hadPhone) sh.getRange(1, dc.phone).setNote(DRIVERS_PHONE_NOTE);
     /* The note as it stands (v1.160.0, audit 14 Dec 2026: it still said
        09:30 after bookings moved to close at 06:00). */
@@ -10842,17 +10783,10 @@ function ensureDrivers(ss) {
     SEED_DRIVERS.forEach(function (d) {
       sh.appendRow(driverRow(dc, Math.max(sh.getLastColumn(), DRIVERS_HEADERS.length), d));
     });
-    pretty("Drivers Route dropdown", function () {
-      sh.getRange(2, dc.route, 199, 1).setDataValidation(pickRule(ROUTES)); });
     sh.setColumnWidth(dc.name, 150);
     sh.setColumnWidth(dc.role, 160);
     pretty("Drivers Active dropdown", function () {
       sh.getRange(2, dc.active, 199, 1).setDataValidation(pickRule(YES_NO)); });
-    sh.getRange(1, dc.order).setNote(
-      "Number the repeating pattern here: 1, 2, 3, 4...\n" +
-      "Each route is numbered separately, so both start at 1.\n" +
-      "Leave blank for anyone who is not in the normal rotation.\n" +
-      "Anyone marked Active can still be picked to cover a Sunday.");
     sh.getRange(1, dc.active).setNote(
       "NO removes someone from the app and from every dropdown.\n" +
       "Sundays they have already driven are left alone.");
@@ -10874,9 +10808,19 @@ function driverRow(c, wide, d) {
   put(c.name,   d.name);
   put(c.role,   d.role);
   put(c.active, "YES");
-  put(c.order,  d.order);
-  put(c.route,  d.route);
   return row;
+}
+
+/* Route and Primary order taken off the Drivers tab (v1.164.0), by heading,
+   right to left so each column number still holds. Once gone, nothing. */
+function dropRetiredDriverCols(sh) {
+  var map = headerMap(sh);
+  var cols = DRIVERS_RETIRED.map(function (h) { return map[h] || 0; })
+                            .filter(function (c) { return c > 0; })
+                            .sort(function (a, b) { return b - a; });
+  cols.forEach(function (c) { sh.deleteColumn(c); });
+  if (cols.length) memoDrop("drivers");
+  return cols.length;
 }
 
 function ensureRota(ss) {
@@ -11090,14 +11034,13 @@ function refreshDropdowns() {
   var drivers = readDrivers(ss);
   if (!drivers.length) {
     drivers = SEED_DRIVERS.map(function (d) {
-      return { name: d.name, active: true, order: Number(d.order) || 0,
-               route: d.route || "North" };
+      return { name: d.name, active: true };
     });
   }
 
   var active = drivers.filter(function (d) { return d.active; }).map(function (d) { return d.name; });
-  var north  = primaryPattern(drivers, "North");
-  var south  = primaryPattern(drivers, "South");
+  var north  = planPattern("North");
+  var south  = planPattern("South");
 
   var rota = ss.getSheetByName(ROTA_SHEET);
   if (rota) {
@@ -11111,10 +11054,10 @@ function refreshDropdowns() {
        gate. */
     step("Rota scheduled North list", function () {
       rotaColRange(rota, rotaCols(rota).north)
-        .setDataValidation(listRule(north.length ? north : active)); });
+        .setDataValidation(listRule(active)); });
     step("Rota scheduled South list", function () {
       rotaColRange(rota, rotaCols(rota).south)
-        .setDataValidation(listRule(south.length ? south : active)); });
+        .setDataValidation(listRule(active)); });
     step("Rota cover lists", function () {
       var rc = rotaCols(rota);
       rotaColRange(rota, rc.northCover).setDataValidation(listRule(active));
@@ -12511,8 +12454,8 @@ function dutyReminders() {
 
   var byDate = {};
   readRotaRows(ss).forEach(function (r) { byDate[r.date] = r; });
-  var pattern = { north: primaryPattern(drivers, "North"),
-                  south: primaryPattern(drivers, "South") };
+  var pattern = { north: planPattern("North"),
+                  south: planPattern("South") };
 
   var props = PropertiesService.getScriptProperties();
   var sent = {};
@@ -12923,7 +12866,7 @@ function remindReport() {
            Utilities.formatDate(next.sunday, tz, "d MMMM") + ".\n\n";
   }
   var noAddress = readDrivers(ss).filter(function (d) {
-    return d.active && !d.email && (d.route || d.order);
+    return d.active && !d.email;
   }).map(function (d) { return d.name; });
 
   msg += withEmail + " driver" + (withEmail > 1 ? "s have" : " has") +
@@ -13057,10 +13000,8 @@ function onRotaEditNotify(e) {
       var rRow2 = rota2 ? findRotaRow(rota2, k) : 0;
       /* routeColumns says which route it found, rather than leaving the caller
          to infer it from a column number. */
-      var rt = (rota2 && rRow2 &&
-                routeColumns(ss, rota2, rRow2, reqDriver).route === "South")
-        ? "South Liverpool" : "North Liverpool";
-      notifyDutyChange(ss, k, reqDriver, replacement, rt);
+      var rc2 = (rota2 && rRow2) ? routeColumns(ss, rota2, rRow2, reqDriver) : null;
+      if (rc2) notifyDutyChange(ss, k, reqDriver, replacement, rc2.route + " Liverpool");
     }
   } catch (err) { /* an alert must never block somebody editing the sheet */ }
 }
@@ -13246,6 +13187,7 @@ function notifyRequestDecided(ss, key, who, sh, row, qc, decision) {
     var rRow = rota ? findRotaRow(rota, key) : 0;
     if (rota && rRow) {
       var cols = routeColumns(ss, rota, rRow, who);
+      if (!cols) throw new Error("not on the rota");
       var sched = String(rota.getRange(rRow, cols.scheduled).getValue() || "").trim();
       var cover = String(rota.getRange(rRow, cols.cover).getValue() || "").trim();
       if ((cover || sched) === who) {
@@ -13965,12 +13907,12 @@ function healthReport() {
     var active = drivers.filter(function (d) { return d.active; });
     var withEmail = active.filter(function (d) { return d.email; }).length;
 
-    var north = primaryPattern(drivers, "North");
-    var south = primaryPattern(drivers, "South");
-    if (!north.length) bad.push("No North rotation. The Route column on the Drivers tab is not filled in.");
-    if (!south.length) bad.push("No South rotation. The Route column on the Drivers tab is not filled in.");
-    if (north.length && south.length) {
-      good.push("Rotations: North " + north.length + ", South " + south.length + ".");
+    var plan = rotaPlan();
+    if (!plan || !(plan.north || []).length || !(plan.south || []).length) {
+      bad.push("No rota plan. Save one in the Coordinator App: Rota, Plan the rota.");
+    } else {
+      good.push("Rota plan from " + plan.start + ": North " + plan.north.length +
+                ", South " + plan.south.length + ".");
     }
 
     /* Who is actually on a rotation, and can they be reached. */
@@ -13978,7 +13920,7 @@ function healthReport() {
     drivers.forEach(function (d) { byName[d.name] = d; });
 
     var rostered = {};
-    north.concat(south).forEach(function (n) { if (n) rostered[n] = true; });
+    if (plan) (plan.north || []).concat(plan.south || []).forEach(function (n) { if (n) rostered[n] = true; });
 
     var silent = Object.keys(rostered).filter(function (n) {
       var d = byName[n];
@@ -14450,6 +14392,17 @@ function onEditRequests(e, sh) {
         stamp(rota, rRow, "Approved swap");
       }
       touched = true;
+      continue;
+    }
+
+    /* Not on that Sunday (v1.164.0): nothing to cover, so the approval is put
+       back, as a swap that cannot apply is. */
+    if (status === "Approved" && !cols) {
+      var why = (requester || "That driver") + " is not on the rota that Sunday.";
+      sh.getRange(row, rq.status).setValue("Pending");
+      sh.getRange(row, rq.decidedOn).clearContent();
+      sh.getRange(row, rq.status).setNote(why);
+      SpreadsheetApp.getActiveSpreadsheet().toast(why, "Not applied", 12);
       continue;
     }
 
@@ -15470,8 +15423,8 @@ FIELDS[BOOKINGS_SHEET] = {
   scheduled: "Scheduled"
 };
 FIELDS[DRIVERS_SHEET] = {
-  name: "Name", role: "Role", active: "Active", order: "Primary order",
-  email: "Email", route: "Route", phone: "Phone"
+  name: "Name", role: "Role", active: "Active",
+  email: "Email", phone: "Phone"
 };
 FIELDS[BUSES_SHEET] = {
   reg: "Registration", seats: "Seats for passengers",

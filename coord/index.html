@@ -8,7 +8,7 @@
 <meta name="apple-mobile-web-app-title" content="Coordinator App">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
-<!-- BUILD v1.236.0 · THE COORDINATOR'S APP.
+<!-- BUILD v1.237.0 · THE COORDINATOR'S APP.
 
      What the coordinator used to open the spreadsheet for, on his phone: the
      rota, rota requests, bookings, defects, each bus's dates and records (from
@@ -820,7 +820,7 @@ details.more summary{font-size:14px;font-weight:600;color:var(--muted);padding:8
 
 /* Bump with APP_VERSION in index.html, CACHE in sw.js and the passenger
    page's two. One number for every page in the release. */
-var PAGE_VERSION = "v1.236.0";
+var PAGE_VERSION = "v1.237.0";
 
 var CFG = window.CONFIG || {};
 var LIVE = String(CFG.liveEndpoint || "").replace(/\/+$/, "");
@@ -2962,10 +2962,23 @@ function telLine(p){
 function paintDrivers(){
   var R = D.register || { drivers: [] };
   var h = '<button class="btn btn-main btn-wide" type="button" data-do="adddriver">Add a driver</button>';
-  ["North", "South"].forEach(function(rt){
-    var l = R.drivers.filter(function(x){ return x.route === rt; });
+  /* One list, no North/South (v1.237.0, Asim, 20 Dec 2026): the rota plan
+     decides who drives where. Coordinators by title, then Drivers, then
+     Not active, each by name. */
+  var roles = (R.roles || []).map(function(r){ return String(r).toLowerCase(); });
+  var isDriver = function(x){ return !x.role || String(x.role).toLowerCase() === "driver"; };
+  var byName = function(a, b){ return a.name.localeCompare(b.name); };
+  var rank = function(x){ var i = roles.indexOf(String(x.role || "").toLowerCase()); return i === -1 ? 99 : i; };
+  var groups = [
+    ["Coordinators", R.drivers.filter(function(x){ return x.active && !isDriver(x); })
+                       .sort(function(a, b){ return rank(a) - rank(b) || byName(a, b); })],
+    ["Drivers", R.drivers.filter(function(x){ return x.active && isDriver(x); }).sort(byName)],
+    ["Not active", R.drivers.filter(function(x){ return !x.active; }).sort(byName)]
+  ];
+  groups.forEach(function(g){
+    var l = g[1];
     if(!l.length) return;
-    h += '<h3>' + esc(rt) + '</h3>';
+    h += '<h3>' + esc(g[0]) + '</h3>';
     l.forEach(function(x){
       var miss = [];
       if(!x.noContact && !x.email) miss.push("No email");
@@ -2975,7 +2988,7 @@ function paintDrivers(){
            (x.active ? '' : '<span class="tag">Not active</span>') +
            miss.map(function(m){ return '<span class="tag warn">' + esc(m) + '</span>'; }).join("") + '</div>' +
            telLine(x.phone) +
-           '<div class="def-foot"><p class="tiny">' + esc([x.role || "Driver", x.order ? "No. " + x.order : ""].filter(Boolean).join(", ")) + '</p>' +
+           '<div class="def-foot"><p class="tiny">' + esc(x.role || "Driver") + '</p>' +
            (x.waiting ? '<span class="tag info">To the sheet</span>' : '') +
            '<button class="mini" type="button" data-do="editdriver" data-name="' + esc(x.name) + '">Edit</button></div></div>';
     });
@@ -2987,9 +3000,9 @@ function editDriver(name){
   var x = name ? regDriver(name) : null;
   if(name && !x) return;
   var add = !x;
-  var v = add ? { role: "Driver", route: "", active: true, order: 0, email: "", phone: "" }
-              : { role: x.role || "Driver", route: x.route, active: x.active, order: x.order || 0, email: x.email || "", phone: x.phone || "" };
-  var pick = { role: v.role, route: v.route, active: v.active ? "YES" : "NO" };
+  var v = add ? { role: "Driver", active: true, email: "", phone: "" }
+              : { role: x.role || "Driver", active: x.active, email: x.email || "", phone: x.phone || "" };
+  var pick = { role: v.role, active: v.active ? "YES" : "NO" };
   var chips = function(id, opts, on){
     return '<div class="chips" id="' + id + '">' + opts.map(function(o){
       return '<button type="button" data-v="' + esc(o[0]) + '" class="' + (o[0] === on ? 'on' : '') + '">' + esc(o[1]) + '</button>';
@@ -2997,10 +3010,8 @@ function editDriver(name){
   };
   openSheet({ eyebrow: add ? "New driver" : "Driver", title: add ? "Add a driver" : x.name,
     body: (add ? '<div class="field"><label for="drName">Name</label><input id="drName" maxlength="40" autocomplete="off" placeholder="e.g. Bro John Smith"></div>' : '') +
-          '<p class="tiny" style="margin:0 0 4px">Route</p>' + chips("drRoute", [["North", "North"], ["South", "South"]], pick.route) +
           '<p class="tiny" style="margin:0 0 4px">Role</p>' + chips("drRole", R.roles.map(function(r){ return [r, r]; }), pick.role) +
           '<p class="tiny" style="margin:0 0 4px">Active</p>' + chips("drActive", [["YES", "Active"], ["NO", "Not active"]], pick.active) +
-          '<div class="field"><label for="drOrder">Primary order</label><input id="drOrder" type="number" inputmode="numeric" min="0" max="99" placeholder="e.g. 1" value="' + esc(String(v.order || "")) + '"></div>' +
           (x && x.noContact ? '' :
           '<div class="field"><label for="drEmail">Email</label><input id="drEmail" type="email" autocomplete="off" maxlength="100" placeholder="e.g. john.smith@gmail.com" value="' + esc(v.email) + '"></div>' +
           '<div class="field"><label for="drPhone">Phone</label><input id="drPhone" type="tel" inputmode="tel" autocomplete="off" maxlength="20" placeholder="e.g. 07700 900123" value="' + esc(v.phone) + '"></div>') +
@@ -3011,14 +3022,9 @@ function editDriver(name){
     onGo: function(){
       var nm = add ? String($("drName").value || "").replace(/\s+/g, " ").trim() : x.name;
       if(add && !/^[A-Za-z][A-Za-z .'-]{1,39}$/.test(nm)){ sheetSay("Type the driver's name, letters only.", true); return; }
-      if(!pick.route){ sheetSay("Pick North or South.", true); return; }
-      var ord = String($("drOrder").value || "").trim(), n = ord === "" ? 0 : Number(ord);
-      if(!(n >= 0 && n <= 99 && Math.floor(n) === n)){ sheetSay("Primary order is a number from 0 to 99.", true); return; }
       var set = {};
       if(add || pick.role !== v.role) set.role = pick.role;
-      if(add || pick.route !== v.route) set.route = pick.route;
       if(add || (pick.active === "YES") !== v.active) set.active = pick.active === "YES";
-      if(add || n !== (Number(v.order) || 0)) set.order = n;
       if($("drEmail")){
         var em = String($("drEmail").value || "").trim(), ph = String($("drPhone").value || "").trim();
         if(em && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(em)){ sheetSay("That is not an email address.", true); return; }
@@ -3036,7 +3042,7 @@ function editDriver(name){
     if(!confirm("Reset " + x.name + "'s PIN to their default PIN?")) return;
     act({ kind: "pin", name: x.name });
   };
-  [["drRoute", "route"], ["drRole", "role"], ["drActive", "active"]].forEach(function(f){
+  [["drRole", "role"], ["drActive", "active"]].forEach(function(f){
     Array.prototype.forEach.call(document.querySelectorAll("#" + f[0] + " button"), function(b){
       b.onclick = function(){
         pick[f[1]] = b.getAttribute("data-v");

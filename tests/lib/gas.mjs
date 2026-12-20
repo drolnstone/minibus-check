@@ -215,6 +215,7 @@ class FakeSheet {
   }
   insertColumnAfter(after) { return this.insertColumnsAfter(after, 1); }
   insertColumnBefore(col) { return this.insertColumnsAfter(col - 1, 1); }
+  deleteColumn(col) { for (const r of this.cells) r.splice(col - 1, 1); return this; }
   deleteRow(row) { this.cells.splice(row - 1, 1); return this; }
   deleteRows(row, how) { this.cells.splice(row - 1, how || 1); return this; }
   setFrozenRows(n) { this.frozen = n; return this; }

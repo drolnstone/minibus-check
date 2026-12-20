@@ -281,6 +281,23 @@ export default async function (root) {
     });
   });
 
+  /* w2.152.0 (Asim, 20 Dec 2026): no home route to fall back on, so a cover
+     for somebody not on that Sunday is refused rather than guessed. */
+  s.test("approving a cover for somebody not on that Sunday is refused", async (a) => {
+    await atTime(THU, async () => {
+      const { env } = await fresh();
+      const sh = await W.cacheGet(env, "coord_shelf");
+      sh.requests[0].driver = "Bro Trevor";
+      await W.cachePut(env, "coord_shelf", sh).run();
+      const out = await act(env, { kind: "decide", requestId: "rq-martin", choice: "Approved", cover: "Bro Adrian" });
+      a.not(out.ok, JSON.stringify(out));
+      a.eq(out.error, "Bro Trevor is not on the rota that Sunday.");
+      a.eq((await rowOf(env, NEXT)).actual, "Bro Martin");
+      const no = await act(env, { kind: "decide", requestId: "rq-martin", choice: "Rejected" });
+      a.ok(no.ok, JSON.stringify(no));
+    });
+  });
+
   s.test("a request cannot be decided twice", async (a) => {
     await atTime(THU, async () => {
       const { env } = await fresh();

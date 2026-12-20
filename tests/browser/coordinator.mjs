@@ -1788,33 +1788,45 @@ if (want("C42")) {
   try {
     await p.pg.evaluate(() => { location.hash = "drivers"; });
     await p.wait(600);
-    const first = await p.text('#driversBody .drv .def-head b');
-    const before = await env.DB.prepare("SELECT route, active FROM drivers WHERE name=?").bind(first).first();
-    await p.pg.click('#driversBody [data-do="editdriver"]');
+    /* The first under Drivers: since v1.237.0 coordinators come first, and
+       one of them is the person signed in. */
+    const first = await p.pg.evaluate(() => {
+      const h = Array.prototype.find.call(document.querySelectorAll("#driversBody h3"), (x) => x.textContent === "Drivers");
+      let n = h && h.nextElementSibling;
+      while (n && !n.classList.contains("drv")) n = n.nextElementSibling;
+      return n ? n.querySelector(".def-head b").textContent : "";
+    });
+    const before = await env.DB.prepare("SELECT active FROM drivers WHERE name=?").bind(first).first();
+    /* v1.237.0: one list, headed Coordinators / Drivers / Not active, and
+       no Route or Primary order to fill in. */
+    const heads0 = await p.pg.$$eval("#driversBody h3", (hs) => hs.map((h) => h.textContent));
+    await p.pg.click('#driversBody [data-do="editdriver"][data-name="' + first + '"]');
     await p.wait(300);
-    const flipTo = before.route === "South" ? "North" : "South";
-    await p.pg.click('#drRoute [data-v="' + flipTo + '"]');
+    const noRoute = !(await p.pg.$("#drRoute")) && !(await p.pg.$("#drOrder"));
     await p.pg.click('#drActive [data-v="NO"]');
     await p.pg.click("#sheetGo");
     await p.wait(900);
-    const after = await env.DB.prepare("SELECT route, active FROM drivers WHERE name=?").bind(first).first();
+    const after = await env.DB.prepare("SELECT active FROM drivers WHERE name=?").bind(first).first();
     await p.pg.click('#driversBody [data-do="adddriver"]');
     await p.wait(300);
     await p.pg.click("#sheetGo");
     const noName = await p.text("#sheetSay");
     await p.pg.fill("#drName", "Sis Newcomer");
-    await p.pg.click('#drRoute [data-v="North"]');
     await p.pg.click("#sheetGo");
     await p.wait(900);
-    const added = await env.DB.prepare("SELECT route, active, pin_hash FROM drivers WHERE name=?").bind("Sis Newcomer").first();
+    const added = await env.DB.prepare("SELECT active, pin_hash FROM drivers WHERE name=?").bind("Sis Newcomer").first();
+    const heads = await p.pg.$$eval("#driversBody h3", (hs) => hs.map((h) => h.textContent));
+    const offLast = await p.pg.$$eval("#driversBody h3:last-of-type ~ .drv .def-head b", (bs) => bs.map((b) => b.textContent));
     const listed = await p.pg.$$eval("#driversBody .drv .def-head b", (bs) => bs.map((b) => b.textContent));
     const wide = await p.pg.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1);
     await p.shot("C42-drivers");
     check("C42", "on Drivers a driver is edited and one added, and the live server has both at once",
-          after.route === flipTo && Number(after.active) === 0 && /name/i.test(noName) &&
-          added && added.route === "North" && Number(added.active) === 1 && added.pin_hash === "" &&
+          Number(before.active) === 1 && Number(after.active) === 0 && /name/i.test(noName) && noRoute &&
+          heads0.indexOf("North") === -1 && heads0.indexOf("South") === -1 &&
+          heads[heads.length - 1] === "Not active" && offLast.indexOf(first) !== -1 &&
+          added && Number(added.active) === 1 && added.pin_hash === "" &&
           listed.indexOf("Sis Newcomer") !== -1 && !wide && !p.errs.length,
-          JSON.stringify({ first, before, after, noName, added, listed, wide, errors: p.errs }));
+          JSON.stringify({ first, before, after, noName, noRoute, heads0, heads, offLast, added, listed, wide, errors: p.errs }));
   } catch (e) { stopped("C42", e); }
   await p.ctx.close();
 }

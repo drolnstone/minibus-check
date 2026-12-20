@@ -91,8 +91,8 @@ name or a phone number. The Drivers tab is the one place for them:
   changed back. Emails still go to
   `COORDINATOR_EMAIL`.
 - **The register** is the rows marked Active, with their roles.
-- **The rota order** is the **Primary order** column, counted separately for
-  North and South.
+- **The rota order** is the saved rota plan (Coordinator App, Plan the rota).
+  From v1.237.0 a driver has no Route or Primary order.
 
 The sheet sends the coordinator with everything else on every push (a Drivers
 tab edit pushes within seconds), the Worker keeps it in `settings` and stamps
@@ -907,9 +907,9 @@ Then fill in:
 - [ ] **Bus Stops**: each route's stops, times and postcodes. **Lat** and
       **Lng** are the kerb, for the driver's map link and the estimate; blank
       works, just less well.
-- [ ] **Rota**: who drives when. Each route's drivers take turns in their
-      **Primary order** on the Drivers tab, counted from the two anchor
-      dates; Set up fills the coming Sundays and anything can be typed over.
+- [ ] **Rota**: who drives when, from the rota plan saved in the
+      Coordinator App (Plan the rota); Set up fills the coming Sundays and
+      anything can be typed over.
 
 **5. Go.** Minibus, **Send everything to the live server now**, then **Is the
 live server working?** until it shows no ✗, then the checks in *After the
@@ -988,7 +988,7 @@ everything working?** names the side that is missing it.
 | Tab | Holds |
 |---|---|
 | `Rota` | who drives, which route, which bus, per Sunday. **Status** is also where a route is marked not running |
-| `Drivers` | the register — name, role, route, order, active, **Phone** (whose last four digits are the default PIN; there is no PIN column from v1.96.0). The row with Role **Coordinator** is who every page tells people to ring, on its Phone |
+| `Drivers` | the register — name, role, active, email, **Phone** (Route and Primary order went in v1.164.0; Set up takes them off) (whose last four digits are the default PIN; there is no PIN column from v1.96.0). The row with Role **Coordinator** is who every page tells people to ring, on its Phone |
 | `Buses` | registration, seats, active, and from v1.87.0 **MOT due**, **Service due**, **Insurance due**, **Permit due** and **Route in odd months**. The dates are what the driver app warns about (60 days ahead, as the coordinator app, red once passed; blank is not tracked) and the only place they are kept: a renewal is a cell, not a code change. **Route in odd months** is North or South, the route that bus takes in January, March and so on; even months swap. A Sunday's Rota row naming a bus still wins for that Sunday. Without exactly one active North and one active South, the pairing written in the code is used rather than a guess. The columns were filled once, the first *Set up / refresh rota* after v1.87.0, and never again. From v1.92.0 the four date columns take a date and nothing else, and every change to one, from the app or typed here, is written on History with what it was |
 | `Bus Stops` | route, stop, time, postcode, and from v1.71.0 **Lat** and **Lng** — the kerb itself, used for the driver's map link and for working out what passing a stop saves. *Set up / refresh rota* fills any blank one it recognises from `STOP_PINS` in `Code.gs` and never overwrites one you have typed. A stop it does not recognise stays blank, which everything downstream already handles |
 | `Checks` | every safety check. **Outcome** is a dropdown, and picking **Authorised to run** on today's row lets a stopped bus out |

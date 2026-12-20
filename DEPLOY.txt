@@ -1,14 +1,22 @@
 MINIBUS
 =======
-  pages v1.236.0 · server w2.151.0 · sheet v1.163.0
+  pages v1.237.0 · server w2.152.0 · sheet v1.164.0
 
-YOU ARE ON   pages v1.235.0 · server w2.151.0 · sheet v1.163.0
+YOU ARE ON   pages v1.236.0 · server w2.151.0 · sheet v1.163.0
 MERGING      takes you to the line above. Nothing to run by hand.
 
 WHAT CHANGES
-  Driver App: while the driver's run is live, a tap on a vehicle check
-  or Rota alert opens Stops and bookings, not the check or the Rota.
+  Drivers no longer have North/South or a "No.". The rota plan decides
+  who drives where.
+  Coordinator App, Drivers: one list (Coordinators, Drivers, Not active);
+  Add/Edit has no Route or Primary order.
+  Sheet: the Drivers tab loses its Route and Primary order columns by
+  itself. Rota tab driver boxes offer every active driver. Health report
+  shows the rota plan line instead of "rotations".
+  Approving cover for someone not on that Sunday is refused: "(name) is
+  not on the rota that Sunday."
 
 CHECK AFTER MERGING
-  A. App info in the Driver App reads v1.236.0.
-  B. Is everything working? reads server w2.151.0 and sheet v1.163.0.
+  A. App info in the Coordinator App reads v1.237.0.
+  B. Is everything working? reads server w2.152.0 and sheet v1.164.0,
+     and "Rota plan from 2026-12-06: North 4, South 4."
