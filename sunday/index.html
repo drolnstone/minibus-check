@@ -19,7 +19,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="Sunday Bus">
-<!-- BUILD v1.223.0 · keep in step with CACHE in sw.js and APP_VERSION in the
+<!-- BUILD v1.224.0 · keep in step with CACHE in sw.js and APP_VERSION in the
      driver app. Up here so a raw fetch of this file answers "which copy is
      live?" without running a line of it. -->
 <title>Sunday Bus · RCCG Dominion Assembly Liverpool</title>
@@ -763,7 +763,7 @@ h1{font-family:"Barlow Condensed",sans-serif;font-size:36px;font-weight:700;
    Bump alongside CACHE in sw.js and APP_VERSION in the driver app. All three
    are one number. It is also in a comment in the head of this file, so it can
    be read from the raw source without running anything. */
-var PAGE_VERSION = "v1.223.0";
+var PAGE_VERSION = "v1.224.0";
 
 /* THE OTHER TWO NUMBERS, so all three read at one glance and nobody has to
    open the spreadsheet to find the third.
@@ -1082,6 +1082,14 @@ var watchStop = "";
    somebody could tap, read that, close the page and never press Confirm.
    Nothing had been sent. The driver had no idea they were coming. */
 var STOPS=[], ARRIVALS=[], COUNTS={}, CLOSED=false, ROLLED=false, DATE="", CUTOFF="";
+/* No "North~2" tab (v1.224.0, Asim, 20 Dec 2026): on a two-trip day the
+   server files Trip 2's stops under "North~2". To a passenger they are North. */
+function baseStops(list){
+  return (list||[]).map(function(s){
+    var r=String(s && s.route || "");
+    return r.indexOf("~")<0 ? s : Object.assign({}, s, { route: r.split("~")[0] });
+  });
+}
 /* Routes the coordinator has marked off in the Rota. Usually empty. */
 var OFF=[];
 function routeOff(rt){ return OFF.indexOf(String(rt||"")) !== -1; }
@@ -1134,7 +1142,7 @@ function prettyDate(key){
    phone are the same act as far as this file is concerned. One piece of code
    paints from the record, and there is no second path to keep in step. */
 function applyBus(out){
-  STOPS=out.stops||[]; ARRIVALS=out.arrivals||[]; COUNTS=out.counts||{};
+  STOPS=baseStops(out.stops||[]); ARRIVALS=out.arrivals||[]; COUNTS=out.counts||{};
   CLOSED=!!out.closed; ROLLED=!!out.rolled; DATE=out.date||""; CUTOFF=out.cutoff||"";
   OFF = (out.off && out.off.length) ? out.off : [];
 
@@ -3330,7 +3338,7 @@ function applyShared(out){
               chosen === (booked ? booked.stopId : null) &&
               seats === (booked ? booked.seats : null);
   if(still){
-    if(out.stops && out.stops.length){ STOPS = out.stops; ARRIVALS = out.arrivals || ARRIVALS; }
+    if(out.stops && out.stops.length){ STOPS = baseStops(out.stops); ARRIVALS = out.arrivals || ARRIVALS; }
     if(out.mine !== undefined){
       var was = booked;
       booked = out.mine ? { stopId:out.mine.stopId, seats:seatCount(out.mine.seats) } : null;

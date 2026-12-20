@@ -24,7 +24,7 @@
    which backend served a page without opening anything.
    ========================================================================== */
 
-const SCRIPT_VERSION = "w2.138.0";
+const SCRIPT_VERSION = "w2.139.0";
 
 /* THE SHEET'S OWN VERSION, so both apps can print all three numbers on one
    line and nobody has to open the spreadsheet to find the third.
@@ -3872,7 +3872,10 @@ async function handleTrip(env, payload) {
   if (!payload) return json({ ok: false, error: "no trip data" });
 
   const key = anyToKey(payload.sunday) || runSunday();
-  const route = String(payload.route || "").trim() || "North";
+  /* Never a "~" route (w2.139.0, Asim, 20 Dec 2026): the Driver App showed
+     "North~2" as a tab with Start trip on it, which would have opened a run
+     no alert or Trip 1/Trip 2 test ever reads. A run is always the route's. */
+  const route = baseRoute(String(payload.route || "").trim()) || "North";
   const trip = String(payload.trip || "").trim();
   const who = String(payload.driver || "").trim();
   if (!trip) return json({ ok: false, error: "no trip id" });
