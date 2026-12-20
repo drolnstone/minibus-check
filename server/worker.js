@@ -8045,8 +8045,27 @@ async function sentNote(env, n) {
   };
   add(e.who, n.who);
   add(e.stops, n.stops);
+  if (n.words && !e.words) e.words = String(n.words).slice(0, 300);
   log.sort((x, y) => (Number(x.at) || 0) - (Number(y.at) || 0));
   while (log.length > SENT_LOG_MAX) log.shift();
+  await cachePut(env, SENT_LOG_KEY, log).run();
+}
+
+/* WHAT THE DRIVER WAS TOLD (w2.141.0, Asim, 20 Dec 2026: "should I not be
+   able to tell it just by looking at the notifications list?"). A driver
+   push carries no words; the phone asks pushWhat for them. The first driver
+   phone to ask puts what it was shown on that push's line in What went out. */
+async function sentWordsFor(env, endpoint, said) {
+  if (!said || !said.body || said.tag === "test" || said.tag === "end") return;
+  const sub = await env.DB.prepare("SELECT role, last FROM push_subs WHERE endpoint=?")
+    .bind(String(endpoint || "")).first();
+  if (!sub || sub.role !== "driver" || !sub.last) return;
+  const g = "d|" + sentGroup(sub.last);
+  const log = (await cacheGet(env, SENT_LOG_KEY)) || [];
+  let e = null;
+  for (const m of log) if (m && m.g === g && (!e || (Number(m.at) || 0) > (Number(e.at) || 0))) e = m;
+  if (!e || e.words || Date.now() - (Number(e.at) || 0) > SENT_JOIN_MS) return;
+  e.words = String(said.body).slice(0, 300);
   await cachePut(env, SENT_LOG_KEY, log).run();
 }
 
@@ -8151,7 +8170,7 @@ async function sentList(env) {
       /* From w2.70.0, on a line a "Sent:" notice is about. */
       const told = typeof m.coord === "number"
         ? " Coordinator notice: " + m.coord + " phone" + (m.coord === 1 ? "" : "s") + "." : "";
-      return { id: m.id, kind: "sent", mail: !!m.mail, title: m.title, body: to + told, at: m.at,
+      return { id: m.id, kind: "sent", mail: !!m.mail, title: m.title, body: to + told, words: m.words || "", at: m.at,
                urgent: false, unread: false };
     });
 }
@@ -14486,7 +14505,7 @@ async function tellDriversEach(env, me, list, tag, noMail, withLeads) {
     }
     const missed = g.names.filter((n) => g.heard.indexOf(n) === -1);
     if (missed.length && !noMail) await contactMail(env, me, g.msg, missed);
-    if (g.heard.length) { try { await sentNote(env, { g: (tag || "bus") + "|" + g.msg.id, title: g.msg.title, who: g.heard }); } catch (e) {} }
+    if (g.heard.length) { try { await sentNote(env, { g: (tag || "bus") + "|" + g.msg.id, title: g.msg.title, who: g.heard, words: g.msg.body }); } catch (e) {} }
     pushed.push(...g.heard); mailed.push(...missed);
   }
   return { pushed, mailed };
@@ -15269,7 +15288,11 @@ export default {
         if (action === "subscribe")   return await handleSubscribe(env, body);
         if (action === "pushapp")     return await handlePushApp(env, body);
         if (action === "unsubscribe") return await handleUnsubscribe(env, body);
-        if (action === "pushwhat")    return json(await pushWhat(env, body.endpoint, body));
+        if (action === "pushwhat") {
+          const said = await pushWhat(env, body.endpoint, body);
+          try { await sentWordsFor(env, body.endpoint, said); } catch (e) {}
+          return json(said);
+        }
         /* Same reasoning, plus: it only ever pushes to an endpoint that is
            already subscribed, and the caller had to know that endpoint to ask.
            There is nothing here a token would protect. */
