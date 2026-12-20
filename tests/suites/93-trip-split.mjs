@@ -441,5 +441,19 @@ export default async function (root) {
     a.eq(list[0].back, "Bro Adrian"); a.eq(list[0].to, "Bro Moses");
   });
 
+  s.test("a Start trip sent on \"North~2\" is the North run (w2.139.0); no \"~\" tab in the Driver App or Sunday Bus", async (a) => {
+    const { env, db } = await fresh();
+    await atTime(T("06:01"), () => W.sweepTripSplit(env));
+    await atTime(T("09:52"), () => W.handleTrip(env, { trip: "t9", route: "North~2", driver: "Bro Adrian", reg: "YS70 PWE",
+      sunday: KEY, phone: "p1", events: [{ event: "start", at: at("09:52") }] }));
+    const q = await db.prepare("SELECT DISTINCT route FROM trip_events WHERE trip='t9'").all();
+    a.eq((q.results || []).map((r) => r.route).join(","), "North");
+    const fs = await import("node:fs");
+    const drv = fs.readFileSync(new URL("../../index.html", import.meta.url), "utf8");
+    const sun = fs.readFileSync(new URL("../../sunday/index.html", import.meta.url), "utf8");
+    a.has(drv, 'String(s.route).indexOf("~")<0 && routes.indexOf(s.route)<0');
+    a.has(sun, "STOPS=baseStops(out.stops||[])");
+  });
+
   return s;
 }

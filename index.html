@@ -1871,7 +1871,7 @@ var QKEY = "fleet.queue.v1";
    whoever is debugging off after the wrong thing entirely. If these three
    ever disagree again, the highest one is the truth and the others were
    forgotten. */
-var APP_VERSION = "v1.223.0";
+var APP_VERSION = "v1.224.0";
 /* How often an open screen asks the live server again (v1.201.0, Asim
    6 Dec 2026: every app as live as it can be). */
 var POLL_LIVE_MS = 5000;
@@ -7426,6 +7426,7 @@ function tripFetch(route,cb){ rotaCountsFetch(route,cb); }
 
    So it is his start button. One tap, the one he was going to make anyway. */
 function tripStart(route, reg, anyway){
+  route=String(route||"").split("~")[0]||"North";
   if(!tripClosed){ toast("Bookings close "+(tripCutoff||"06:00")+".", true); return; }
   if(tripMoving()){ toast("Not while the bus is moving.", true); return; }
   /* The buttons are off rather than disabled now, so they can say why. That
@@ -8915,7 +8916,10 @@ function rotaPaintStops(){
   var onDuty=rotaMyRoute();
 
   var routes=[];
-  stops.forEach(function(s){ if(!s.arrival && routes.indexOf(s.route)<0) routes.push(s.route); });
+  /* No "North~2" or "North~1" tab (v1.224.0, Asim, 20 Dec 2026): those are
+     the server's names for one trip of a split route. The route's own tab
+     carries the run; Trip 2's stops are named above Start trip. */
+  stops.forEach(function(s){ if(!s.arrival && String(s.route).indexOf("~")<0 && routes.indexOf(s.route)<0) routes.push(s.route); });
   /* The fallback when the timetable has not arrived yet. It used to be North
      for everybody, which pinned a South driver to the wrong bus before his
      own route was even known to exist. */
