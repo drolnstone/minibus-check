@@ -1871,7 +1871,7 @@ var QKEY = "fleet.queue.v1";
    whoever is debugging off after the wrong thing entirely. If these three
    ever disagree again, the highest one is the truth and the others were
    forgotten. */
-var APP_VERSION = "v1.235.0";
+var APP_VERSION = "v1.236.0";
 /* How often an open screen asks the live server again (v1.201.0, Asim
    6 Dec 2026: every app as live as it can be). */
 var POLL_LIVE_MS = 5000;
@@ -3438,6 +3438,10 @@ function show(n){
   if(n==="hub") dwHubStart(); else dwHubStop();
   /* A hand over push opens Stops and bookings (v1.145.0). */
   if(n==="hub" && goStopsWanted && st.driver){ goStopsWanted=false; setTimeout(rotaOpenStops, 0); }
+  /* Not while his run is live (v1.236.0, Asim, 20 Dec 2026): a vehicle
+     check or Rota alert left on the phone and tapped after Start trip opens
+     Stops and bookings, where the run is. */
+  if(n==="hub" && (goRotaWanted || goCheckWanted) && st.driver && trip.started && !trip.ended){ goRotaWanted=false; goCheckWanted=false; goStopsWanted=false; setTimeout(rotaOpenStops, 0); }
   if(n==="hub" && goRotaWanted && st.driver){ goRotaWanted=false; setTimeout(rotaOpen, 0); }
   if(n==="hub" && goCheckWanted && st.driver){ goCheckWanted=false; setTimeout(function(){ $("toCheck").click(); }, 0); }
   if(n==="hub") dutyStart(); else dutyStop();
@@ -12509,6 +12513,12 @@ if("serviceWorker" in navigator){
        after them. */
     var inCheck = ["vehicle","prep","stage","review"].indexOf(st.screen) !== -1;
     if(st.screen === to || (to === "check" && inCheck)) return;
+    /* While his run is live, a check or Rota alert keeps him on Stops and
+       bookings (v1.236.0): there already, nothing; elsewhere, to Stops. */
+    if(to !== "stops" && trip.started && !trip.ended){
+      if(st.screen === "stops") return;
+      to = "stops";
+    }
     if(st.driver && !inCheck && st.screen !== "pin" && st.screen !== "driver"){
       if(to === "stops") rotaOpenStops();
       else if(to === "rota") rotaOpen();
