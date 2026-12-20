@@ -95,5 +95,18 @@ export default async function (root) {
     });
   });
 
+  s.test("What went out shows the words a driver's phone was shown (w2.141.0)", async (a) => {
+    await atTime(WED, async () => {
+      const { db, env } = await fresh();
+      await db.prepare("UPDATE push_subs SET last=? WHERE driver='Bro Adrian'").bind("duty|" + KEY + "|North").run();
+      await W.sentNote(env, { g: "d|" + W.sentGroup("duty|" + KEY + "|North"), title: "North: You are driving today", who: ["Bro Adrian"] });
+      await W.sentWordsFor(env, "https://push.test/Adrian", { tag: "duty", title: "You are driving today", body: "North. Two trips. Depart 09:50." });
+      const line = (await W.sentList(env)).find((m) => m.title === "North: You are driving today");
+      a.eq(line && line.words, "North. Two trips. Depart 09:50.");
+      await W.sentWordsFor(env, "https://push.test/Adrian", { tag: "end", body: "Nothing outstanding." });
+      a.eq((await W.sentList(env)).find((m) => m.title === "North: You are driving today").words, "North. Two trips. Depart 09:50.");
+    });
+  });
+
   return s;
 }
