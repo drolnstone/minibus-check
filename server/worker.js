@@ -24,7 +24,7 @@
    which backend served a page without opening anything.
    ========================================================================== */
 
-const SCRIPT_VERSION = "w2.141.0";
+const SCRIPT_VERSION = "w2.142.0";
 
 /* THE SHEET'S OWN VERSION, so both apps can print all three numbers on one
    line and nobody has to open the spreadsheet to find the third.
@@ -1721,6 +1721,8 @@ async function getStops(env, key, opt) {
   let moves = [];
   try { moves = await stopMovesOn(env, k); } catch (e) { moves = []; }
   if (moves.length) list = applyStopMoves(list, moves);
+  /* Trip 2's call at a full Trip 1 stop (w2.142.0), with or without the split. */
+  try { list = await applySplitExtrasFor(env, k, list); } catch (e) {}
   /* The day's plan from booked stops (w2.127.0), once bookings have closed. */
   if (!(opt && opt.noPlan)) { try { list = await applyDayPlansFor(env, k, list); } catch (e) {} }
   /* A second trip for overflow (w2.106.0), unless asked for without it. */
@@ -11784,6 +11786,54 @@ async function splitSeatsNow(env, key, route, rec) {
    booking at a Trip 1 stop that would take Trip 1 over the bus's seats is
    refused. Before 07:00 the split is worked out again instead. Returns the
    refusal, or "". */
+/* A LATE CALLER AT A FULL TRIP 1 STOP RIDES TRIP 2 (w2.142.0, Asim, 20 Dec
+   2026: "if someone calls and says, please, I want to follow ... you're on
+   the second trip"). A coordinator booking at a Trip 1 stop that Trip 1 has
+   no seats for, after passengers were told and before Trip 2 starts, goes on
+   Trip 2: Trip 2 calls at that stop as well, as a stop of its own,
+   "N06-2", the same kerb, name and pin, listed and timed like any Trip 2
+   stop. rec.extra keeps the base ids; getStops lays the extra stops in. */
+const SPLIT_EXTRA = "-2";
+function applySplitExtras(list, route, rec) {
+  const extra = rec.extra || [];
+  if (!extra.length) return list;
+  const out = [];
+  for (const s of list) {
+    out.push(s);
+    if (s.route === route && !s.arrival && !s.depart && extra.indexOf(s.id) !== -1 &&
+        !list.some((y) => y.id === s.id + SPLIT_EXTRA)) {
+      out.push(Object.assign({}, s, { id: s.id + SPLIT_EXTRA, extraOf: s.id }));
+    }
+  }
+  return out;
+}
+async function applySplitExtrasFor(env, key, list) {
+  const day = await splitDay(env, key);
+  if (!day) return list;
+  let out = list;
+  for (const route of Object.keys(day)) if (splitOn(day[route])) out = applySplitExtras(out, route, day[route]);
+  return out;
+}
+async function splitLateToTrip2(env, key, stop) {
+  if (!stop || stop.extraOf) return null;
+  const route = baseRoute(stop.route);
+  const rec = await splitActive(env, key, route);
+  if (!rec || !rec.told) return null;
+  const phase = await splitPhase(env, key, route);
+  if (phase.t2) return null;
+  const id = stop.id + SPLIT_EXTRA;
+  await splitPatch(env, key, route, (r) => {
+    const x = Object.assign({}, r || {});
+    x.extra = (x.extra || []).filter((y) => y !== stop.id).concat([stop.id]);
+    if ((x.t2 || []).indexOf(id) === -1) x.t2 = (x.t2 || []).concat([id]);
+    return x;
+  });
+  const all = await getStops(env, key);
+  const x = all.find((s) => s.id === id && !s.arrival) || null;
+  /* Filed under the route itself, as every Trip 2 booking is (w2.138.0). */
+  return x ? Object.assign({}, x, { route: route }) : null;
+}
+
 async function splitTrip1Full(env, key, stop, seats, bookingId) {
   const route = baseRoute(stop.route);
   const rec = await splitActive(env, key, route);
@@ -11815,7 +11865,7 @@ async function splitRoomAlert(env, key, route, rec, raw, phase) {
   for (let i = 0; i < order.length; i++) {
     const x = order[i];
     const c = Number(counts[x.id]) || 0;
-    if (!t2.has(x.id) || !c || c > free || (rec.movedIn || {})[x.id] || x.movedFrom) continue;
+    if (!t2.has(x.id) || !c || c > free || (rec.movedIn || {})[x.id] || x.movedFrom || x.extraOf) continue;
     if (t && order.slice(i).some((y) => t.served && t.served[y.id])) continue;
     /* BEFORE TRIP 1 LEAVES CHURCH IT MOVES BY ITSELF (Asim, 19 Dec 2026:
        seamless, not bureaucracy). The time comes earlier, so only while
@@ -11856,6 +11906,7 @@ async function splitPullToTrip1(env, me, key, route, rec, id) {
   const x = order.find((s) => s.id === id) || null;
   if (!x) return { ok: false, error: "That stop is not on " + route + " today." };
   if (x.movedFrom || (rec.movedIn || {})[id]) return { ok: false, error: x.stop + " was moved. Put it back, then move it again." };
+  if (x.extraOf) return { ok: false, error: x.stop + " is on Trip 1 as well. Edit the booking." };
   const phase = await splitPhase(env, key, route);
   if (phase.t1Ended) return { ok: false, error: "Trip 1 on " + route + " is over." };
   if (phase.t1) {
@@ -14663,7 +14714,7 @@ async function actBooking(env, me, act, actionId) {
     const key = String(row.sunday);
     if (key < runSunday()) return { ok: false, error: "That Sunday has been and gone." };
     if (!busDateAllowed(key)) return { ok: false, error: "Only this Sunday and next can be booked." };
-    const stop = stops.find((s) => s.id === String(act.stopId || "").trim() && !s.arrival) || null;
+    let stop = stops.find((s) => s.id === String(act.stopId || "").trim() && !s.arrival) || null;
     if (!stop) return { ok: false, error: "Choose a stop." };
     const seats = Math.floor(Number(act.seats));
     if (!(seats >= 1 && seats <= 12)) return { ok: false, error: "Between 1 and 12 seats." };
@@ -14685,7 +14736,11 @@ async function actBooking(env, me, act, actionId) {
       const tOld = row.route ? await tripOf(String(row.route)) : null;
       if (tOld && tOld.served && tOld.served[wasId]) return { ok: false, error: "The bus has already been to " + row.stop + "." };
       const full = await splitTrip1Full(env, key, stop, seats, bid);
-      if (full) return { ok: false, error: full };
+      if (full) {
+        const late = await splitLateToTrip2(env, key, stop);
+        if (!late) return { ok: false, error: full };
+        stop = late;
+      }
     }
     const coordMade = String(row.device || "").indexOf("coord-") === 0;
     const note = coordMade ? String(row.note || "")
@@ -14723,7 +14778,7 @@ async function actBooking(env, me, act, actionId) {
   if (op === "add") {
     const key = anyToKey(act.sunday);
     if (!busDateAllowed(key)) return { ok: false, error: "Only this Sunday and next can be booked." };
-    const stop = stops.find((s) => s.id === String(act.stopId || "").trim() && !s.arrival) || null;
+    let stop = stops.find((s) => s.id === String(act.stopId || "").trim() && !s.arrival) || null;
     if (!stop) return { ok: false, error: "Choose a stop." };
     const seats = Math.floor(Number(act.seats));
     if (!(seats >= 1 && seats <= 12)) return { ok: false, error: "Between 1 and 12 seats." };
@@ -14743,7 +14798,11 @@ async function actBooking(env, me, act, actionId) {
       const pidA = ph ? await passengerId(env, ph) : "";
       const mine = pidA ? (await liveBookings(env, key)).find((b) => b.pid === pidA) : null;
       const full = await splitTrip1Full(env, key, stop, seats, mine ? Number(mine.row) : 0);
-      if (full) return { ok: false, error: full };
+      if (full) {
+        const late = await splitLateToTrip2(env, key, stop);
+        if (!late) return { ok: false, error: full };
+        stop = late;
+      }
     }
     const phone = raw ? normalisePhone(raw) : "";
     if (raw && !phone) return { ok: false, error: "Eleven digits, starting with 0." };
