@@ -24,7 +24,7 @@
    which backend served a page without opening anything.
    ========================================================================== */
 
-const SCRIPT_VERSION = "w2.148.0";
+const SCRIPT_VERSION = "w2.149.0";
 
 /* THE SHEET'S OWN VERSION, so both apps can print all three numbers on one
    line and nobody has to open the spreadsheet to find the third.
@@ -2171,7 +2171,7 @@ async function tripState(env, key, routeIn, which) {
 
   const state = { trip: "", driver: "", reg: "", started: 0, ended: 0,
                   lastAt: 0, lastStop: "", lastStopId: "",
-                  offset: null, served: {}, skipped: {}, endAuto: false, leg: legNow };
+                  offset: null, served: {}, skipped: {}, endAuto: false, endServer: false, leg: legNow };
 
   for (const r of live) {
     if (none) break;
@@ -2205,6 +2205,9 @@ async function tripState(env, key, routeIn, which) {
     if (ev === "end") {
       state.ended = at;
       state.endAuto = String(r.status || "").toLowerCase().indexOf("(auto)") !== -1;
+      /* The server's own close (last stop + 30 min) is no arrival time
+         (w2.149.0); the fence and a coordinator's End it are. */
+      state.endServer = String(r.status || "").toLowerCase().indexOf("(server)") !== -1;
       continue;
     }
 
@@ -2673,6 +2676,9 @@ async function busPayload(env, keyIn, ref, pid) {
       if (!rec || !rec.arr) continue;
       const phase = await splitPhase(env, key, rt);
       if (!phase.t1Ended) trip2[rt] = { arr: rec.arr };
+      /* Once Trip 1 has ended, the time it came in, for its Church row
+         (w2.149.0). */
+      else trip2[rt] = { arr: rec.arr, t1: londonHHMM(new Date(phase.t1Ended)) };
     } catch (e) {}
   }
 
@@ -3005,6 +3011,17 @@ async function withDoneTimes(env, out) {
       const v = state.served[id];
       if (v && v.at) done[id] = londonHHMM(new Date(v.at));
     }
+    /* Trip 1's stops too, once Trip 2 is the route's run (w2.149.0). */
+    try {
+      const rt = baseRoute(out.route);
+      if (await splitActive(env, out.date, rt)) {
+        const t1 = await tripState(env, out.date, rt + "~1");
+        for (const id of Object.keys((t1 && t1.served) || {})) {
+          const v = t1.served[id];
+          if (v && v.at && !done[id]) done[id] = londonHHMM(new Date(v.at));
+        }
+      }
+    } catch (e) {}
     out.done = done;
   } catch (e) {}
   return out;
@@ -3070,8 +3087,10 @@ async function routeView(env, key, all, stops, rt) {
    driver's pop-up and this line give one time. null when there is none. */
 async function churchLine(env, key, all, route, state) {
   if (state.ended) {
-    return state.endAuto ? { state: "at", words: londonHHMM(new Date(state.ended)) }
-                         : { state: "done" };
+    /* Arrived at Church however it ended, but by the server's own close
+       (w2.149.0, audit 20 Dec 2026). */
+    return !state.endServer ? { state: "at", words: londonHHMM(new Date(state.ended)) }
+                            : { state: "done" };
   }
   if (!state.started || state.offset === null || state.offset === undefined) return null;
   const arr = all.find((s) => s.arrival && s.route === route && s.time) || null;
@@ -3096,7 +3115,7 @@ async function tripDriverPayload(env, route) {
     ok: true, date: key, route: rt, now: Date.now(),
     closed: bookingsClosed(key), cutoff: cutoffWords(),
     trip: state.trip, driver: state.driver, reg: state.reg,
-    started: state.started || 0, ended: state.ended || 0, endAuto: !!state.endAuto,
+    started: state.started || 0, ended: state.ended || 0, endAuto: !!state.endAuto, endServer: !!state.endServer,
     lastAt: state.lastAt || 0, lastStop: state.lastStop,
     lastStopId: state.lastStopId || "",
     offset: state.offset, served: state.served, skipped: state.skipped || {},
@@ -3536,6 +3555,9 @@ async function boardPayload(env, route, phone, driver, fix, ctx, keyIn) {
   try {
     const sv = await splitView(env, key, r, await getStops(env, key, { noSplit: true }));
     if (sv && sv.on) out.split = sv;
+    /* Called off after the driver heard of it (w2.149.0, Asim, 20 Dec
+       2026): the Driver App says so above Start trip. */
+    else if (sv && sv.stopped && sv.told && !sv.t1Started) out.splitOff = true;
   } catch (e) {}
 
   /* ONE PHONE PER RUN (w2.59.0). A phone signed in as the run's driver says
@@ -8126,7 +8148,108 @@ async function sentWordsFor(env, endpoint, said) {
   if (!e) for (const m of log) if (m && String(m.g || "").indexOf(near) === 0 && (!e || (Number(m.at) || 0) > (Number(e.at) || 0))) e = m;
   if (!e || e.words || Date.now() - (Number(e.at) || 0) > SENT_JOIN_MS) return;
   e.words = String(said.body).slice(0, 300);
+  if (sub.role !== "driver") e.wordsP = true;
   await cachePut(env, SENT_LOG_KEY, log).run();
+}
+
+/* SHOWN AND OPENED (w2.149.0, Asim, 20 Dec 2026: "I want to be certain
+   that he received that notification"). Each push that goes on a line of
+   What went out is queued against the phone it went to. When that phone
+   asks pushwhat, the push has come up on it: the line gets "Shown" (by name
+   for a driver or coordinator, a count for passengers). The answer carries
+   a receipt id the phone keeps on the notification; tapping it says
+   pushopen, and the line gets "Opened". A glance at a lock screen with no
+   tap stays Shown: the phone can prove nothing more. */
+const RCPT_WAIT_MS = 15 * 60000;
+const rcptKey = (endpoint) => "rq|" + String(endpoint || "").slice(-120);
+async function rcptQueue(env, sub, g, who) {
+  if (!sub || !sub.endpoint || !g) return;
+  try {
+    const k = rcptKey(sub.endpoint);
+    const now = Date.now();
+    const r = (await cacheGet(env, k)) || {};
+    const q = (r.q || []).filter((x) => x && now - (Number(x.at) || 0) < RCPT_WAIT_MS);
+    q.push({ rid: now.toString(36) + Math.random().toString(36).slice(2, 6), g, who: String(who || ""), at: now });
+    while (q.length > 12) q.shift();
+    await cachePut(env, k, { q, done: (r.done || []).slice(-12) }).run();
+  } catch (e) {}
+}
+/* The phone asked for the words: the oldest push still waiting is the one
+   now on its screen. Returns its receipt, or null. */
+async function rcptShown(env, endpoint, said) {
+  const tag = String((said && said.tag) || "");
+  if (!said || !said.ok || tag === "test") return null;
+  const k = rcptKey(endpoint);
+  const now = Date.now();
+  const r = await cacheGet(env, k);
+  if (!r || !Array.isArray(r.q)) return null;
+  const q = r.q.filter((x) => x && now - (Number(x.at) || 0) < RCPT_WAIT_MS);
+  /* A message from a phone's box ("c|" + its id) is the push that put it
+     there; anything else is the oldest ordinary push waiting. A coordinator
+     alert that is no line of What went out matches nothing. */
+  const id = tag.indexOf("c|") === 0 ? tag.slice(2) : "";
+  const at = id ? q.findIndex((x) => x.g.slice(-(id.length + 1)) === "|" + id)
+                : q.findIndex((x) => /^[dp]\|/.test(x.g));
+  if (at < 0) return null;
+  const x = q.splice(at, 1)[0];
+  const done = (r.done || []).concat([Object.assign({}, x, { shown: now })]);
+  while (done.length > 12) done.shift();
+  await cachePut(env, k, { q, done }).run();
+  return x;
+}
+async function rcptMark(env, g, who, field) {
+  const log = (await cacheGet(env, SENT_LOG_KEY)) || [];
+  let e = null;
+  for (const m of log) if (m && m.g === g && (!e || (Number(m.at) || 0) > (Number(e.at) || 0))) e = m;
+  if (!e) return false;
+  const now = Date.now();
+  if (who) {
+    e[field] = Object.assign({}, e[field] || {});
+    if (!e[field][who]) e[field][who] = now;
+  } else {
+    const n = field === "shown" ? "shownN" : "openedN";
+    e[n] = (Number(e[n]) || 0) + 1;
+  }
+  await cachePut(env, SENT_LOG_KEY, log).run();
+  return true;
+}
+/* Shown: marked a moment later, so a line still being written (the driver
+   pushes are noted once every phone has been tried) is there to mark. */
+async function rcptShownMark(env, x) {
+  if (!x) return;
+  for (const wait of [3000, 8000]) {
+    await new Promise((res) => setTimeout(res, wait));
+    try { if (await rcptMark(env, x.g, x.who, "shown")) return; } catch (e) {}
+  }
+}
+async function handlePushOpen(env, body) {
+  const rid = String((body && body.rid) || "");
+  const k = rcptKey(body && body.endpoint);
+  if (!rid) return { ok: true };
+  const r = await cacheGet(env, k);
+  const x = r && (r.done || []).find((y) => y && y.rid === rid);
+  if (!x || x.opened) return { ok: true };
+  x.opened = Date.now();
+  await cachePut(env, k, r).run();
+  try { await rcptMark(env, x.g, x.who, "opened"); } catch (e) {}
+  return { ok: true };
+}
+function rcptWords(m) {
+  const hm = (t) => londonHHMM(new Date(Number(t)));
+  const parts = [];
+  const names = Object.keys(Object.assign({}, m.shown || {}, m.opened || {}));
+  for (const n of names) {
+    const bits = [];
+    if ((m.shown || {})[n]) bits.push("shown " + hm(m.shown[n]));
+    if ((m.opened || {})[n]) bits.push("opened " + hm(m.opened[n]));
+    parts.push(n + ": " + bits.join(", "));
+  }
+  if (m.shownN || m.openedN) {
+    const n = Number(m.phones) || 0;
+    parts.push("Shown on " + (Number(m.shownN) || 0) + " of " + n + " phone" + (n === 1 ? "" : "s") +
+               (m.openedN ? ", opened " + m.openedN : ""));
+  }
+  return parts.length ? parts.join(". ") + "." : "";
 }
 
 /* The words for one line, after the push's own title (pushWhat), which is
@@ -8180,10 +8303,12 @@ async function sentPushes(env, tag, subs, where) {
   if (drivers.length) {
     await sentNote(env, { g: "d|" + g, title: sentTitle(tag, true, where),
                           who: drivers.map((s) => s.driver) });
+    for (const s of drivers) await rcptQueue(env, s, "d|" + g, s.driver);
   }
   if (riders.length) {
     await sentNote(env, { g: "p|" + g, title: sentTitle(tag, false, where), phones: riders.length,
                           stops: where && where.stop ? [where.stop] : [] });
+    for (const s of riders) await rcptQueue(env, s, "p|" + g, "");
   }
 }
 
@@ -8230,7 +8355,10 @@ async function sentList(env) {
       /* From w2.70.0, on a line a "Sent:" notice is about. */
       const told = typeof m.coord === "number"
         ? " Coordinator notice: " + m.coord + " phone" + (m.coord === 1 ? "" : "s") + "." : "";
-      return { id: m.id, kind: "sent", mail: !!m.mail, title: m.title, body: to + told, words: m.words || "", at: m.at,
+      /* A passenger line that covers several stops shows no words
+         (w2.149.0, audit 20 Dec 2026): they would be one stop's. */
+      const words = m.wordsP && (m.stops || []).length > 1 ? "" : (m.words || "");
+      return { id: m.id, kind: "sent", mail: !!m.mail, title: m.title, body: to + told, words, seen: rcptWords(m), at: m.at,
                urgent: false, unread: false };
     });
 }
@@ -8802,6 +8930,28 @@ async function pushWhat(env, endpoint, opts) {
           row.pid && row.pid === sub.pid && String(row.sunday) >= runSunday()) {
         const st = (await getStops(env, row.sunday)).find((x) => String(x.id) === String(row.stop_id)) || null;
         const n = Number(row.seats) || 0;
+        /* ON THE SECOND TRIP (w2.149.0, audit 20 Dec 2026): a late caller
+           put on Trip 2 is told so, with Trip 2's time worked out now that
+           the seat is written, not the Trip 1 timetable time. */
+        if (st && st.leg === 2) {
+          let when = "";
+          try {
+            const rt = baseRoute(st.route);
+            const rec = await splitActive(env, String(row.sunday), rt);
+            const phase = await splitPhase(env, String(row.sunday), rt);
+            if (rec && !phase.t2) {
+              const est = await splitTimes(env, String(row.sunday), rt, rec, phase, rec.legs || {});
+              if (est) {
+                await splitPatch(env, String(row.sunday), rt, { times: est.times, dep: est.dep, arr: est.arr });
+                when = est.times[st.id] || "";
+              }
+            }
+            if (!when) when = (rec && rec.times && rec.times[st.id]) || "";
+          } catch (e) {}
+          return { ok: true, tag: "book", url: "./",
+                   title: n + (n === 1 ? " seat has" : " seats have") + " been booked for you for " + sundayWords(row.sunday),
+                   body: st.stop + ", second trip" + (when ? ", about " + when : "") + "." };
+        }
         /* Audit 30 Nov 2026 (Asim): the number and the Sunday in the title,
            "2 seats have been booked for you for Sunday 13 Dec". */
         return { ok: true, tag: "book", url: "./",
@@ -11743,6 +11893,27 @@ async function sweepTripSplit(env) {
         n++;
         continue;
       }
+      /* ONE TRIP 2 STOP GIVEN UP (w2.149.0, Asim, 20 Dec 2026): the driver
+         told once which stop is off and which are still on Trip 2. A stop
+         moved to Trip 1 is told as a move, not here. */
+      const still = (rec.t2 || []).filter((id) => (Number(cn[id]) || 0) > 0);
+      if (!Array.isArray(rec.t2Seen)) {
+        rec = await splitPatch(env, key, route, { t2Seen: still });
+      } else if (still.join(",") !== rec.t2Seen.join(",")) {
+        const off = rec.t2Seen.filter((id) => still.indexOf(id) === -1 && (rec.t2 || []).indexOf(id) !== -1);
+        rec = await splitPatch(env, key, route, { t2Seen: still });
+        const driver = off.length ? await splitDriver(env, key, route, rotaRow) : "";
+        if (driver) {
+          const nameOf = (id) => (raw.find((x) => x.id === id) || {}).stop || id;
+          const offW = off.map(nameOf).filter((x, i, a) => a.indexOf(x) === i);
+          const onW = still.map(nameOf).filter((x, i, a) => a.indexOf(x) === i);
+          try {
+            await tellDriversEach(env, { name: "" }, [{ name: driver, title: route + " Trip 2: " + offW.join(", ") + " cancelled",
+                                                        body: "Trip 2: " + onW.join(", ") + "." }], "split");
+          } catch (e) {}
+          n++;
+        }
+      }
     }
     /* ROOM ON TRIP 1 (w2.136.0, Asim, 19 Dec 2026): after passengers were
        told, seats given up on Trip 1 make room for a Trip 2 stop. Before
@@ -11752,7 +11923,8 @@ async function sweepTripSplit(env) {
       try { n += await splitRoomAlert(env, key, route, rec, raw, phase); } catch (e) {}
     }
     if (!rec.told && (now >= cut + SPLIT_TELL_MIN * 60000 || phase.t1)) {
-      rec = await splitPatch(env, key, route, { told: now });
+      const cn0 = bookingCounts(await liveBookings(env, key));
+      rec = await splitPatch(env, key, route, { told: now, t2Seen: (rec.t2 || []).filter((id) => (Number(cn0[id]) || 0) > 0) });
       n += await splitTellPassengers(env, key, route, rec);
     }
     if (phase.t1Ended && !phase.t2 && !rec.reminded && now >= phase.t1Ended + SPLIT_REMIND_MIN * 60000) {
@@ -12015,8 +12187,10 @@ async function splitRoomAlert(env, key, route, rec, raw, phase) {
   for (const i of look) {
     const x = order[i];
     const c = Number(counts[x.id]) || 0;
-    if (!t2.has(x.id) || !c || c > free || (rec.movedIn || {})[x.id] || x.movedFrom || x.extraOf) continue;
-    if (t && order.slice(i).some((y) => t.served && t.served[y.id])) continue;
+    if (!t2.has(x.id) || !c || c > free || (rec.movedIn || {})[x.id] || x.movedFrom) continue;
+    /* A late caller's extra call goes back onto its Trip 1 stop (w2.149.0). */
+    const xi = x.extraOf ? order.findIndex((y) => y.id === x.extraOf) : i;
+    if (t && order.slice(xi < 0 ? i : xi).some((y) => t.served && t.served[y.id])) continue;
     /* BEFORE TRIP 1 LEAVES CHURCH IT MOVES BY ITSELF (Asim, 19 Dec 2026:
        seamless, not bureaucracy). The time comes earlier, so only while
        there is notice; passengers, driver and coordinators told once. */
@@ -12056,21 +12230,24 @@ async function splitPullToTrip1(env, me, key, route, rec, id) {
   const x = order.find((s) => s.id === id) || null;
   if (!x) return { ok: false, error: "That stop is not on " + route + " today." };
   if (x.movedFrom || (rec.movedIn || {})[id]) return { ok: false, error: x.stop + " was moved. Put it back, then move it again." };
-  if (x.extraOf) return { ok: false, error: x.stop + " is on Trip 1 as well. Edit the booking." };
+  /* A late caller's Trip 2 call at a Trip 1 stop (w2.149.0, audit 20 Dec
+     2026): to Trip 1 means the seats join that stop's Trip 1 booking. */
+  const base = x.extraOf ? order.find((s) => s.id === x.extraOf) || null : null;
+  if (x.extraOf && !base) return { ok: false, error: "That stop is not on " + route + " today." };
   const phase = await splitPhase(env, key, route);
   if (phase.t1Ended) return { ok: false, error: "Trip 1 on " + route + " is over." };
   if (phase.t1) {
     let t = null;
     try { t = await tripState(env, key, route + "~1"); } catch (e) {}
-    const at = order.findIndex((s) => s.id === id);
+    const at = order.findIndex((s) => s.id === (base ? base.id : id));
     const gone = order.slice(at).some((s) => t && t.served && t.served[s.id]);
     if (gone) return { ok: false, error: "Trip 1 has gone past " + x.stop + "." };
   }
   const counts = bookingCounts(await liveBookings(env, key));
   const n = Number(counts[id]) || 0;
   const t2 = (rec.t2 || []).filter((y) => y !== id);
-  const t1 = order.map((s) => s.id).filter((y) => t2.indexOf(y) === -1);
-  let b1 = 0, b2 = 0;
+  const t1 = order.map((s) => s.id).filter((y) => t2.indexOf(y) === -1 && !order.some((z) => z.id === y && z.extraOf));
+  let b1 = base ? n : 0, b2 = 0;
   for (const y of t1) b1 += Number(counts[y]) || 0;
   for (const y of t2) b2 += Number(counts[y]) || 0;
   const seatsNow = await splitSeatsNow(env, key, route, rec);
@@ -12081,6 +12258,7 @@ async function splitPullToTrip1(env, me, key, route, rec, id) {
   const empty = !b2;
   const next = Object.assign({}, rec, { t1, t2, b1, b2, times: {}, legsAt: 0,
                                         moves: (rec.moves || []).concat([{ id, to: 1, by: me.name, at: Date.now() }]) },
+                             base ? { extra: (rec.extra || []).filter((y) => y !== base.id) } : {},
                              empty ? { stopped: { by: me.name, at: Date.now(), empty: true } } : {});
   const words = route + ": " + x.stop + " to Trip 1." + (empty ? " One trip." : " " + splitWords(raw, route, next, counts));
   let rotaRow = null;
@@ -12088,15 +12266,22 @@ async function splitPullToTrip1(env, me, key, route, rec, id) {
   const driver = await splitDriver(env, key, route, rotaRow);
   return { ok: true, sunday: key, local: "moved", body: { route, op: "move", stopId: id }, words, tell: driver ? [driver] : [],
            after: async () => {
+             const moving = (await liveBookings(env, key)).filter((b) => b.stopId === id && b.seats > 0);
+             if (base) {
+               await env.DB.prepare(
+                 "UPDATE bookings SET route=?, stop_id=?, stop=?, synced=0 WHERE sunday=? AND stop_id=? AND lower(status)<>'cancelled'")
+                 .bind(route, base.id, base.stop, key, id).run();
+             }
              await splitPatch(env, key, route, () => next);
              const done = {};
-             for (const b of await liveBookings(env, key)) {
-               if (b.stopId !== id || !(b.seats > 0) || !b.pid || done[b.pid]) continue;
+             const to = base || x;
+             for (const b of moving) {
+               if (!b.pid || done[b.pid]) continue;
                done[b.pid] = 1;
                try {
                  /* The same words as any new stop time: no reason given. */
-                 await tellBookingPhones(env, b.pid, "trip1-" + key + "-" + id, "New time at " + x.stop,
-                                         shortDay(key) + ": " + x.time + ", first trip.", "");
+                 await tellBookingPhones(env, b.pid, "trip1-" + key + "-" + to.id, "New time at " + to.stop,
+                                         shortDay(key) + ": " + to.time + ", first trip.", "");
                } catch (e) {}
              }
              return 0;
@@ -12368,10 +12553,18 @@ async function sweepDayPlan(env) {
     }
     let split = null;
     try { split = await splitActive(env, key, route); } catch (e) {}
+    /* A LATE CALLER'S OWN TRIP 2 (w2.149.0, audit 20 Dec 2026): Trip 1 is the
+       whole one-trip morning everybody was told at 07:00, so its plan stays
+       as told, frozen; it was dropped, and Trip 1's times went back to the
+       timetable with nobody told. */
+    if (split && split.lateOnly) {
+      if (rec && !rec.frozen) await dayPlanPut(env, key, route, Object.assign({}, rec, { frozen: now }));
+      continue;
+    }
     /* A route whose passengers were told of two trips keeps its told times
        when it becomes one trip again (w2.136.0): no plan, no new times. */
     if (!split) {
-      try { const sd = await splitDay(env, key); if (sd && sd[route] && sd[route].told) split = sd[route]; } catch (e) {}
+      try { const sd = await splitDay(env, key); if (sd && sd[route] && sd[route].told && !sd[route].lateOnly) split = sd[route]; } catch (e) {}
     }
     if (routeCancelled(rotaRow, route) || split) {
       if (rec) await dayPlanPut(env, key, route, null);
@@ -14650,7 +14843,10 @@ async function tellDriversEach(env, me, list, tag, noMail, withLeads) {
         box.push(one);
         while (box.length > COORD_BOX_MAX) box.shift();
         await cachePut(env, coordBoxKey(sub.endpoint), box).run();
-        if (await pushOne(env, sub, keys)) { if (g.heard.indexOf(n) === -1) g.heard.push(n); }
+        if (await pushOne(env, sub, keys)) {
+          if (g.heard.indexOf(n) === -1) g.heard.push(n);
+          await rcptQueue(env, sub, (tag || "bus") + "|" + g.msg.id, n);
+        }
       }
     }
     const missed = g.names.filter((n) => g.heard.indexOf(n) === -1);
@@ -15231,6 +15427,36 @@ async function coordAct(env, me, act) {
   return Object.assign({ ok: true, action: activityRow(row) }, r.reply || {});
 }
 
+/* A READ-ONLY KEY (w2.149.0, Asim, 20 Dec 2026): Claude reads the Alerts
+   list (what went out, Shown, Opened) and each run's location count, to
+   answer "did he get it?" without a coordinator PIN. It reads; it never
+   sends, books or changes anything. Made at random on first ask, shown to a
+   signed-in coordinator under Alerts. */
+const READ_KEY = "read_key";
+async function readKeyGet(env, make) {
+  let k = await cacheGet(env, READ_KEY);
+  if (!k && make) {
+    const b = new Uint8Array(18);
+    crypto.getRandomValues(b);
+    k = Array.from(b, (x) => x.toString(16).padStart(2, "0")).join("");
+    await cachePut(env, READ_KEY, k).run();
+  }
+  return typeof k === "string" ? k : "";
+}
+async function handleReadOnly(env, body) {
+  const want = await readKeyGet(env, false);
+  const got = String((body && body.key) || "");
+  if (!want || got.length !== want.length) return { ok: false, error: "bad key" };
+  let diff = 0;
+  for (let i = 0; i < want.length; i++) diff |= want.charCodeAt(i) ^ got.charCodeAt(i);
+  if (diff) return { ok: false, error: "bad key" };
+  const out = { ok: true, server: SCRIPT_VERSION, alerts: (await coordAlertsFor(env, "")).list };
+  if (Array.isArray(body.trips) && body.trips.length) {
+    try { out.runs = (await runLocFor(env, body.trips)).trips; } catch (e) {}
+  }
+  return out;
+}
+
 async function handleCoord(env, body) {
   const auth = await coordAuth(env, body || {});
   if (auth.error) return { body: auth.error };
@@ -15250,6 +15476,8 @@ async function handleCoord(env, body) {
     if (body.read) await cachePut(env, coordReadKey(me.name), Date.now()).run();
     return { body: { ok: true, alerts: await coordAlertsFor(env, me.name) } };
   }
+  /* The read-only key, made on first ask (w2.149.0). */
+  if (op === "readkey") return { body: { ok: true, key: await readKeyGet(env, true) } };
   if (op === "bookings") return { body: await coordBookings(env, me, body.sunday) };
   if (op === "runs") return { body: await coordRuns(env, me, body.sunday) };
   if (op === "report") return { body: await coordReport(env, me, String(body.name || "")) };
@@ -15447,8 +15675,18 @@ export default {
         if (action === "pushwhat") {
           const said = await pushWhat(env, body.endpoint, body);
           try { await sentWordsFor(env, body.endpoint, said); } catch (e) {}
+          /* Shown, and the receipt the phone keeps for Opened (w2.149.0). */
+          let x = null;
+          try { x = await rcptShown(env, body.endpoint, said); } catch (e) {}
+          if (x) {
+            const go = rcptShownMark(env, x);
+            if (ctx && typeof ctx.waitUntil === "function") ctx.waitUntil(go); else await go;
+            if (said && typeof said === "object") said.rid = x.rid;
+          }
           return json(said);
         }
+        if (action === "pushopen")    return json(await handlePushOpen(env, body));
+        if (action === "readonly")    return json(await handleReadOnly(env, body));
         /* Same reasoning, plus: it only ever pushes to an endpoint that is
            already subscribed, and the caller had to know that endpoint to ask.
            There is nothing here a token would protect. */

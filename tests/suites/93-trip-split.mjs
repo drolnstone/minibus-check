@@ -544,5 +544,113 @@ export default async function (root) {
     a.has(al[0].body, "Trip 2:");
   });
 
+  /* w2.149.0, the 20 Dec audit (Asim said build all). */
+  s.test("a late caller's own Trip 2 keeps Trip 1's day plan, frozen (w2.149.0)", async (a) => {
+    const { db, env } = await fresh();
+    await db.prepare("UPDATE bookings SET status='Cancelled' WHERE stop_id IN ('N05','N06','N07','N08')").run();
+    await atTime(T("06:01"), () => W.sweepTripSplit(env));
+    await atTime(T("06:02"), () => W.sweepDayPlan(env));
+    a.ok((await W.dayPlanDay(env, KEY) || {}).North, "a plan before");
+    const before = (await W.liveBookings(env, KEY)).reduce((n, b) => n + (b.route === "North" ? b.seats : 0), 0);
+    if (16 - before > 0) await atTime(T("07:20"), () => act(env, { kind: "booking", op: "add", sunday: KEY, stopId: "N02", seats: 16 - before }));
+    const late = await atTime(T("07:30"), () => act(env, { kind: "booking", op: "add", phone: "07700900456", sunday: KEY, stopId: "N02", seats: 2 }));
+    a.ok(late.ok, JSON.stringify(late));
+    await atTime(T("07:31"), () => W.sweepTripSplit(env));
+    await atTime(T("07:32"), () => W.sweepDayPlan(env));
+    const plan = (await W.dayPlanDay(env, KEY) || {}).North;
+    a.ok(plan && plan.frozen, "plan kept and frozen: " + JSON.stringify(plan && { frozen: plan.frozen }));
+  });
+
+  s.test("a late caller on Trip 2 is told \"second trip\" with Trip 2's time (w2.149.0)", async (a) => {
+    const { db, env } = await fresh();
+    const pid2 = await W.passengerId(env, "07700900123");
+    await db.prepare("INSERT INTO push_subs (endpoint, p256dh, auth, role, ref, pid, made) VALUES (?,?,?,?,?,?,?)")
+      .bind("https://push.test/late", "p", "a", "passenger", "dev2", pid2, Date.now()).run();
+    await atTime(T("06:01"), () => W.sweepTripSplit(env));
+    await atTime(T("07:00"), () => W.sweepTripSplit(env));
+    const late = await atTime(T("07:30"), () => act(env, { kind: "booking", op: "add", phone: "07700900123", sunday: KEY, stopId: "N01", seats: 2 }));
+    a.ok(late.ok, JSON.stringify(late));
+    const said = await atTime(T("07:30"), () => W.pushWhat(env, "https://push.test/late", {}));
+    a.has(said.title, "2 seats have been booked for you");
+    a.has(said.body, ", second trip, about ");
+  });
+
+  s.test("a late caller goes back onto Trip 1 when its seats free before Trip 1 leaves (w2.149.0)", async (a) => {
+    const { db, env } = await fresh();
+    await db.prepare("UPDATE bookings SET status='Cancelled' WHERE stop_id IN ('N05','N06','N07','N08')").run();
+    await atTime(T("06:01"), () => W.sweepTripSplit(env));
+    const before = (await W.liveBookings(env, KEY)).reduce((n, b) => n + (b.route === "North" ? b.seats : 0), 0);
+    if (16 - before > 0) await atTime(T("07:20"), () => act(env, { kind: "booking", op: "add", sunday: KEY, stopId: "N02", seats: 16 - before }));
+    await atTime(T("07:30"), () => act(env, { kind: "booking", op: "add", phone: "07700900456", sunday: KEY, stopId: "N02", seats: 2 }));
+    await atTime(T("07:31"), () => W.sweepTripSplit(env));
+    await db.prepare("UPDATE bookings SET status='Cancelled' WHERE stop_id='N03'").run();
+    await atTime(T("07:40"), () => W.sweepTripSplit(env));
+    const lr = db._rows("SELECT stop_id FROM bookings WHERE phone LIKE '%900456%'")[0] || {};
+    a.eq(lr.stop_id, "N02", "back on its Trip 1 stop");
+    await atTime(T("07:41"), () => W.sweepTripSplit(env));
+    const rec = (await W.splitDay(env, KEY)).North;
+    a.ok(!W.splitOn(rec), "one trip again: " + JSON.stringify(rec.t2));
+  });
+
+  s.test("one Trip 2 stop given up after 07:00: the driver told once, which stops are still on (w2.149.0)", async (a) => {
+    const { db, env } = await fresh();
+    await db.prepare("INSERT INTO push_subs (endpoint, p256dh, auth, role, ref, pid, driver, made) VALUES (?,?,?,?,?,?,?,?)")
+      .bind("https://push.test/d", "p", "a", "driver", "", "", "Bro Adrian", Date.now()).run();
+    await atTime(T("06:01"), () => W.sweepTripSplit(env));
+    await atTime(T("07:00"), () => W.sweepTripSplit(env));
+    const rec0 = (await W.splitDay(env, KEY)).North;
+    a.eq((rec0.t2Seen || []).join(","), "N05,N06");
+    await db.prepare("UPDATE bookings SET status='Cancelled' WHERE stop_id='N06'").run();
+    const drv = await atTime(T("07:30"), async () => W.splitDriver(env, KEY, "North", await W.getRotaRow(env, KEY)));
+    await atTime(T("07:30"), () => W.sweepTripSplit(env));
+    await atTime(T("07:31"), () => W.sweepTripSplit(env));
+    const rec = (await W.splitDay(env, KEY)).North;
+    a.eq((rec.t2Seen || []).join(","), "N05");
+    const names = await W.getStops(env, KEY, { noSplit: true });
+    const nm = (id) => names.find((x) => x.id === id).stop;
+    const al = (await atTime(T("07:31"), () => W.coordAlertsFor(env, "Bro Asim"))).list.filter((x) => /cancelled$/.test(x.title));
+    a.eq(drv, "Bro Adrian");
+    a.eq(al.length, 1, JSON.stringify(al));
+    a.eq(al[0].title, "North Trip 2: " + nm("N06") + " cancelled");
+    a.eq(al[0].words, "Trip 2: " + nm("N05") + ".");
+    const sv = await atTime(T("07:31"), () => W.splitView(env, KEY, "North", names));
+    a.ok(W.splitOn(rec) && sv.on, "still two trips");
+  });
+
+  s.test("Trip 2 called off after 07:00: the board says so until Start trip (w2.149.0)", async (a) => {
+    const { db, env } = await fresh();
+    await atTime(T("06:01"), () => W.sweepTripSplit(env));
+    await atTime(T("07:00"), () => W.sweepTripSplit(env));
+    await db.prepare("UPDATE bookings SET status='Cancelled' WHERE stop_id IN ('N05','N06')").run();
+    await atTime(T("07:30"), () => W.sweepTripSplit(env));
+    const b = await atTime(T("07:31"), async () => J(await W.default.fetch(new Request("https://worker.test/?board=1&route=North"), env, {})));
+    a.ok(b.splitOff && !b.split, JSON.stringify({ split: b.split, off: b.splitOff }));
+  });
+
+  s.test("Shown and Opened on a line of What went out; words only on a one-stop passenger line (w2.149.0)", async (a) => {
+    const { env } = await fresh();
+    const sub = { endpoint: "https://push.test/p", role: "passenger" };
+    await atTime(T("08:00"), () => W.sentNote(env, { g: "p|x|y|North", title: "Test", phones: 2, stops: ["A"] }));
+    await atTime(T("08:00"), () => W.rcptQueue(env, sub, "p|x|y|North", ""));
+    const x = await atTime(T("08:01"), () => W.rcptShown(env, sub.endpoint, { ok: true, tag: "bus" }));
+    a.ok(x && x.rid, "a receipt");
+    await atTime(T("08:01"), () => W.rcptMark(env, x.g, "", "shown"));
+    await atTime(T("08:02"), () => W.handlePushOpen(env, { endpoint: sub.endpoint, rid: x.rid }));
+    const line = (await atTime(T("08:03"), () => W.coordAlertsFor(env, "Bro Asim"))).list.find((m) => m.title === "Test");
+    a.eq(line.seen, "Shown on 1 of 2 phones, opened 1.");
+    const none = await atTime(T("08:04"), () => W.rcptShown(env, sub.endpoint, { ok: true, tag: "c|nothing" }));
+    a.ok(!none, "a coordinator alert that is no line matches nothing");
+  });
+
+  s.test("the read-only key reads the Alerts list and nothing else (w2.149.0)", async (a) => {
+    const { env } = await fresh();
+    const bad = await J(await post(env, { action: "readonly", key: "nope" }));
+    a.ok(!bad.ok);
+    const k = await J(await post(env, { action: "coord", who: "Bro Asim", pin: PIN, op: "readkey" }));
+    a.ok(k.key && k.key.length === 36, JSON.stringify(k));
+    const ok = await J(await post(env, { action: "readonly", key: k.key }));
+    a.ok(ok.ok && Array.isArray(ok.alerts), JSON.stringify(ok).slice(0, 200));
+  });
+
   return s;
 }
