@@ -6,7 +6,7 @@ YOU ARE ON   pages v1.233.0 · server w2.150.0 · sheet v1.162.0
 MERGING      takes you to the line above. Nothing to run by hand.
 
 WHAT CHANGES
-  Driver duty emails ("Minibus duty", a week and a day before, and
+  Driver duty emails ("Minibus duty", a week and two days before, and
   "You are now driving"): an Open Rota button under Add to my calendar.
   It opens the Driver App on the Rota, after name and PIN if signed out.
 
