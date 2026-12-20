@@ -24,7 +24,7 @@
    which backend served a page without opening anything.
    ========================================================================== */
 
-const SCRIPT_VERSION = "w2.145.0";
+const SCRIPT_VERSION = "w2.146.0";
 
 /* THE SHEET'S OWN VERSION, so both apps can print all three numbers on one
    line and nobody has to open the spreadsheet to find the third.
@@ -2968,14 +2968,27 @@ async function liveAhead(env, key, rt, all, state, booked, set) {
   if (!state || !state.started || state.ended || !tripProjectable(state, set).ok) return out;
   let live = null;
   try { live = await liveEtaMap(env, key, rt, all, state, booked, set); } catch (e) {}
-  for (const s of stopsOnRoute(all, rt)) {
-    if (s.depart) continue;
-    if (!s.arrival && (!booked.has(String(s.id)) || (state.served && state.served[s.id]))) continue;
+  /* Every stop not yet marked, booked or not, then Church (Asim, 20 Dec
+     2026: "everybody down the line"). As the Driver App: an empty stop is
+     never later than the stop after it, since the bus passes it first. */
+  const line = stopsOnRoute(all, rt).filter((s) => !s.depart && (s.arrival || !(state.served && state.served[s.id])));
+  const ms = {};
+  for (const s of line) {
     try {
-      const ms = await stopEtaMs(env, key, rt, all, state, s.id, booked, set, live);
-      if (ms > 0) out[s.id] = londonHHMM(new Date(Math.round(ms / 60000) * 60000));
+      const m = await stopEtaMs(env, key, rt, all, state, s.id, booked, set, live);
+      if (m > 0) ms[s.id] = Math.round(m / 60000) * 60000;
     } catch (e) {}
   }
+  const later = {};
+  for (const p of skipsPending(state, line)) later[p.id] = 1;
+  let next = null;
+  for (let i = line.length - 1; i >= 0; i--) {
+    const id = line[i].id;
+    if (!(id in ms) || later[id]) continue;
+    if (next !== null && ms[id] > next && !booked.has(String(id)) && !line[i].arrival) ms[id] = next;
+    next = ms[id];
+  }
+  for (const id of Object.keys(ms)) out[id] = londonHHMM(new Date(ms[id]));
   return out;
 }
 
