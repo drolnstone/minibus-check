@@ -480,5 +480,29 @@ export default async function (root) {
     a.has(sun, "group-label\">Second trip");
   });
 
+  s.test("one-trip day after 07:00: a late caller over the seats rides a Trip 2 of their own; nobody told is moved (w2.144.0)", async (a) => {
+    const { db, env } = await fresh();
+    await db.prepare("UPDATE bookings SET status='Cancelled' WHERE stop_id IN ('N05','N06','N07','N08')").run();
+    await atTime(T("06:01"), () => W.sweepTripSplit(env));
+    a.eq((await W.splitDay(env, KEY)).North.none, "fits");
+    const before = (await W.liveBookings(env, KEY)).reduce((n, b) => n + (b.route === "North" ? b.seats : 0), 0);
+    const room = 16 - before;
+    if (room > 0) await atTime(T("07:20"), () => act(env, { kind: "booking", op: "add", sunday: KEY, stopId: "N02", seats: room }));
+    const late = await atTime(T("07:30"), () => act(env, { kind: "booking", op: "add", phone: "07700900456", sunday: KEY, stopId: "N02", seats: 2 }));
+    a.ok(late.ok, JSON.stringify(late));
+    const lr = db._rows("SELECT stop_id FROM bookings WHERE phone LIKE '%900456%'")[0] || {};
+    a.eq(lr.stop_id, "N02-2");
+    const rec = (await W.splitDay(env, KEY)).North;
+    a.eq(rec.t2.join(","), "N02-2");
+    a.ok(rec.t1.indexOf("N02") !== -1 && rec.t1.indexOf("N08") !== -1, rec.t1.join(","));
+    await atTime(T("07:31"), () => W.sweepTripSplit(env));
+    const rec2 = (await W.splitDay(env, KEY)).North;
+    a.eq(rec2.t2.join(","), "N02-2", "not re-split");
+    a.ok(rec2.lateTold > 0, "coordinators and driver told");
+    const al = (await atTime(T("07:31"), () => W.coordAlertsFor(env, "Bro Asim"))).list.filter((x) => x.title === "North: Two trips");
+    a.eq(al.length, 1, JSON.stringify(al));
+    a.has(al[0].body, "Trip 2:");
+  });
+
   return s;
 }
