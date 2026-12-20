@@ -1,7 +1,7 @@
 /* Offline shell for the minibus check.
    BUMP THIS after editing index.html or config.js, or phones keep the old copy. */
 const CACHE_PREFIX = "minibus-check-";
-const CACHE = CACHE_PREFIX + "v1.234.0";
+const CACHE = CACHE_PREFIX + "v1.235.0";
 
 /* config.js is precached deliberately. Without it, a phone that had never
    fetched it successfully would fall through to the index.html fallback and
@@ -331,7 +331,9 @@ self.addEventListener("notificationclick", (e) => {
     })());
   }
   const full = (e.notification.data && e.notification.data.url) || "./";
-  /* A screen to open, from v1.145.0: "./#stops" opens Stops and bookings. */
+  /* A screen to open, from v1.145.0: "./#stops" opens Stops and bookings.
+     From v1.235.0 every alert names its screen: "./#rota", "./#check",
+     and "coord/#open:bookings" for the Coordinator App. */
   const cut = full.indexOf("#");
   const hash = cut === -1 ? "" : full.slice(cut);
   const want = cut === -1 ? full : (full.slice(0, cut) || "./");
@@ -342,9 +344,13 @@ self.addEventListener("notificationclick", (e) => {
        app says, would leave him looking at the driver app instead. */
     const place = new URL(want, self.registration.scope).href;
     const elsewhere = want !== "./";
+    /* The Driver App's own window for its own alerts (v1.235.0): an open
+       Coordinator App or Sunday Bus sits inside this scope too, and was
+       brought to the front with the driver's screen sent to it. */
+    const other = (u) => /^(coord|sunday)\//.test(u.slice(self.registration.scope.length));
     for (const c of all) {
       if (c.url.indexOf(self.registration.scope) !== 0 || !("focus" in c)) continue;
-      if (!elsewhere || c.url.indexOf(place) === 0) {
+      if (elsewhere ? c.url.indexOf(place) === 0 : !other(c.url)) {
         if (hash) { try { c.postMessage({ go: hash.slice(1) }); } catch (err) {} }
         return c.focus();
       }

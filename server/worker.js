@@ -24,7 +24,7 @@
    which backend served a page without opening anything.
    ========================================================================== */
 
-const SCRIPT_VERSION = "w2.150.0";
+const SCRIPT_VERSION = "w2.151.0";
 
 /* THE SHEET'S OWN VERSION, so both apps can print all three numbers on one
    line and nobody has to open the spreadsheet to find the third.
@@ -2367,7 +2367,7 @@ async function runEndedToday(env, key, driver, stops) {
     if (runs.t1 === String(last.trip) && !runs.t2) {
       const names = stopsOnRoute(await getStops(env, key, { noSplit: true }), lastRoute)
         .filter((s) => (split.t2 || []).indexOf(s.id) !== -1 && !s.depart && !s.arrival).map((s) => s.stop);
-      return { ok: true, tag: "ended", url: "./", title: "Trip 1 ended",
+      return { ok: true, tag: "ended", url: "./#stops", title: "Trip 1 ended",
                body: lastRoute + " Trip 1 ended at " + londonHHMM(new Date(Number(last.ended))) + ". Trip 2: " +
                      (names.join(", ") || "none") + "." };
     }
@@ -2523,7 +2523,7 @@ async function churchAskWords(env, key, route, driver, all) {
   if (!t || !t.started || t.ended || !sameName(t.driver, driver)) return null;
   const arr = pickupsAndArrivals(all).find((s) => s.route === route && s.arrival);
   const left = await churchUnanswered(env, key, route, all, t);
-  return { ok: true, tag: "church", url: "./",
+  return { ok: true, tag: "church", url: "./#stops",
            title: ALERT_MARK + route + ": Church" + (arr && arr.time ? " " + arr.time : ""),
            body: left.length ? "Did you pick up at " + left[0].stop + "?" : "Are you at Church?" };
 }
@@ -7947,6 +7947,41 @@ async function coordinatorSubs(env, not, every) {
   return every ? subs : oneAppEach(subs, APP_RANK_COORD);
 }
 
+/* WHERE A TAP ON AN ALERT OPENS, from w2.151.0 (Asim, 20 Dec 2026: "open to
+   their source rather than just home"). The Coordinator App screen an
+   alert is about, by its kind; "" is the first screen, which is where a
+   stopped bus, a hand over asked, parked mileage and the jobs are answered.
+   Given as the Coordinator App's route ("bookings", "bus/YS70 PWE"). */
+const COORD_GO = {
+  request: "requests", decide: "requests", rota: "rota",
+  bookings: "bookings", overbooked: "bookings",
+  split: "sunday", late: "sunday", morning: "sunday", unchecked: "sunday",
+  defect: "defects", advisory: "defects", authorised: "defects",
+  message: "alerts", contact: "alerts", mail: "alerts"
+};
+/* A change by another coordinator, by what was changed (CHANGE_TOLD). */
+const CHANGE_GO = {
+  rota: "rota", rotaplan: "rota", bus: "rota", handno: "rota", decide: "requests",
+  stop: "stops", stopmove: "stops", driver: "drivers", pin: "drivers",
+  defect: "defects", tripsplit: "sunday"
+};
+function coordGo(a) {
+  const given = String((a && a.go) || "").trim();
+  if (given) return /^[a-z]+(\/[A-Za-z0-9%-]{1,30})?$/.test(given) ? given : "";
+  const kind = String((a && a.kind) || "").trim();
+  const reg = String((a && a.reg) || "").trim().toUpperCase();
+  if (kind === "renewal") return reg ? "bus/" + encodeURIComponent(reg) : "buses";
+  if (kind === "rota" && /^\d{4}-\d{2}-\d{2}$/.test(String((a && a.sunday) || ""))) return "sunday/" + a.sunday;
+  return COORD_GO[kind] || "";
+}
+/* The Driver App's screen for a driver's copy: the Rota, Stops and bookings
+   ("stops"), the vehicle check ("check"), or the first screen. */
+function driverUrl(go) { return go ? "./#" + go : "./"; }
+const CHANGE_DRIVER_GO = {
+  rota: "rota", rotaplan: "rota", bus: "rota", decide: "rota",
+  handno: "stops", stop: "stops", stopmove: "stops", tripsplit: "stops"
+};
+
 function coordAlertOf(a) {
   if (!a || typeof a !== "object") return null;
   const id = String(a.id || "").trim().slice(0, 120);
@@ -7957,6 +7992,7 @@ function coordAlertOf(a) {
     kind: String(a.kind || "").trim().slice(0, 20),
     body: String(a.body || "").trim().slice(0, 300),
     reg: String(a.reg || "").trim().slice(0, 20),
+    go: coordGo(a),
     urgent: a.urgent === true,
     not: (Array.isArray(a.not) ? a.not : []).map((n) => String(n || "").slice(0, 60)).slice(0, 5),
     at: Date.now()
@@ -8039,7 +8075,7 @@ const coordReadKey = (name) => "calert_read:" + String(name || "").trim().toLowe
 async function coordLogAdd(env, msg) {
   const log = ((await cacheGet(env, COORD_LOG_KEY)) || [])
     .filter((m) => m && Date.now() - (Number(m.at) || 0) < COORD_LOG_AGE_MS);
-  log.push({ id: msg.id, kind: msg.kind, title: msg.title, body: msg.body, reg: msg.reg,
+  log.push({ id: msg.id, kind: msg.kind, title: msg.title, body: msg.body, reg: msg.reg, go: msg.go || "",
              urgent: msg.urgent, not: msg.not, at: msg.at });
   while (log.length > COORD_LOG_MAX) log.shift();
   await cachePut(env, COORD_LOG_KEY, log).run();
@@ -8056,7 +8092,7 @@ async function coordAlertsFor(env, name) {
     .reverse()
     /* An email's own alert (w2.115.0) carries the Email tag like its line. */
     .map((m) => ({ id: m.id, kind: m.kind === "mail" ? "sent" : (m.kind || ""), mail: m.kind === "mail",
-                   title: m.title, body: m.body || "", at: m.at,
+                   title: m.title, body: m.body || "", at: m.at, go: m.go || "",
                    urgent: !!m.urgent, unread: (Number(m.at) || 0) > read }));
   const unread = list.filter((m) => m.unread).length;
   const all = list.slice(0, 20).concat(await sentList(env))
@@ -8693,7 +8729,9 @@ async function coordAlertNext(env, endpoint) {
       }
     } catch (e) { /* the words as sent */ }
   }
-  const out = { ok: true, tag: "c|" + m.id, url: m.url || "coord/", title, body: text };
+    /* "#open:" so a Coordinator App opened from the alert goes to that screen
+     once signed in, and an ordinary reload does not (w2.151.0). */
+  const out = { ok: true, tag: "c|" + m.id, url: m.url || ("coord/" + (m.go ? "#open:" + m.go : "")), title, body: text };
   /* A driver's copy (from w2.42.0) carries no coordinator count. */
   if (m.url) Object.defineProperty(out, "forDriver", { value: true, enumerable: false });
   return out;
@@ -8791,7 +8829,7 @@ async function pushWhat(env, endpoint, opts) {
         const ask = askOf(await (async () => { await ensureHandAsks(env);
           return env.DB.prepare("SELECT * FROM handasks WHERE id=?").bind(String(sub.last || "").split("|")[3] || "").first(); })());
         if (ask && ask.status === "declined" && sameName(ask.from, sub.driver)) {
-          return { ok: true, tag: "handno", url: "./", title: ask.route + ": hand over turned down",
+          return { ok: true, tag: "handno", url: "./#stops", title: ask.route + ": hand over turned down",
                    body: "Hand over to " + ask.to + " turned down." };
         }
       } catch (e) { /* the ordinary answer, below */ }
@@ -8895,13 +8933,13 @@ async function pushWhat(env, endpoint, opts) {
       } catch (e) { /* fall through to whatever else is true */ }
 
       if (due && now >= due.getTime() && now - due.getTime() < 10 * 60000) {
-        return { ok: true, tag: "start", url: "./",
+        return { ok: true, tag: "start", url: "./#stops",
                  title: "Time to set off",
                  body: "Your " + route + " run is due to leave Church" + (when ? " at " + when : " now") +
                        "." };
       }
       if (due && now - due.getTime() >= 10 * 60000) {
-        return { ok: true, tag: "start", url: "./",
+        return { ok: true, tag: "start", url: "./#stops",
                  title: "The bus has not gone out",
                  body: "Your " + route + " run" + (when ? " was due at " + when + "." : ".") +
                        " Nothing has started." };
@@ -8936,7 +8974,7 @@ async function pushWhat(env, endpoint, opts) {
         try { reg = (await busFor(env, key, route, await getBuses(env), await getRotaRow(env, key))).reg || ""; } catch (e) {}
         const nudge = await checkNudgeFor(env, key, route, all, sub.driver, reg);
         if (nudge) {
-          return { ok: true, tag: "check", url: "./",
+          return { ok: true, tag: "check", url: "./#check",
                    title: nudge === "late" ? "Vehicle check not started" : "Time for the vehicle check",
                    body: route + ". Depart " + ck.depart + "." };
         }
@@ -8967,7 +9005,7 @@ async function pushWhat(env, endpoint, opts) {
             if (names.length) t2w = " Trip 2: " + names.join(", ") + (rec.dep ? ", from Church about " + rec.dep : "") + ".";
           }
         } catch (e) {}
-        return { ok: true, tag: "duty", url: "./",
+        return { ok: true, tag: "duty", url: "./#stops",
                  title: "You are driving today",
                  body: route + "." + (two ? " Two trips." + t2w : "") + (ck && ck.check ? " Vehicle check " + ck.check + "." : "") +
                        (when ? " Depart " + when + "." : "") };
@@ -11002,6 +11040,7 @@ async function changeTell(env, me, kind, id, r) {
     const by = !r.busUsed ? "" : r.busUsed !== "Bus used" ? " " + r.busUsed.slice(9, 10).toUpperCase() + r.busUsed.slice(10) + " by " + me.name + "."
       : r.body && r.body.drove && low(r.body.drove) !== low(me.name) ? " Saved by " + me.name + "." : "";
     const msg = coordAlertOf({ id: "change-" + id, kind: "change",
+                               go: r.busUsed ? "buses" : (CHANGE_GO[kind] || "activity"),
                                title: r.busUsed || r.title || ("Change by " + me.name),
                                body: r.busUsed ? (r.told || r.words) + by : r.words, not: [me.name] });
     if (!msg) return;
@@ -11023,7 +11062,7 @@ async function changeTell(env, me, kind, id, r) {
     /* A coordinator no phone took it for is emailed it, as contactTell does. */
     const missed = await contactMissed(env, me, heard);
     if (missed.length) await contactMail(env, me, msg, missed);
-    const one = Object.assign({}, msg, { id: msg.id + "-d", url: "./" });
+    const one = Object.assign({}, msg, { id: msg.id + "-d", url: driverUrl(CHANGE_DRIVER_GO[kind]) });
     const me0 = String(me.name || "").trim().toLowerCase();
     for (const n of await changeDriverNames(env, kind, r)) {
       if (n.toLowerCase() === me0) continue;
@@ -14774,6 +14813,15 @@ async function planTellDrivers(env, me, names) {
    took itself, in its own fuller words. */
 /* withLeads (w2.118.0): a coordinator on the list is told too, for the
    Wednesday duty alert, which is about his own Sunday at the wheel. */
+/* Where a driver's tap on each of these opens (w2.151.0): a duty or rota
+   change opens the Rota, today's run (two trips, a moved stop, Leave
+   Church) opens Stops and bookings. */
+function tellDriverGo(tag, title) {
+  if (tag === "plan") return title === PLAN_TELL.title ? "rota" : "stops";
+  if (["split", "trip2", "move", "moveback"].indexOf(tag) !== -1) return "stops";
+  return "rota";   /* wedduty, sheet (duty changed, now driving, request decided), Bus changed */
+}
+
 async function tellDriversEach(env, me, list, tag, noMail, withLeads) {
   const q = await env.DB.prepare("SELECT name FROM drivers WHERE active=1").all();
   const on = (q.results || []).map((d) => String(d.name || "").trim().toLowerCase());
@@ -14797,7 +14845,7 @@ async function tellDriversEach(env, me, list, tag, noMail, withLeads) {
     groups[g].names.push(n);
   }
   for (const g of Object.values(groups)) {
-    const one = Object.assign({}, g.msg, { url: "./" });
+    const one = Object.assign({}, g.msg, { url: driverUrl(tellDriverGo(tag, g.msg.title)) });
     for (const n of g.names) {
       for (const sub of await driverWakeSubs(env, n)) {
         const box = ((await cacheGet(env, coordBoxKey(sub.endpoint))) || [])
