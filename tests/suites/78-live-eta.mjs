@@ -246,11 +246,11 @@ export default async function (root) {
   function pop(over) {
     const ctx = vm.createContext(Object.assign({
       Date, Math, Number, String, isFinite,
-      PICK_CLOSE_MIN: 1, PICK_FAR_M: 1000, rotaStopEtas: {}, pickFix: null, pickEtaWait: null,
+      PICK_CLOSE_MIN: 1, rotaStopEtas: {}, pickFix: null, pickEtaWait: null,
       pickLeft: () => true, pickHere: () => false, pickMovedOn: () => false, pickCleared: () => true, tripNow: () => Date.now(),
       geoTo: (lat, lng, b) => Math.hypot((lat - b.lat) * 111000, (lng - b.lng) * 66000)
     }, over || {}));
-    vm.runInContext(["pickEta", "pickDueWhy", "pickFar", "pickEtaHold", "pickEtaHeard"].map(grab).join("\n"), ctx);
+    vm.runInContext(["pickEta", "pickDueWhy", "pickEtaHold", "pickEtaHeard"].map(grab).join("\n"), ctx);
     return ctx;
   }
   const OTTLEY = { id: "S02", lat: 53.4140135, lng: -2.945019183 };

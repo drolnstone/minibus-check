@@ -1664,8 +1664,8 @@ signed in as themselves. On an iPhone the app has to be on the Home Screen
 first, and the bell says so. There is no other sign-up. The phone alert is short
 (what happened, to which bus or Sunday) and opens the coordinator's app; the
 detail stays in the email and behind the PIN, because a phone joins by typing
-a name. A stopped bus is sent at any hour; the rest wait out the quiet hours
-and go at 08:00. The person an alert is about (the driver who did the check,
+a name. Every coordinator alert goes as it happens, at any hour (from
+w2.120.0). The person an alert is about (the driver who did the check,
 the coordinator who authorised) is not woken by it. Each is sent once, however
 many times Apps Script hands it over. **Send an email now, Test email and
 coordinators' phones** tests both. The weekly summary and the test email are
@@ -1727,7 +1727,8 @@ full email already.
 | Corrected after an Undo | a tap is taken back that changed their stop (gone past, Picked up or Nobody there) after a push reached them, from w2.57.0; not once the run has ended | what is true now, from the record | yes |
 | Alerts are working | he taps Turn on | proves it | n/a |
 
-Nothing is sent **21:00–08:00**. Every message carries a tag, so one event
+Only the booking reminders keep set times; everything else, "New time at"
+included, goes as it happens (from w2.120.0). Every message carries a tag, so one event
 cannot buzz the same pocket twice.
 
 The coordinator's emails are swept across hours too, in `23-coordinator.mjs` —

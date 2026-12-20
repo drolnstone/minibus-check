@@ -19,7 +19,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="Sunday Bus">
-<!-- BUILD v1.231.0 · keep in step with CACHE in sw.js and APP_VERSION in the
+<!-- BUILD v1.232.0 · keep in step with CACHE in sw.js and APP_VERSION in the
      driver app. Up here so a raw fetch of this file answers "which copy is
      live?" without running a line of it. -->
 <title>Sunday Bus · RCCG Dominion Assembly Liverpool</title>
@@ -763,7 +763,7 @@ h1{font-family:"Barlow Condensed",sans-serif;font-size:36px;font-weight:700;
    Bump alongside CACHE in sw.js and APP_VERSION in the driver app. All three
    are one number. It is also in a comment in the head of this file, so it can
    be read from the raw source without running anything. */
-var PAGE_VERSION = "v1.231.0";
+var PAGE_VERSION = "v1.232.0";
 
 /* THE OTHER TWO NUMBERS, so all three read at one glance and nobody has to
    open the spreadsheet to find the third.
@@ -2303,7 +2303,7 @@ function paintLive(){
     cls="live-warn";
     head="No update since it left";
     sub="Left Church"+(live.startedAtWords? " at "+esc(live.startedAtWords) : "")+
-        ", and no stop has been marked since. Yours is timetabled "+
+        ", and no stop has been marked since. Yours is due "+
         esc(live.scheduled)+". "+turnTo("Still waiting?");
   } else if(!live.lastStop){
     /* Running, and not a stop marked yet.
@@ -2311,7 +2311,7 @@ function paintLive(){
        No warning colour: a bus that has set off on time is good news. */
     head="On its way";
     sub="Left Church"+(live.startedAtWords? " at "+esc(live.startedAtWords) : "")+
-        ". Yours is timetabled "+esc(live.scheduled)+".";
+        ". Yours is due "+esc(live.scheduled)+".";
   } else {
     /* quiet, wild: it set off, it marked a stop, and then it went silent.
        State the last known fact and stop. A number invented from a stale
@@ -2319,7 +2319,7 @@ function paintLive(){
     cls="live-warn";
     head="No update yet";
     sub="Last seen at "+esc(live.lastStop)+", "+esc(live.lastAtWords)+
-        ". Yours is timetabled "+esc(live.scheduled)+".";
+        ". Yours is due "+esc(live.scheduled)+".";
   }
 
   /* "Your stop" is a claim about a seat. Somebody who is only watching a kerb
@@ -2560,7 +2560,7 @@ function paint(){
 
 
   if(CLOSED){
-    /* The whole of Sunday morning now sits here: bookings shut at 09:30 and
+    /* The whole of Sunday morning now sits here: bookings shut at 06:00 and
        the page stays on today until the buses are back. It is the list the
        driver is working from, which is the one worth showing somebody who is
        waiting.

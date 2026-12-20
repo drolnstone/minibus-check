@@ -189,26 +189,6 @@ export default async function (root) {
     });
   });
 
-  s.test("the one entry put right once: NH56 FWP 24 Nov, mileage left taken off", async (a) => {
-    const { db, env } = await fresh();
-    await atTime(TUE_1900, async () => {
-      const first = await coordAct(env, { reg: "NH56 FWP", done: "2026-11-24", drove: "Bro Asim", taken: 53914, fuel: "3/8 tank" });
-      a.ok(first.ok, JSON.stringify(first));
-      const logId = JSON.parse(db._one("SELECT body FROM coord_actions WHERE id=?", "bu-act-" + n).body).logId;
-      const bad = await coordAct(env, { kind: "vfix", corrects: logId, done: "2026-11-24", miles: 53914, why: "Wrong date" });
-      a.ok(bad.ok, JSON.stringify(bad));
-      await W.usedLeftFix(env);
-      const row = db._one("SELECT * FROM coord_actions WHERE id='fix-w2112-used'");
-      a.ok(row, "not put right");
-      const b = JSON.parse(row.body);
-      a.eq(b.miles, null); a.eq(b.taken, 53914); a.eq(b.done, "2026-11-24"); a.eq(b.fuel, "3/8 tank");
-      const pk = await W.parkedLatest(env);
-      a.ok(!pk["NH56 FWP"] || !pk["NH56 FWP"].used, "still the walkaround base");
-      await W.usedLeftFix(env);
-      a.eq(db._rows("SELECT id FROM coord_actions WHERE kind='vfix'").length, 2, "put right twice");
-    });
-  });
-
   s.test("Fuel put right: its own questions, the tank, who bought it, Church or Gift, the litres", async (a) => {
     const { db, env } = await fresh();
     await atTime(TUE_1900, async () => {

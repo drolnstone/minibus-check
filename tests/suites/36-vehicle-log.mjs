@@ -84,7 +84,7 @@ export default async function (root) {
     ["insurance", "2026-07-01", "2026-07-08", "", "2027-07-08", "a year on from the old expiry"],
     ["insurance", "2026-07-08", "2026-07-08", "", "2027-07-08", "a year on from the old expiry"],
     ["insurance", "2026-07-20", "2026-07-08", "", "2027-07-19", "it had lapsed"],
-    ["insurance", "2026-07-20", "", "", "2027-07-19", "a year from the renewal, less a day"],
+    ["insurance", "2026-07-20", "", "", "2027-07-19", "a year from the insurance date, less a day"],
     ["insurance", "2026-05-08", "2026-07-08", "", "2027-07-08", "a year on from the old expiry"],
     ["insurance", "2026-05-07", "2026-07-08", "", "2027-05-06", "more than two months before"],
     ["insurance", "2026-03-01", "2026-07-08", "", "2027-02-28", "more than two months before"],
