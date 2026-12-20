@@ -536,6 +536,14 @@ export default function (root) {
     const ics = String(((m.attachments || [])[0] || {}).content || "");
     a.has(ics, "DTSTART:20260927T0832", "the calendar entry starts at the check: " + ics.slice(0, 400));
   });
+  /* v1.163.0 (Asim, 20 Dec 2026): Open Rota under Add to my calendar. */
+  s.test("the duty email has Open Rota under Add to my calendar, opening the Driver App's Rota", (a) => {
+    const m = dutyMail("Bro Adrian");
+    const h = m.htmlBody || "";
+    a.ok(h.indexOf("Add to my calendar") !== -1 && h.indexOf("Add to my calendar") < h.indexOf("Open Rota"), h);
+    a.has(h, 'href="https://drolnstone.github.io/minibus-check/#rota"');
+    a.has(m.body || "", "Open Rota: https://drolnstone.github.io/minibus-check/#rota");
+  });
   s.test("a coordinator's check is 30 minutes before", (a) => {
     a.has(dutyMail("Bro Arthur").body || "", "Vehicle check: 09:22");
   });

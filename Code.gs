@@ -47,7 +47,7 @@
    script the copy I last pasted? Both apps print it beside their own.
 
    Reported by "Is everything working?" and stamped on every reply. */
-var SCRIPT_VERSION = "v1.162.0";
+var SCRIPT_VERSION = "v1.163.0";
 
 var TOKEN = "minibusapp";                   // must match config.js
 
@@ -12690,6 +12690,7 @@ function sendDutyEmail(to, who, sunday, daysAhead, covering, route, bus) {
   if (covering) lines.push("Covering for " + esc(covering) + ".");
   lines.push("&nbsp;");
   lines.push(bigLink(calendarLink(sunday, covering, route, bus, who), "Add to my calendar"));
+  lines.push(bigLink(rotaLink(), "Open Rota"));
 
   /* Built by pushing rather than by a list of ternaries.
 
@@ -12703,6 +12704,7 @@ function sendDutyEmail(to, who, sunday, daysAhead, covering, route, bus) {
   if (times) rows.push("Vehicle check: " + times.check, "Depart Church: " + times.depart);
   if (bus) rows.push("Bus: " + bus);
   if (covering) rows.push("Covering for " + covering + ".");
+  rows.push("", "Open Rota: " + rotaLink());
   var plain = rows.join("\n");
 
   sendMail({
@@ -13169,7 +13171,8 @@ function notifyDutyChange(ss, key, before, after, route, appTold) {
       busNow ? ("Bus: <b>" + esc(busNow) + "</b>") : "",
       before ? ("Covering for " + esc(before) + ".") : "",
       "&nbsp;",
-      bigLink(calendarLink(sunday, before, route, busNow, after), "Add to my calendar")
+      bigLink(calendarLink(sunday, before, route, busNow, after), "Add to my calendar"),
+      bigLink(rotaLink(), "Open Rota")
     ].filter(function (l) { return l !== ""; });
 
     sendMail({
@@ -13178,7 +13181,8 @@ function notifyDutyChange(ss, key, before, after, route, appTold) {
       body: "You are now down to drive the minibus on " + when + onPlain + ".\n\n" +
             (nowTimes ? "Vehicle check: " + nowTimes.check + "\nDepart Church: " + nowTimes.depart + "\n\n" : "") +
             (busNow ? "Bus: " + busNow + ".\n\n" : "") +
-            (before ? "Covering for " + before + "." : ""),
+            (before ? "Covering for " + before + ".\n\n" : "") +
+            "Open Rota: " + rotaLink(),
       htmlBody: htmlShell("You are now driving", "#1B3A57", onLines, ""),
       attachments: [{
         fileName: "minibus-duty.ics",
@@ -14753,6 +14757,12 @@ function bigLink(url, label, colour) {
     'style="background:' + (colour || "#1B222C") + ';color:#ffffff;text-decoration:none;' +
     'font-family:Helvetica,Arial,sans-serif;font-weight:bold;font-size:16px;' +
     'padding:13px 22px;border-radius:8px;display:inline-block">' + label + '</a></p>';
+}
+
+/* The Driver App opened on its Rota (v1.163.0, Asim, 20 Dec 2026), after
+   the name and PIN if signed out. Under Add to my calendar in duty emails. */
+function rotaLink() {
+  return String(LINK_RULES.pagesUrl || "").split("#")[0] + "#rota";
 }
 
 function openButton(label, tabName) {
