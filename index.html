@@ -1871,7 +1871,7 @@ var QKEY = "fleet.queue.v1";
    whoever is debugging off after the wrong thing entirely. If these three
    ever disagree again, the highest one is the truth and the others were
    forgotten. */
-var APP_VERSION = "v1.228.0";
+var APP_VERSION = "v1.229.0";
 /* How often an open screen asks the live server again (v1.201.0, Asim
    6 Dec 2026: every app as live as it can be). */
 var POLL_LIVE_MS = 5000;
@@ -7404,11 +7404,18 @@ function stopTimeHtml(s, done, n, planned){
   var cls = "stop-time";
   if(planned) cls += (s.depart || s.arrival || n>0) ? " is-planned" : (n===0 ? " is-unbooked" : "");
   /* From v1.97.2 the church arrival takes the estimate too (Asim). */
+  /* A marked stop shows the time it was marked, plain (v1.229.0, Asim,
+     20 Dec 2026): only real times once the bus is out. */
+  if(done && Number(done.at)) return '<span class="stop-time">'+esc(tripClock(Number(done.at)))+'</span>';
   if(done || s.depart) return '<span class="'+cls+'">'+plan+'</span>';
   var at = rotaStopEtas ? rotaStopEtas[s.id] : null;
+  /* Trip 2 rows have no estimate of their own; once the bus is out an
+     unbooked one still reads a dash (v1.229.0). */
+  if(!at && rotaStopEtas && Object.keys(rotaStopEtas).length && !s.arrival && n===0 && String(s.id).indexOf("t2|")===0) return '<span class="stop-time is-unbooked">\u2013</span>';
   if(!at) return '<span class="'+cls+'">'+plan+'</span>';
-  /* Faint and plain on a stop nobody booked (v1.228.0, Asim, 20 Dec 2026). */
-  if(planned && !s.arrival && n===0) return '<span class="stop-time is-unbooked">'+esc(tripClock(Number(at)))+'</span>';
+  /* A dash, faint, on a stop nobody booked once the bus is out (v1.229.0,
+     Asim, 20 Dec 2026): no imagined time; Church carries the live time. */
+  if(!s.arrival && n===0) return '<span class="stop-time is-unbooked">\u2013</span>';
   return '<span class="stop-time stop-time-eta">'+esc(tripClock(Number(at)))+'</span>';
 }
 
@@ -8084,7 +8091,7 @@ function rotaCountsFetch(route,cb){
            what the other tab draws from. */
         tripSeen[route] = { id:String(tp.trip||""), route:route, reg:tp.reg||"",
                             driver:tp.driver||"",
-                            started:tp.started||0, ended:tp.ended||0,
+                            started:tp.started||0, ended:tp.ended||0, endAuto:!!tp.endAuto,
                             served:tp.served||{}, skipped:tp.skipped||{}, lastAt:tp.lastAt||0,
                             lastStop:tp.lastStop||"",
                             offset:(tp.offset===null||tp.offset===undefined)
@@ -8217,7 +8224,7 @@ function tripMerge(route, tp){
     trip.id     = srvId;
     trip.reg    = tp.reg||"";
     trip.started= tp.started||0;
-    trip.ended  = tp.ended||0;
+    trip.ended  = tp.ended||0; trip.endAuto = !!tp.endAuto;
     trip.served = tp.served||{};
     trip.undone = {};
     trip.skipped = skipMerge(tp.skipped, {});
@@ -9248,7 +9255,11 @@ function rotaPaintStops(){
       cls+=" pick-row"; dwAttr+=' data-callopen="'+esc(s.id)+'" data-callroute="'+esc(route)+'" role="button" tabindex="0"';
     }
     html+='<div class="'+cls+'"'+dwAttr+'>'+
-            stopTimeHtml(s, done, n, dayPlanned)+
+            /* Church reads the time the bus came in by the fence
+               (v1.229.0, Asim, 20 Dec 2026). */
+            ((s.arrival && view.ended && view.endAuto)
+              ? '<span class="stop-time is-planned">'+esc(tripClock(Number(view.ended)))+'</span>'
+              : stopTimeHtml(s, done, n, dayPlanned))+
             '<span class="stop-name">'+esc(s.stop)+
               (s.arrival?' <b>(arrive)</b>':'')+
               /* The postcode badge becomes the way into a map, but only on

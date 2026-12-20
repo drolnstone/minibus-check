@@ -24,7 +24,7 @@
    which backend served a page without opening anything.
    ========================================================================== */
 
-const SCRIPT_VERSION = "w2.146.0";
+const SCRIPT_VERSION = "w2.147.0";
 
 /* THE SHEET'S OWN VERSION, so both apps can print all three numbers on one
    line and nobody has to open the spreadsheet to find the third.
@@ -2992,6 +2992,24 @@ async function liveAhead(env, key, rt, all, state, booked, set) {
   return out;
 }
 
+/* Stops already marked on the running trip, with the time they were
+   marked (w2.147.0, Asim, 20 Dec 2026): a passed stop shows what happened,
+   never its old planned time. */
+async function withDoneTimes(env, out) {
+  try {
+    if (!out || !out.ok || out.live === false || !out.route || !out.date || !out.started) return out;
+    const state = await tripState(env, out.date, out.route);
+    if (!state || !state.started) return out;
+    const done = {};
+    for (const id of Object.keys(state.served || {})) {
+      const v = state.served[id];
+      if (v && v.at) done[id] = londonHHMM(new Date(v.at));
+    }
+    out.done = done;
+  } catch (e) {}
+  return out;
+}
+
 async function routeView(env, key, all, stops, rt) {
   let rotaRow = null;
   try { rotaRow = await getRotaRow(env, key); } catch (e) {}
@@ -3078,7 +3096,7 @@ async function tripDriverPayload(env, route) {
     ok: true, date: key, route: rt, now: Date.now(),
     closed: bookingsClosed(key), cutoff: cutoffWords(),
     trip: state.trip, driver: state.driver, reg: state.reg,
-    started: state.started || 0, ended: state.ended || 0,
+    started: state.started || 0, ended: state.ended || 0, endAuto: !!state.endAuto,
     lastAt: state.lastAt || 0, lastStop: state.lastStop,
     lastStopId: state.lastStopId || "",
     offset: state.offset, served: state.served, skipped: state.skipped || {},
@@ -15356,7 +15374,7 @@ export default {
         if (p.get("trip")) {
           return p.get("route")
             ? json(await tripDriverPayload(env, p.get("route")))
-            : json(await tripPayload(env, p.get("ref"), p.get("r"), p.get("s"), p.get("pid"), p.get("rt")));
+            : json(await withDoneTimes(env, await tripPayload(env, p.get("ref"), p.get("r"), p.get("s"), p.get("pid"), p.get("rt"))));
         }
         return json({ ok: true, service: "minibus api" });
       }

@@ -19,7 +19,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="Sunday Bus">
-<!-- BUILD v1.228.0 · keep in step with CACHE in sw.js and APP_VERSION in the
+<!-- BUILD v1.229.0 · keep in step with CACHE in sw.js and APP_VERSION in the
      driver app. Up here so a raw fetch of this file answers "which copy is
      live?" without running a line of it. -->
 <title>Sunday Bus · RCCG Dominion Assembly Liverpool</title>
@@ -763,7 +763,7 @@ h1{font-family:"Barlow Condensed",sans-serif;font-size:36px;font-weight:700;
    Bump alongside CACHE in sw.js and APP_VERSION in the driver app. All three
    are one number. It is also in a comment in the head of this file, so it can
    be read from the raw source without running anything. */
-var PAGE_VERSION = "v1.228.0";
+var PAGE_VERSION = "v1.229.0";
 
 /* THE OTHER TWO NUMBERS, so all three read at one glance and nobody has to
    open the spreadsheet to find the third.
@@ -2411,6 +2411,23 @@ function paintLive(){
 
    Called from paintLive on every answer, because the estimate moves and the
    list is not redrawn when it does, and from paint, which redraws the list. */
+/* Church's live time: from the stops-ahead list while the bus is still
+   collecting, and from the Church line once every booked stop is done or
+   this phone was picked up (v1.229.0, Asim, 20 Dec 2026: the card said
+   10:53 and the row 10:55). */
+function churchLive(st){
+  if(!live || live.live===false || !st || st.route!==live.route) return "";
+  if(live.ahead && live.ahead[st.id]) return live.ahead[st.id];
+  if(live.church && (live.church.state==="eta" || live.church.state==="due" || live.church.state==="at") && live.church.words) return live.church.words;
+  return "";
+}
+
+/* The bus is out on this route: live answers have begun. */
+function busOutOn(rt){
+  return !!(live && live.live!==false && live.route===rt &&
+            (live.started || live.ahead || live.church || live.mine==="eta" || live.mine==="served"));
+}
+
 function paintStopTimes(){
   /* Church follows the live estimate on every answer, not only on a redraw
      (v1.228.0, Asim, 20 Dec 2026: it still read 10:55). */
@@ -2420,7 +2437,7 @@ function paintStopTimes(){
     var st = null;
     (ARRIVALS||[]).forEach(function(x){ if(x.id===id) st = x; });
     if(!t || !st) return;
-    var ah = (live && live.live!==false && live.ahead && st.route===live.route) ? live.ahead[id] : "";
+    var ah = churchLive(st);
     t.textContent = ah || st.time;
     t.className = stopTimeClass(st, !!ah);
   });
@@ -2435,6 +2452,15 @@ function paintStopTimes(){
     var t = b.querySelector(".stop-time");
     var st = stopById(id);
     if(!t || !st) return;
+    /* A dash, faint, on a stop nobody booked once the bus is out (v1.229.0,
+       Asim, 20 Dec 2026: no imagined time; Church carries the live time). */
+    /* A stop the bus has been to shows the time it was marked, plain
+       (v1.229.0, Asim, 20 Dec 2026). */
+    var dn = (live && live.live!==false && live.done && st.route===live.route) ? live.done[id] : "";
+    if(dn){ t.textContent = dn; t.className = "stop-time"; return; }
+    if(CLOSED && busOutOn(st.route) && !((COUNTS[id]||0)>0)){
+      t.textContent = "\u2013"; t.className = "stop-time is-unbooked"; return;
+    }
     /* Every booked stop ahead takes its live time too, once the bus has
        left (v1.227.0, Asim, 20 Dec 2026). */
     var ah = (live && live.live!==false && live.ahead && st.route===live.route) ? live.ahead[id] : "";
@@ -2729,7 +2755,7 @@ function paint(){
   if(!arr.length) arr=ARRIVALS;
   function paintChurch(s, time){
     /* Church's live time too, once the bus has left (v1.227.0). */
-    var ah = (!time && live && live.live!==false && live.ahead && live.route===route) ? live.ahead[s.id] : "";
+    var ah = !time ? churchLive(s) : "";
     html+='<div class="stop stop-arrival"'+(time ? '' : ' data-church="'+esc(s.id)+'"')+'>'+
             '<span class="'+stopTimeClass(s, !!ah)+'">'+esc(time||ah||s.time)+'</span>'+
             '<span class="stop-body"><span class="stop-name">'+esc(s.stop)+'</span>'+
