@@ -8,7 +8,7 @@
 <meta name="apple-mobile-web-app-title" content="Coordinator App">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
-<!-- BUILD v1.238.0 · THE COORDINATOR'S APP.
+<!-- BUILD v1.239.0 · THE COORDINATOR'S APP.
 
      What the coordinator used to open the spreadsheet for, on his phone: the
      rota, rota requests, bookings, defects, each bus's dates and records (from
@@ -891,7 +891,7 @@ button,.btn,a{-webkit-tap-highlight-color:transparent}
 
 /* Bump with APP_VERSION in index.html, CACHE in sw.js and the passenger
    page's two. One number for every page in the release. */
-var PAGE_VERSION = "v1.238.0";
+var PAGE_VERSION = "v1.239.0";
 
 var CFG = window.CONFIG || {};
 var LIVE = String(CFG.liveEndpoint || "").replace(/\/+$/, "");
@@ -1447,7 +1447,7 @@ function paint(name, arg){
   if(name === "plan") return paintPlan();
   if(name === "sunday") return paintSunday(arg || D.today);
   if(name === "requests") return paintRequests();
-  if(name === "bookings") return paintBookings(arg || D.today);
+  if(name === "bookings") return paintBookings(arg || bookDay());
   if(name === "defects") return paintDefects();
   if(name === "buses") return paintBuses();
   if(name === "drivers") return paintDrivers();
@@ -1500,7 +1500,7 @@ function refresh(){
        drawn when it lands, so the list does not blank while it does. After
        the two checks above from v1.201.0: at five seconds a booking being
        edited would otherwise be redrawn under him. */
-    if(c.name === "bookings") loadBookings(c.arg || D.today);
+    if(c.name === "bookings") loadBookings(c.arg || bookDay());
     if(c.name === "runs" && RUNS.sunday) loadRuns(RUNS.sunday);
     var now = current();
     if(now.name === c.name && now.arg === c.arg) paint(c.name, c.arg);
@@ -1605,6 +1605,17 @@ function sundayDone(){
   return any && done;
 }
 
+/* SUNDAY OVER AT 16:00 (v1.239.0, Asim, 21 Dec 2026): what used to move on
+   at midnight moves on at 16:00 London on the Sunday, when the parked
+   mileage reminders are over and the run reports are out. The Sunday card,
+   the Bookings days and the "parked mileage not received" line. */
+var SUNDAY_OVER_AT = "16:00";
+function sundayOver(){
+  return !!(D && D.today && D.today === calToday() && hhmm(Date.now()) >= SUNDAY_OVER_AT);
+}
+/* The first Sunday that can still be booked or shown as coming. */
+function bookDay(){ return sundayOver() ? plusWeeks(D.today, 1) : D.today; }
+
 function arrivalOf(route){
   var s = ((D && D.stops) || []).filter(function(x){ return x.route === route && x.arrival; })[0];
   return s ? s.time : "";
@@ -1687,8 +1698,8 @@ function needs(){
   /* Parked mileage not received (v1.171.0, Asim, 16 Nov 2026): from 14:00
      on its Sunday, with Record for the coordinator to key it. From v1.177.0
      (Asim, 19 Nov 2026) the line goes at midnight London time at the end of
-     that Sunday; Record stays on the bus page. */
-  if(typeof parkOwed === "function") parkOwed().filter(function(o){ return o.day === calToday(); }).forEach(function(o){
+     that Sunday, from v1.239.0 at 16:00; Record stays on the bus page. */
+  if(typeof parkOwed === "function") parkOwed().filter(function(o){ return o.day === calToday() && !sundayOver(); }).forEach(function(o){
     out.push({ tone:"warn", text: o.reg + ": parked mileage not received.", btn:"Record",
                data:'data-do="parkkey" data-reg="'+esc(o.reg)+'"' });
   });
@@ -1742,8 +1753,10 @@ function paintHome(){
   var nTodo = todo.length + (D.rota && D.rota.error ? 1 : 0);
   /* ONE SUNDAY CARD AT A TIME (v1.195.0, Asim, 29 Nov 2026): today's until
      every run on it has ended and its parked mileage is in, then the next
-     Sunday's in its place. One still owed keeps today's until midnight. */
-  if(sundayDone() && D.open && D.open !== D.today) h += sunCard(D.open, false, true);
+     Sunday's in its place. One still owed keeps today's until 16:00
+     (v1.239.0; was midnight). */
+  if(sundayOver()) h += sunCard(plusWeeks(D.today, 1), false, true);
+  else if(sundayDone() && D.open && D.open !== D.today) h += sunCard(D.open, false, true);
   else h += sunCard(D.today, true, true) || '<div class="card"><p class="tiny">'+esc(longDay(D.today))+' is not on the live server’s rota.</p>' +
        '<button class="mini" type="button" data-go="rota">Rota</button></div>';
 
@@ -2613,7 +2626,7 @@ function bookedBy(note){
 }
 
 function paintBookings(key){
-  var chips = [D.today, plusWeeks(D.today, 1)];
+  var chips = [bookDay(), plusWeeks(bookDay(), 1)];
   var h = '<div class="chips stick">' + chips.map(function(k){
     return '<button type="button" class="'+(k === key ? 'on' : '')+'" data-go="bookings/'+esc(k)+'">'+esc(shortDay(k))+'</button>';
   }).join("") + '</div>';
