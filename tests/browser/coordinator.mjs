@@ -1446,19 +1446,26 @@ if (want("C30f")) {
 if (want("C30g")) {
   const p = await page(env);
   await p.signIn(PIN);
-  const cards = (runs) => p.pg.evaluate((o) => {
+  const cards = (runs, at) => p.pg.evaluate((o) => {
     D.londonToday = D.today; D.open = o.next; D.runs = o.runs;
+    const realHhmm = hhmm; hhmm = function(){ return o.at; };
     paintHome();
+    hhmm = realHhmm;
     return Array.from(document.querySelectorAll("#homeBody button.sun")).map((b) => b.getAttribute("data-go"));
-  }, { next: NEXT, runs });
+  }, { next: NEXT, runs, at: at || "12:00" });
   const ended = (owed) => ({ started: 1, ended: 1, driver: "Bro Asim", parkedOwed: owed });
   const onRoad = await cards({ North: { started: 1, ended: 0, driver: "Bro Asim" }, South: ended(false) });
   const owed = await cards({ North: ended(false), South: ended(true) });
   const done = await cards({ North: ended(false), South: ended(false) });
+  /* From v1.239.0 (Asim, 21 Dec 2026) 16:00 does what midnight did: next
+     Sunday's card, even with parked mileage owed or D.open still today. */
+  const owed16 = await cards({ North: ended(false), South: ended(true) }, "16:00");
+  const owed1559 = await cards({ North: ended(false), South: ended(true) }, "15:59");
   await p.shot("C30g-next-sunday-card");
-  check("C30g", "one Sunday card: today's while a run is out or parked mileage is owed, then next Sunday's alone",
-        onRoad.join() === "sunday/" + TODAY && owed.join() === "sunday/" + TODAY && done.join() === "sunday/" + NEXT && !p.errs.length,
-        JSON.stringify({ onRoad, owed, done, errs: p.errs }));
+  check("C30g", "one Sunday card: today's while a run is out or parked mileage is owed until 16:00, then next Sunday's alone",
+        onRoad.join() === "sunday/" + TODAY && owed.join() === "sunday/" + TODAY && done.join() === "sunday/" + NEXT &&
+        owed1559.join() === "sunday/" + TODAY && owed16.join() === "sunday/" + NEXT && !p.errs.length,
+        JSON.stringify({ onRoad, owed, done, owed1559, owed16, errs: p.errs }));
   await p.ctx.close();
 }
 
@@ -2711,13 +2718,21 @@ if (want("C64")) {
       D.parkKey = [{ reg: reg, day: t, checkId: "c-park", miles: 57000 }];
       const realHhmm = hhmm; hhmm = function(){ return "15:00"; };
       const sameDay = line();
+      /* v1.239.0: gone at 16:00 on its Sunday, as it was at midnight. */
+      D.londonToday = D.today; const t2 = calToday();
+      D.parkKey = [{ reg: reg, day: t2, checkId: "c-park", miles: 57000 }];
+      hhmm = function(){ return "16:00"; };
+      const at16 = line();
+      const chips = (paintBookings(bookDay()), Array.from(document.querySelectorAll("#bookingsBody .chips [data-go]")).map((b) => b.getAttribute("data-go")));
+      hhmm = function(){ return "15:00"; };
       D.parkKey = [{ reg: reg, day: rnAddDays(t, -1), checkId: "c-park", miles: 57000 }];
       const nextDay = line(), stillOwed = parkOwed().length;
       hhmm = realHhmm;
-      return { sameDay, nextDay, stillOwed };
+      return { sameDay, at16, chips, nextDay, stillOwed };
     });
-    const ok = r.sameDay && !r.nextDay && r.stillOwed === 1;
-    check("C64", "parked mileage line: on its Sunday after 14:00; gone the next day; Record still owed for the bus page",
+    const ok = r.sameDay && !r.at16 && !r.nextDay && r.stillOwed === 1 &&
+               r.chips.join() === "bookings/" + NEXT + ",bookings/" + W.keyAddWeeks(TODAY, 2);
+    check("C64", "parked mileage line: on its Sunday 14:00-16:00; gone at 16:00; Bookings offer the next two Sundays; Record still owed for the bus page",
           ok && !p.errs.length, JSON.stringify({ r, errs: p.errs }).slice(0, 900));
   } catch (e) { stopped("C64", e); }
   await p.ctx.close();

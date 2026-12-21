@@ -1,22 +1,21 @@
 MINIBUS
 =======
-  pages v1.237.0 · server w2.152.0 · sheet v1.164.0
+  pages v1.239.0 · server w2.153.0 · sheet v1.164.0
 
-YOU ARE ON   pages v1.236.0 · server w2.151.0 · sheet v1.163.0
+YOU ARE ON   pages v1.238.0 · server w2.152.0 · sheet v1.164.0
 MERGING      takes you to the line above. Nothing to run by hand.
 
 WHAT CHANGES
-  Drivers no longer have North/South or a "No.". The rota plan decides
-  who drives where.
-  Coordinator App, Drivers: one list (Coordinators, Drivers, Not active);
-  Add/Edit has no Route or Primary order.
-  Sheet: the Drivers tab loses its Route and Primary order columns by
-  itself. Rota tab driver boxes offer every active driver. Health report
-  shows the rota plan line instead of "rotations".
-  Approving cover for someone not on that Sunday is refused: "(name) is
-  not on the rota that Sunday."
+  What moved on at midnight after a Sunday now moves on at 16:00 London
+  that Sunday:
+  - Coordinator App first screen shows next Sunday's card.
+  - Bookings offers next Sunday and the one after (on 27 Dec: 3 Jan and
+    10 Jan). The live server takes bookings for both.
+  - The To do line "(bus): parked mileage not received." goes. Record
+    stays on the bus page.
+  - Sunday Bus offers next Sunday.
+  Everything before 16:00 works as it did.
 
 CHECK AFTER MERGING
-  A. App info in the Coordinator App reads v1.237.0.
-  B. Is everything working? reads server w2.152.0 and sheet v1.164.0,
-     and "Rota plan from 2026-12-06: North 4, South 4."
+  A. App info in the Coordinator App reads v1.239.0.
+  B. Is everything working? reads server w2.153.0 and sheet v1.164.0.

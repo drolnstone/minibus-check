@@ -24,7 +24,7 @@
    which backend served a page without opening anything.
    ========================================================================== */
 
-const SCRIPT_VERSION = "w2.152.0";
+const SCRIPT_VERSION = "w2.153.0";
 
 /* THE SHEET'S OWN VERSION, so both apps can print all three numbers on one
    line and nobody has to open the spreadsheet to find the third.
@@ -2616,14 +2616,26 @@ async function runComplete(env, stops, rows) {
    over, then next week's. */
 async function busCurrentSunday(env, stops) {
   const sunday = sundayKeyOf(new Date());
+  if (sundayOverNow()) return keyAddWeeks(sunday, 1);
   const rows = await liveBookings(env, sunday);
   return (await runComplete(env, stops, rows)) ? keyAddWeeks(sunday, 1) : sunday;
+}
+
+/* SUNDAY OVER AT 16:00 (w2.153.0, Asim, 21 Dec 2026): what used to move on
+   at midnight moves on at 16:00 London on the Sunday, when the parked
+   mileage reminders are over and the run reports are out. From then the
+   Sunday after next can be booked too. */
+const SUNDAY_OVER_AT = 16 * 60;
+function sundayOverNow(now) {
+  const p = londonParts(now || new Date());
+  return p.dow === 0 && p.hh * 60 + p.mi >= SUNDAY_OVER_AT;
 }
 
 function busDateAllowed(key) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(String(key || ""))) return false;
   const thisSunday = sundayKeyOf(new Date());
-  return key === thisSunday || key === keyAddWeeks(thisSunday, 1);
+  return key === thisSunday || key === keyAddWeeks(thisSunday, 1) ||
+         (sundayOverNow() && key === keyAddWeeks(thisSunday, 2));
 }
 
 /* ==========================================================================
@@ -13960,7 +13972,11 @@ async function coordLoad(env, me) {
   /* Seats for the Sunday being driven and, once bookings have rolled over,
      the one they are open for. */
   out.seats = {};
-  for (const key of [today, out.open].filter((k, i, a) => k && a.indexOf(k) === i)) {
+  /* From 16:00 on the Sunday (w2.153.0) also the Sunday after next, for
+     the Bookings days. */
+  const seatKeys = [today, out.open];
+  if (sundayOverNow()) seatKeys.push(keyAddWeeks(today, 1), keyAddWeeks(today, 2));
+  for (const key of seatKeys.filter((k, i, a) => k && a.indexOf(k) === i)) {
     try {
       const rows = await liveBookings(env, key);
       const rotaRow = await getRotaRow(env, key);
