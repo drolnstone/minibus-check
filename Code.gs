@@ -47,7 +47,7 @@
    script the copy I last pasted? Both apps print it beside their own.
 
    Reported by "Is everything working?" and stamped on every reply. */
-var SCRIPT_VERSION = "v1.165.0";
+var SCRIPT_VERSION = "v1.166.0";
 
 var TOKEN = "minibusapp";                   // must match config.js
 
@@ -2378,6 +2378,33 @@ function routeCalledOff(status, route) {
 function dutyIsOff(status, route) {
   if (routeCalledOff(status, route)) return true;
   return String(status || "").trim().toLowerCase() === "no driver assigned";
+}
+
+/* WHOSE MORNING "No driver assigned" TAKES OFF, from v1.166.0 (Asim, 22 Dec
+   2026). The Status is one cell for both routes, so dutyIsOff read it as off
+   for both and the other route's driver lost his duty emails too. For the
+   duty emails: a called-off route is off; under "No driver assigned" only
+   the driver whose request for that Sunday was approved, not a swap, with
+   nobody covering his route. As the live server's stoodDownOn. */
+function dutyOffFor(ss, row, key, route, who) {
+  if (routeCalledOff(row.status, route)) return true;
+  if (String(row.status || "").trim().toLowerCase() !== "no driver assigned") return false;
+  if (/^South/.test(String(route || "")) ? row.actual2 : row.actual) return false;
+  return approvedNoCover(ss, key, who);
+}
+
+function approvedNoCover(ss, key, who) {
+  var sh = ss.getSheetByName(REQUESTS_SHEET);
+  if (!sh || sh.getLastRow() < 2 || !who) return false;
+  var rq = requestCols(sh);
+  var me = String(who).trim().toLowerCase();
+  return sh.getRange(2, 1, sh.getLastRow() - 1, sh.getLastColumn()).getValues().some(function (r) {
+    return anyToKey(r[rq.sunday - 1]) === key &&
+      String(r[rq.status - 1] || "").trim() === "Approved" &&
+      String(r[rq.type - 1] || "").trim() !== "Request a swap" &&
+      !String(r[rq.replacement - 1] || "").trim() &&
+      String(r[rq.driver - 1] || "").trim().toLowerCase() === me;
+  });
 }
 
 /* The Sunday the repeating pattern is measured from. It must be a Sunday and
@@ -12513,7 +12540,7 @@ function dutyReminders() {
          whose Sunday you are covering and how you put it back if the request
          is reversed. Clearing it would destroy the record to silence a
          reminder; reading the status silences the reminder and keeps it. */
-      if (row && dutyIsOff(row.status, slot.route)) {
+      if (row && dutyOffFor(ss, row, key, slot.route, slot.who)) {
         report.off.push(slot.who + ", " + slot.route + " (" + row.status + ")");
         return;
       }
