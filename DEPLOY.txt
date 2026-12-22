@@ -1,27 +1,17 @@
 MINIBUS
 =======
-  pages v1.239.0 · server w2.154.0 · sheet v1.165.0
+  pages v1.239.0 · server w2.154.0 · sheet v1.166.0
 
-YOU ARE ON   pages v1.239.0 · server w2.153.0 · sheet v1.164.0
+YOU ARE ON   pages v1.239.0 · server w2.154.0 · sheet v1.165.0
 MERGING      takes you to the line above. Nothing to run by hand.
 
 WHAT CHANGES
-  Rota request email: the "Open the request" button (it opened the Rota
-  Requests tab of the sheet) and the sheet link in the plain text are gone.
-  "Approve or turn it down" stays.
-
-  A driver whose cover request is approved with nobody covering:
-  - is not sent Wednesday's "You are driving on Sunday";
-  - is sent no Sunday morning alert (driving today, vehicle check, time to
-    set off, bus has not gone out) unless he starts the run himself.
-  Instead, Wednesday from 18:00, coordinators get one alert:
-  "North needs a driver. Sun 27 Dec. Nobody is covering Bro Abiodun."
-  It opens that Sunday in the Coordinator App. Once a cover is named,
-  everything goes as before, to the cover.
-
-  Approved requests for Sundays still to come stay on the Coordinator App
-  requests list until that Sunday (they dropped off after 14 days).
+  Duty emails (a week before and the Friday) on a Sunday marked
+  "No driver assigned": only the driver whose request was approved with
+  nobody covering is skipped. The other route's driver is emailed as usual
+  (before, both were skipped). A Sunday set to "No driver assigned" by hand,
+  with no approved request behind it, reminds both drivers.
 
 CHECK AFTER MERGING
   A. App info in the Coordinator App reads v1.239.0.
-  B. Is everything working? reads server w2.154.0 and sheet v1.165.0.
+  B. Is everything working? reads server w2.154.0 and sheet v1.166.0.

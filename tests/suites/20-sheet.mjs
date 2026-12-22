@@ -859,8 +859,13 @@ export default function (root) {
   const REMIND_FROM = "2026-09-27T14:00:00+01:00";
   const REMIND_FOR = new Date(2026, 9, 4);
 
-  function remindWith(status) {
+  function remindWith(status, req) {
     const t = tabs();
+    /* v1.166.0: "No driver assigned" is off only for the driver whose request
+       was approved with nobody covering. Bro Adrian's, unless told otherwise. */
+    t["Rota Requests"] = [TABS["Rota Requests"], Object.assign(
+      ["", "r1", REMIND_FOR, "Bro Adrian", "Holiday / planned leave", "Away", "", "Approved", "", "", "", ""],
+      req || {})];
     t["Drivers"] = [TABS["Drivers"],
                     ["Bro Adrian", "Driver", "YES", 2, "4321", "ade@b.c", "North", ""],
                     ["Bro Keith", "Driver", "YES", 3, "8765", "keith@b.c", "South", ""]];
@@ -1142,7 +1147,20 @@ export default function (root) {
        is reversed. Clearing it would destroy the record to silence a
        reminder. Reading the status silences the reminder and keeps it. */
     await atTime(REMIND_FROM, () => {
-      a.eq(remindWith("No driver assigned").mail.length, 0);
+      const who = remindWith("No driver assigned").mail.map((m) => String(m.to));
+      a.eq(who.indexOf("ade@b.c"), -1, "the excused driver was reminded");
+      a.ok(who.indexOf("keith@b.c") !== -1, "the other route's driver was not: " + who.join());
+    });
+  });
+
+  s.test("v1.166.0: no approved request, a cover named or a swap: \"No driver assigned\" excuses nobody", async (a) => {
+    await atTime(REMIND_FROM, () => {
+      for (const req of [{ 7: "Pending" }, { 9: "Bro Moses" }, { 4: "Request a swap" }]) {
+        const who = remindWith("No driver assigned", req).mail.map((m) => String(m.to)).sort();
+        a.eq(who.join(), "ade@b.c,keith@b.c", JSON.stringify(req) + " sent to " + who.join());
+      }
+      const south = remindWith("No driver assigned", { 3: "Bro Keith" }).mail.map((m) => String(m.to));
+      a.eq(south.join(), "ade@b.c", "South excused, North reminded: " + south.join());
     });
   });
 
