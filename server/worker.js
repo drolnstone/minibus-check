@@ -24,7 +24,7 @@
    which backend served a page without opening anything.
    ========================================================================== */
 
-const SCRIPT_VERSION = "w2.153.0";
+const SCRIPT_VERSION = "w2.154.0";
 
 /* THE SHEET'S OWN VERSION, so both apps can print all three numbers on one
    line and nobody has to open the spreadsheet to find the third.
@@ -7548,6 +7548,9 @@ async function driverNudgeFor(env, key, route, all, stops, rotaRow, buses) {
   let t = null;
   try { t = await tripDriverPayload(env, route); } catch (e) { return null; }
   if (!t) return null;
+  /* Stood down (w2.154.0): no Sunday morning alert to a driver whose request
+     was approved with nobody covering. Once a run starts it is his again. */
+  if (!t.started && await stoodDownOn(env, key, rotaRow, route)) return null;
   /* Between Trip 1 and Trip 2 of a split route (w2.106.0): the one "Time for
      Trip 2" (sweepTripSplit) and nothing else. */
   if (!t.started) {
@@ -7690,6 +7693,23 @@ async function wakeDrivers(env) {
   return n;
 }
 
+/* STOOD DOWN, from w2.154.0 (Asim, 21 Dec 2026). Approving a cover request
+   with nobody covering leaves the driver's name on the Sunday, so the record
+   still says whose morning it was. His name, when his request for that
+   Sunday is approved, is not a swap, names no cover, and no cover is on the
+   route; otherwise "". */
+async function stoodDownOn(env, key, rotaRow, route) {
+  if (!rotaRow) return "";
+  const south = baseRoute(route) === "South";
+  if (String((south ? rotaRow.south_cover : rotaRow.north_cover) || "").trim()) return "";
+  const who = String((south ? rotaRow.south : rotaRow.north) || "").trim();
+  if (!who) return "";
+  let reqs = [];
+  try { reqs = await coordRequestsView(env, { noCandidates: true }); } catch (e) { return ""; }
+  return reqs.some((r) => String(r.sunday || "") === key && r.status === "Approved" &&
+    r.type !== "Request a swap" && !String(r.replacement || "").trim() && sameName(r.driver, who)) ? who : "";
+}
+
 /* "YOU ARE DRIVING ON SUNDAY", from w2.118.0 (Asim, 27 Nov 2026, built 29
    Nov). Wednesday from 18:00 London, once per route for the coming Sunday:
    the driver on the rota (cover first) is told his route, vehicle check time
@@ -7714,6 +7734,15 @@ async function wakeWednesdayDuty(env) {
     if (routeCancelled(row, route)) continue;
     const who = rotaDriverFor(row, route);
     if (!who) continue;
+    /* Stood down (w2.154.0): the coordinators are told the route needs a
+       driver, once, and he is not told he is driving. */
+    const down = await stoodDownOn(env, key, row, route);
+    if (down) {
+      await trail(env, { once: "p|needdrv|" + key + "|" + route, plain: true, kind: "request",
+                         go: "sunday/" + key, title: route + " needs a driver",
+                         body: shortDay(key) + ". Nobody is covering " + down + "." });
+      continue;
+    }
     const once = await env.DB.prepare("INSERT OR IGNORE INTO settings (k, v) VALUES (?, ?)")
       .bind("wedduty|" + key + "|" + route, JSON.stringify({ at: Date.now(), who: who })).run();
     if (once && once.meta && typeof once.meta.changes === "number" && once.meta.changes === 0) continue;
@@ -8516,7 +8545,7 @@ async function trail(env, t) {
     const msg = coordAlertOf({
       id: "t" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
       kind: t.kind || "trail", title: (t.plain ? "" : "Sent: ") + t.title, body: t.body || "",
-      not: Array.isArray(t.not) ? t.not : []
+      not: Array.isArray(t.not) ? t.not : [], go: t.go || ""
     });
     if (!msg) return 0;
     /* A coordinator alert in its own words (plain) is on the Alerts list too. */

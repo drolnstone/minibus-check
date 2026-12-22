@@ -47,7 +47,7 @@
    script the copy I last pasted? Both apps print it beside their own.
 
    Reported by "Is everything working?" and stamped on every reply. */
-var SCRIPT_VERSION = "v1.164.0";
+var SCRIPT_VERSION = "v1.165.0";
 
 var TOKEN = "minibusapp";                   // must match config.js
 
@@ -4940,7 +4940,9 @@ function coordRequestsList(ss) {
     var dec = r[rq.decidedOn - 1];
     var decAt = isDateLike(dec) ? dec.getTime() : 0;
     if (st === "Pending") { if (key < today) return; }
-    else if (st === "Approved" || st === "Rejected") { if (!(decAt >= since)) return; }
+    /* An approved request for a Sunday still to come stays on the shelf
+       (v1.165.0): the live server reads it to stand the driver down. */
+    else if (st === "Approved" || st === "Rejected") { if (!(decAt >= since) && !(st === "Approved" && key >= today)) return; }
     else return;
     var rec = r[rq.received - 1];
     out.push({
@@ -15282,7 +15284,9 @@ function notifyRotaRequest(rq, sunday, to) {
   if (rq.swapWith) prows.push("Swap with: " + rq.swapWith);
   if (rq.swapDate) prows.push("Taking their Sunday: " + rq.swapDate);
   if (rq.coverBy) prows.push("Covered by: " + rq.coverBy + (rq.morning ? " (morning only)" : ""));
-  prows.push("", "The rota has not changed.", "", tabUrl(REQUESTS_SHEET));
+  /* No sheet link (v1.165.0, Asim, 21 Dec 2026): the decision page does it
+     all, and a coordinator emailed this cannot open the sheet. */
+  prows.push("", "The rota has not changed.");
   var dp = decidePlain(link, LINK_RULES.ttlMinutes);
   if (dp) prows.push(dp);
   var plain = prows.join("\n");
@@ -15291,8 +15295,7 @@ function notifyRotaRequest(rq, sunday, to) {
     to: to || COORDINATOR_EMAIL,
     subject: "Rota request: " + rq.driver + " \u2014 " + when,
     body: plain,
-    htmlBody: htmlShell("Minibus rota change request", "#B26B00", lines,
-                        "Open the request", REQUESTS_SHEET)
+    htmlBody: htmlShell("Minibus rota change request", "#B26B00", lines, "")
   });
 }
 
