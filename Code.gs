@@ -47,7 +47,7 @@
    script the copy I last pasted? Both apps print it beside their own.
 
    Reported by "Is everything working?" and stamped on every reply. */
-var SCRIPT_VERSION = "v1.166.0";
+var SCRIPT_VERSION = "v1.167.0";
 
 var TOKEN = "minibusapp";                   // must match config.js
 
@@ -2115,7 +2115,7 @@ function vehicleHealth(ss, lv, good, bad, todo) {
                differ.join("; ") + ". Use Send everything to the live server now.");
     }
     if (missing.length) {
-      bad.push("Bus records: the coordinator's app shows no Vehicle Log for " + missing.join(" and ") +
+      bad.push("Bus records: the Coordinator App shows no Vehicle Log for " + missing.join(" and ") +
                ", which " + (missing.length === 1 ? "has" : "have") + " entries on the tab. " +
                "Use Send everything to the live server now.");
     }
@@ -4523,7 +4523,7 @@ function applyRotaDecision(ss, d, rshIn, rqIn) {
         try {
           if (String(rsh.getRange(row, rq.status).getValue() || "").trim() === d.choice) {
             rsh.getRange(row, rq.status).setNote(
-              (d.via === "app" ? "Decided in the coordinator's app by " : "Decided from the email link by ") +
+              (d.via === "app" ? "Decided in the Coordinator App by " : "Decided from the email link by ") +
               d.by +
               (d.at ? " on " + Utilities.formatDate(new Date(Number(d.at)),
                         Session.getScriptTimeZone(), "yyyy-MM-dd HH:mm") : "") +
@@ -5246,7 +5246,7 @@ function defectSetStatus(ss, key, status, action, by, where, a, re) {
   });
   cell.setValue(String(status || "Open"));
   try {
-    cell.setNote("Set to " + status + " in the coordinator's app by " + by + " on " +
+    cell.setNote("Set to " + status + " in the Coordinator App by " + by + " on " +
       Utilities.formatDate(new Date(Number(a && a.made) || Date.now()), Session.getScriptTimeZone(),
                            "yyyy-MM-dd HH:mm") + ".");
   } catch (err) {}
@@ -7515,8 +7515,7 @@ function handleRotaRequest(rq) {
     urgent: true,
     title: "Rota request from " + rq.driver,
     body: (rq.type || "Cover") + " for " +
-          Utilities.formatDate(sunday, Session.getScriptTimeZone(), "EEEE d MMMM") +
-          ". Decide it in the coordinator's app.",
+          Utilities.formatDate(sunday, Session.getScriptTimeZone(), "EEEE d MMMM") + ".",
     not: [rq.driver] }, function (to) { notifyRotaRequest(rq, sunday, to); });
 
   return reply({ ok: true });
@@ -10298,6 +10297,15 @@ function driverOnDuty(ss, key, route) {
    Silent before w2.29.0 said whose numbers it held (lv.waHeld undefined)
    only in the sense that it says so, once, as a bad line: the button needs
    w2.28.0 at least, and an older live server is the fault. */
+/* From v1.167.0 (audit, 22 Dec 2026): passenger phones that have shown no
+   alert in four weeks, counted by the live server. "" when none. */
+function silentPhonesLine(lv) {
+  var n = Number(lv && lv.passengersSilent) || 0;
+  if (!n) return "";
+  var of = Number(lv.passengers) || n;
+  return n + " of " + of + " passenger phone" + (of === 1 ? "" : "s") + ": no alert shown in 4 weeks.";
+}
+
 function messageDriverHealth(ss, lv, good, bad, todo) {
   try {
     if (!lv || typeof lv.waHeld === "undefined") {
@@ -13844,6 +13852,8 @@ function healthReport() {
           good.push("Alerts on: " + lv.driversOn + " of " + lv.onRegister +
                     " drivers, " + lv.passengers + " passenger phone" +
                     (lv.passengers === 1 ? "" : "s") + ".");
+          var quiet = silentPhonesLine(lv);
+          if (quiet) todo.push(quiet);
         }
       }
 
@@ -14905,7 +14915,7 @@ function actionLink(kind, subject) {
    spreadsheet stays quiet, because it is the way round, not the way. */
 function decideHtml(url, words, minutes, colour) {
   if (!url) {
-    return "<b>Open the coordinator app to decide.</b>";
+    return "<b>Open the Coordinator App to decide.</b>";
   }
   return '<a href="' + esc(url) + '" style="display:inline-block;padding:13px 22px;' +
          'background:' + (colour || "#1B222C") + ';color:#fff;text-decoration:none;' +

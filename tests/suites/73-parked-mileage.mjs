@@ -363,6 +363,10 @@ export default async function (root) {
       for (const t of ["15:05", "15:15", "16:00"]) await atTime("2026-10-18T" + t + ":00+01:00", () => W.wakeParkAsk(env));
       a.eq(lastOf(db), "", "reminded after 3pm");
       a.eq(db._one("SELECT v FROM settings WHERE k='trail_once'"), null, "a coordinator was woken for a receipt");
+      /* w2.155.0 (audit, 22 Dec 2026): one line for the hour, at 14:00. */
+      const lines = ((await W.cacheGet(env, "sent_log")) || []).filter((m) => /^d\|parkask\|/.test(m.g));
+      a.eq(lines.length, 1, "the reminders are " + lines.length + " lines");
+      a.eq(lines[0] && lines[0].at, Date.parse("2026-10-18T14:00:00+01:00"), "the line does not keep the first reminder's time");
     }
     {
       /* Keyed between two reminders: no more. */

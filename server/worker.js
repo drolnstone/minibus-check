@@ -24,7 +24,7 @@
    which backend served a page without opening anything.
    ========================================================================== */
 
-const SCRIPT_VERSION = "w2.154.0";
+const SCRIPT_VERSION = "w2.155.0";
 
 /* THE SHEET'S OWN VERSION, so both apps can print all three numbers on one
    line and nobody has to open the spreadsheet to find the third.
@@ -6336,9 +6336,11 @@ async function forgetOldNumbers(env) {
     await env.DB.prepare("DELETE FROM settings WHERE (k LIKE 'pinknown:%' AND CAST(json_extract(v, '$.at') AS INTEGER) < ?) " +
                          "OR (k LIKE 'keyrefused:%' AND CAST(json_extract(v, '$.at') AS INTEGER) < ?) " +
                          /* Receipts and words for What went out (w2.150.0), once their line is gone. */
-                         "OR ((k LIKE 'rc|%' OR k LIKE 'rw|%') AND CAST(json_extract(v, '$.at') AS INTEGER) < ?)")
+                         "OR ((k LIKE 'rc|%' OR k LIKE 'rw|%') AND CAST(json_extract(v, '$.at') AS INTEGER) < ?) " +
+                         /* A phone's last shown alert (w2.155.0), after 90 days. */
+                         "OR (k LIKE 'sh|%' AND CAST(json_extract(v, '$.at') AS INTEGER) < ?)")
       .bind(Date.now() - PIN_KNOWN_DAYS * 86400000, Date.now() - KEY_REFUSED_DAYS * 86400000,
-            Date.now() - COORD_LOG_AGE_MS).run();
+            Date.now() - COORD_LOG_AGE_MS, Date.now() - 90 * 86400000).run();
   } catch (e) {}
   await cachePut(env, "forgot", { day: today, at: Date.now() }).run();
   return Number((r && r.meta && r.meta.changes) || 0);
@@ -8183,14 +8185,18 @@ async function sentNote(env, n) {
   const now = Date.now();
   const log = ((await cacheGet(env, SENT_LOG_KEY)) || [])
     .filter((m) => m && now - (Number(m.at) || 0) < COORD_LOG_AGE_MS);
-  let e = log.find((m) => m.g === n.g && now - (Number(m.first) || 0) < SENT_JOIN_MS);
+  /* The parked mileage reminders, 14:00 to 15:00, are one line for the day
+     and keep the first one's time (w2.155.0, audit 22 Dec 2026): the hour's
+     join let 15:00 start a line of its own, which took the 14:05 "shown". */
+  const park = /^d\|parkask\|/.test(String(n.g || ""));
+  let e = log.find((m) => m.g === n.g && (park || now - (Number(m.first) || 0) < SENT_JOIN_MS));
   if (!e) {
     e = { id: "s" + now.toString(36) + Math.random().toString(36).slice(2, 6), g: n.g,
           title: String(n.title || "").slice(0, 140), mail: !!n.mail, first: now, at: now,
           phones: 0, who: [], stops: [] };
     log.push(e);
   }
-  e.at = now;
+  if (!park) e.at = now;
   /* Each phone once on a line (w2.150.0, audit 20 Dec 2026): North's "Be at
      your stop" read "16 passenger phones" with 7 booked, every stop's push
      and every update adding its phones again. Callers that name no phones
@@ -8301,6 +8307,47 @@ async function rcptShown(env, endpoint, said) {
    answering in the same second cannot write over each other or over a line
    being added. Folded in when the list is read (sentList). */
 const phoneId = (endpoint) => String(endpoint || "").slice(-24);
+/* SILENT PASSENGER PHONES, from w2.155.0 (audit, 22 Dec 2026: Sunday's
+   booking reminder showed on 8 of 24 phones). A row per phone, "sh|" and its
+   id, with when it last asked for an alert's words, which is when it showed
+   one; written at most every six hours. A passenger phone signed up four
+   weeks or more that has shown nothing in four weeks is silent: most likely
+   a phone the app was taken off, which its push service still answers for. */
+const SHOWN_ROW = "sh|";
+const SILENT_MS = 28 * 86400000;
+async function shownStamp(env, endpoint) {
+  if (!endpoint) return;
+  const k = SHOWN_ROW + phoneId(endpoint);
+  const now = Date.now();
+  const r = await cacheGet(env, k);
+  if (r && now - (Number(r.at) || 0) < 6 * 3600000) return;
+  await cachePut(env, k, { at: now }).run();
+}
+async function silentPhones(env, now) {
+  now = now || Date.now();
+  const subs = (await env.DB.prepare("SELECT endpoint, made FROM push_subs WHERE role <> 'driver'").all()).results || [];
+  const last = {};
+  const q = (await env.DB.prepare("SELECT k, v FROM settings WHERE k LIKE 'sh|%' OR k LIKE 'rq|%'").all()).results || [];
+  for (const row of q) {
+    let v = null;
+    try { v = JSON.parse(row.v); } catch (e) {}
+    if (!v) continue;
+    const k = String(row.k);
+    const id = k.indexOf(SHOWN_ROW) === 0 ? k.slice(SHOWN_ROW.length) : k.slice(-24);
+    let at = Number(v.at) || 0;
+    if (k.indexOf("rq|") === 0) {
+      at = 0;
+      for (const d of (v.done || [])) at = Math.max(at, Number(d && d.shown) || 0);
+    }
+    if (at > (last[id] || 0)) last[id] = at;
+  }
+  let n = 0;
+  for (const s of subs) {
+    if (now - (Number(s.made) || 0) < SILENT_MS) continue;
+    if (now - (last[phoneId(s.endpoint)] || 0) >= SILENT_MS) n++;
+  }
+  return n;
+}
 const RCPT_ROW = "rc|";
 const WORDS_ROW = "rw|";
 function sentLineFor(log, g) {
@@ -9291,6 +9338,7 @@ async function alertRoll(env) {
     const pax = await env.DB.prepare(
       "SELECT COUNT(*) AS n FROM push_subs WHERE role <> 'driver'").first();
     out.passengers = Number((pax && pax.n) || 0);
+    try { out.passengersSilent = await silentPhones(env); } catch (e) {}
   } catch (err) {
     /* A report that cannot be built is not a reason to answer nothing: the
        version stamp on this reply is the other half of what the caller
@@ -11077,10 +11125,15 @@ async function changeTell(env, me, kind, id, r) {
     const low = (n) => String(n || "").trim().toLowerCase();
     const by = !r.busUsed ? "" : r.busUsed !== "Bus used" ? " " + r.busUsed.slice(9, 10).toUpperCase() + r.busUsed.slice(10) + " by " + me.name + "."
       : r.body && r.body.drove && low(r.body.drove) !== low(me.name) ? " Saved by " + me.name + "." : "";
+    /* Made not active (w2.155.0, audit 22 Dec 2026): that person is not
+       told, on any phone or by email. */
+    const gone = kind === "driver" && r.body && r.body.set && r.body.set.active === false
+      ? String(r.body.name || "").trim() : "";
     const msg = coordAlertOf({ id: "change-" + id, kind: "change",
                                go: r.busUsed ? "buses" : (CHANGE_GO[kind] || "activity"),
                                title: r.busUsed || r.title || ("Change by " + me.name),
-                               body: r.busUsed ? (r.told || r.words) + by : r.words, not: [me.name] });
+                               body: r.busUsed ? (r.told || r.words) + by : r.words,
+                               not: gone ? [me.name, gone] : [me.name] });
     if (!msg) return;
     await coordLogAdd(env, msg);
     const heard = [];
@@ -11098,12 +11151,12 @@ async function changeTell(env, me, kind, id, r) {
     };
     for (const sub of await coordinatorSubs(env, msg.not)) await into(sub, msg);
     /* A coordinator no phone took it for is emailed it, as contactTell does. */
-    const missed = await contactMissed(env, me, heard);
+    const missed = await contactMissed(env, me, gone ? heard.concat([gone]) : heard);
     if (missed.length) await contactMail(env, me, msg, missed);
     const one = Object.assign({}, msg, { id: msg.id + "-d", url: driverUrl(CHANGE_DRIVER_GO[kind]) });
     const me0 = String(me.name || "").trim().toLowerCase();
     for (const n of await changeDriverNames(env, kind, r)) {
-      if (n.toLowerCase() === me0) continue;
+      if (n.toLowerCase() === me0 || (gone && n.toLowerCase() === gone.toLowerCase())) continue;
       for (const sub of await driverWakeSubs(env, n)) await into(sub, one);
     }
     if (heard.length) await sentNote(env, { g: "change|" + msg.id, title: msg.title + ": " + r.words, who: heard });
@@ -15064,7 +15117,7 @@ async function actBooking(env, me, act, actionId) {
     if (String(row.sunday) < runSunday()) return { ok: false, error: "That Sunday has been and gone." };
     const st = String(row.status || "").toLowerCase();
     if (st === "cancelled") return { ok: false, error: "That booking is already cancelled." };
-    const note = "Cancelled by " + me.name + " in the coordinator's app at " + londonHHMM(new Date()) + ".";
+    const note = "Cancelled by " + me.name + " in the Coordinator App at " + londonHHMM(new Date()) + ".";
     const tail = row.phone ? ", number ending " + String(row.phone).slice(-3) : "";
     return { ok: true, sunday: row.sunday,
              stmts: [env.DB.prepare(
@@ -15127,7 +15180,7 @@ async function actBooking(env, me, act, actionId) {
     }
     const coordMade = String(row.device || "").indexOf("coord-") === 0;
     const note = coordMade ? String(row.note || "")
-      : "Changed by " + me.name + " in the coordinator's app at " + londonHHMM(new Date()) + ".";
+      : "Changed by " + me.name + " in the Coordinator App at " + londonHHMM(new Date()) + ".";
     const tail = row.phone ? ", number ending " + String(row.phone).slice(-3) : "";
     const stmts = [env.DB.prepare(
       "UPDATE bookings SET route=?, stop_id=?, stop=?, seats=?, note=?, received=?, synced=0 WHERE id=?")
@@ -15194,7 +15247,7 @@ async function actBooking(env, me, act, actionId) {
     if (raw && !phone) return { ok: false, error: "Eleven digits, starting with 0." };
     const pid = phone ? await passengerId(env, phone) : "";
     const device = "coord-" + actionId;
-    const note = "Booked by " + me.name + " in the coordinator's app.";
+    const note = "Booked by " + me.name + " in the Coordinator App.";
 
     /* By the number if one was given, so the passenger's own phone finds it,
        and by this action's own handle if the call is a retry. */
@@ -15708,6 +15761,12 @@ export default {
           {
             const sw = sentWordsFor(env, body.endpoint, said).catch(() => {});
             if (ctx && typeof ctx.waitUntil === "function") ctx.waitUntil(sw); else await sw;
+          }
+          /* When this phone last showed an alert (w2.155.0), for the health
+             check's silent passenger phones. */
+          if (said && said.ok && String(said.tag || "") !== "test") {
+            const st = shownStamp(env, body.endpoint).catch(() => {});
+            if (ctx && typeof ctx.waitUntil === "function") ctx.waitUntil(st); else await st;
           }
           /* Shown, and the receipt the phone keeps for Opened (w2.149.0). */
           let x = null;
