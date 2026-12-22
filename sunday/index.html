@@ -19,7 +19,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="Sunday Bus">
-<!-- BUILD v1.241.0 · keep in step with CACHE in sw.js and APP_VERSION in the
+<!-- BUILD v1.242.0 · keep in step with CACHE in sw.js and APP_VERSION in the
      driver app. Up here so a raw fetch of this file answers "which copy is
      live?" without running a line of it. -->
 <title>Sunday Bus · RCCG Dominion Assembly Liverpool</title>
@@ -307,7 +307,7 @@ h1{font-family:"Barlow Condensed",sans-serif;font-size:36px;font-weight:700;
 .room-low{color:var(--warn)}
 .room-full{color:var(--stop)}
 .summary-full{margin-top:-6px;color:var(--muted)}
-.tabs{display:flex;gap:8px;margin:0 0 10px}
+.tabs{display:flex;gap:8px;margin:0 0 14px}
 .tab{flex:1;min-height:48px;padding:9px 8px;border-radius:var(--r);
   border:1px solid var(--hair);background:var(--card);color:var(--ink);
   font-family:"Barlow Condensed",sans-serif;font-size:16px;font-weight:700;
@@ -539,9 +539,9 @@ h1{font-family:"Barlow Condensed",sans-serif;font-size:36px;font-weight:700;
 /* Last thing on the page and the quietest. Nobody books a seat by reading
    it; it is there for the one morning somebody has to ask which copy a phone
    is running, and answering that from a screenshot beats asking. */
-.foot-ver{display:block;margin-top:12px;font-size:11px;letter-spacing:.01em;color:var(--faint);
-  line-height:1.7}
-.foot-ver .vpart{white-space:nowrap}
+.version{text-align:center;margin-top:6px;font-family:"IBM Plex Sans",system-ui,sans-serif;
+  font-size:13px;letter-spacing:.01em;color:var(--muted);opacity:.8;line-height:1.7}
+.version .vpart{white-space:nowrap}
 
 /* ---- how to put it on a phone -----------------------------------------
    Steps and nothing else. Which phone somebody is holding decides which
@@ -731,6 +731,9 @@ button,.btn,a{-webkit-tap-highlight-color:transparent}
     <button type="button" data-theme-set="dark">Dark</button>
     <button type="button" data-theme-set="green">Green</button>
   </div>
+  <!-- The three numbers under the appearance, centred, as the Driver App and
+       the Coordinator App have them (v1.242.0, Asim 22 Dec). -->
+  <div class="version" id="appVersion"></div>
 </div>
 
 <div class="bar" id="bar" style="display:none">
@@ -817,7 +820,7 @@ button,.btn,a{-webkit-tap-highlight-color:transparent}
    Bump alongside CACHE in sw.js and APP_VERSION in the driver app. All three
    are one number. It is also in a comment in the head of this file, so it can
    be read from the raw source without running anything. */
-var PAGE_VERSION = "v1.241.0";
+var PAGE_VERSION = "v1.242.0";
 
 /* THE OTHER TWO NUMBERS, so all three read at one glance and nobody has to
    open the spreadsheet to find the third.
@@ -2783,8 +2786,12 @@ function paint(){
        the count and Bus full, so neither is said twice (v1.241.0: the
        count came off this line, Asim 22 Dec). With one route there is no
        tab, so the count stays here. */
-    html+='<p class="summary"><b>'+esc(route)+' Liverpool</b> · '+mine.length+' stops'+
-          (ROUTES.length>1? '' : ' · '+(total? '<b>'+total+'</b> booked' : 'Nobody booked'))+'</p>';
+    /* v1.242.0 (Asim 22 Dec): no line at all under the tabs. The tab names
+       the route and carries the count; the stop count is nothing a
+       passenger looking for one stop needs. With one route there is no tab,
+       so the count stays here. */
+    if(ROUTES.length<2)
+      html+='<p class="summary">'+(total? '<b>'+total+'</b> booked' : 'Nobody booked')+'</p>';
   }
   /* Said once, under the line that carries the number, and only when it is
      actually full.
@@ -2979,8 +2986,8 @@ function paint(){
     : "<b>Bookings close "+esc(CUTOFF||"Sunday 06:00")+".</b>")+
     identityFoot()+
     /* Not offered to a phone that already has it. */
-    (standalone() ? "" : "<br>"+idBtn("idInstall","Add to your phone"))+
-    '<span class="foot-ver">'+versionWords()+'</span>';
+    (standalone() ? "" : "<br>"+idBtn("idInstall","Add to your phone"));
+  $("appVersion").innerHTML = versionWords();
   wireIdentityFoot();
 
   Array.prototype.forEach.call(document.querySelectorAll("[data-route]"),function(b){
