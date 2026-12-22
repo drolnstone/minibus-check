@@ -226,7 +226,8 @@ button{font:inherit;color:inherit;cursor:pointer;border:none;background:none}
   line-height:1.1;letter-spacing:.02em;color:var(--ink)}
 .brand-txt span{display:block;font-family:"IBM Plex Sans",system-ui,sans-serif;font-weight:500;font-size:13px;
   letter-spacing:.01em;text-transform:none;color:var(--muted);margin-top:2px}
-h1.app-name{font-size:13px;line-height:1.3;margin:0 0 5px}
+.when-app{display:inline;font:inherit;letter-spacing:inherit;color:var(--ink);margin:0}
+.when-dot{color:var(--muted)}
 
 .eyebrow{font-family:"IBM Plex Sans",system-ui,sans-serif;font-size:13px;font-weight:600;
   letter-spacing:.01em;text-transform:none;color:var(--muted);margin:0 0 3px}
@@ -678,7 +679,6 @@ button,.btn,a{-webkit-tap-highlight-color:transparent}
       <span>Liverpool · Transport</span>
     </span>
   </div>
-  <h1 class="eyebrow app-name">Sunday Bus</h1>
   <!-- Frozen while the timetable scrolls underneath.
 
        The closing time and the live panel are the two things somebody at a
@@ -702,7 +702,8 @@ button,.btn,a{-webkit-tap-highlight-color:transparent}
            is, the stop list and the counts included, and a reader who saw it
            beside the bus reasonably took it to mean the bus. One stamp, at
            the top, where the date already is. -->
-      <p class="when" id="when"><span id="whenDate"></span><span id="whenAge"></span></p>
+      <!-- The app's name, then the date after a dot (v1.241.0, Asim 22 Dec). -->
+      <div class="when" id="when"><h1 class="when-app">Sunday Bus</h1><span class="when-dot"> · </span><span id="whenDate"></span><span id="whenAge"></span></div>
       <button class="alertbtn" id="alertIcon" type="button" style="display:none"
               aria-label="Check my alerts are working"
               title="Check my alerts are working"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/></svg></button>

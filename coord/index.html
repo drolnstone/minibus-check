@@ -272,6 +272,14 @@ h3{font-family:"Barlow Condensed",sans-serif;font-weight:700;font-size:15px;lett
 .btn-ghost{background:var(--card);border-color:var(--hair);color:var(--ink)}
 .btn-stop{background:var(--stop);color:var(--stop-on)}
 .btn-wide{width:100%}
+/* The sign-in's Continue bar, the Driver App's footbar (v1.241.0). */
+.footbar{position:fixed;left:0;right:0;bottom:0;z-index:70;
+  background:color-mix(in srgb, var(--paper) 96%, transparent);
+  backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);border-top:1px solid var(--hair);
+  padding:10px calc(14px + var(--safe-r)) calc(10px + var(--safe-b)) calc(14px + var(--safe-l))}
+.footbar-in{max-width:640px;margin:0 auto;display:flex;gap:9px;align-items:center}
+#s-sign{padding-bottom:calc(90px + var(--safe-b))}
+#signSay:empty{display:none}
 .mini{min-height:38px;padding:0 11px;border:1px solid var(--hair);border-radius:12px;background:var(--card);
   font-family:"IBM Plex Sans",system-ui,sans-serif;font-weight:700;font-size:14px;letter-spacing:.01em;
   text-transform:none;white-space:nowrap;flex:none;display:inline-flex;align-items:center;justify-content:center}
@@ -821,8 +829,12 @@ button,.btn,a{-webkit-tap-highlight-color:transparent}
         </div>
       </div>
       <p class="say" id="signSay"></p>
-      <button class="btn btn-main btn-wide" id="signGo" type="button" style="margin-top:6px">Open</button>
     </div>
+    <!-- Continue in a bar along the bottom, as the Driver App has it
+         (v1.241.0, Asim 22 Dec). Inside this screen, so it goes with it. -->
+    <div class="footbar sign-foot"><div class="footbar-in">
+      <button class="btn btn-main btn-wide" id="signGo" type="button">Continue</button>
+    </div></div>
     <a class="foot-link" href="../">Driver App</a>
     <!-- The three numbers, and under a tap what a coordinator needs when it
          will not open. On this screen only, as the driver app has them on its
@@ -1362,7 +1374,7 @@ function footSettle(){
     window.scrollTo(window.pageXOffset || 0, y + 1);
     window.scrollTo(window.pageXOffset || 0, y);
   }
-  Array.prototype.forEach.call(document.querySelectorAll(".astrip, .totop"), function(f){
+  Array.prototype.forEach.call(document.querySelectorAll(".astrip, .totop, .footbar"), function(f){
     f.style.transform = "translateZ(0)";
     void f.offsetHeight;
     f.style.transform = "";

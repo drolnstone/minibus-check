@@ -7,13 +7,14 @@ MERGING      takes you to the line above. Nothing to run by hand.
 
 WHAT CHANGES (screens, 22 Dec 2026, pages only)
   Same top on all three apps: logo, RCCG Dominion Assembly, Liverpool ·
-  Transport, then the app's name on one small line (Sunday Bus, Driver
-  App, Coordinator App). "Who is driving?", "Who is it?" and "Before the
+  Transport, then the app's name (Driver App, Coordinator App on one small
+  line; Sunday Bus as "Sunday Bus · Sunday 27 December"). "Who is driving?", "Who is it?" and "Before the
   first pick up" are gone.
   1. Sunday Bus says the route count once, on the tab.
   2. The count on the green tab is white.
   3. Coordinator App sign-in: appearance first, version under it, as the
-     Driver App. Driver App name box text no longer iPhone blue.
+     Driver App, and Open is now Continue in a bar along the bottom.
+     Driver App name box text no longer iPhone blue.
   4. "Driver app" link reads "Driver App".
   5. Boxes have one ring in the app colour when tapped.
 
