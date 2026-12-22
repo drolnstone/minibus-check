@@ -329,6 +329,7 @@ body.dash-away .wrap{padding-top:calc(16px + var(--safe-t))}
 .eyebrow{font-family:"IBM Plex Sans",system-ui,sans-serif;font-weight:600;font-size:13px;letter-spacing:.01em;
   text-transform:none;color:var(--muted);margin:0 0 5px}
 h1{font-family:"Barlow Condensed",sans-serif;font-weight:700;font-size:32px;line-height:1.06;margin:0 0 10px}
+h1.app-name{font-size:13px;line-height:1.3;margin:0 0 5px}
 h2{font-family:"Barlow Condensed",sans-serif;font-weight:700;font-size:28px;line-height:1.1;margin:0 0 4px}
 p.lede{color:var(--muted);margin:0 0 18px;font-size:15px}
 .card{background:var(--card);border:1px solid var(--hair);border-radius:var(--r);padding:14px}
@@ -341,7 +342,7 @@ p.lede{color:var(--muted);margin:0 0 18px;font-size:15px}
   letter-spacing:.01em;text-transform:none;color:var(--muted);margin-bottom:5px}
 .field input,.field textarea{width:100%;padding:13px 12px;border:1px solid var(--hair);border-radius:12px;
   background:var(--card);font-size:17px}
-.field input:focus,.field textarea:focus{outline:3px solid var(--info-ring);outline-offset:1px;border-color:var(--steel-2)}
+.field input:focus,.field textarea:focus{outline:none;border-color:var(--steel);box-shadow:0 0 0 2px var(--steel)}
 .field .hint{font-size:13px;color:var(--muted);margin-top:5px}
 
 /* The identity row. align-items:end keeps the two boxes bottom aligned even
@@ -580,8 +581,8 @@ p.lede{color:var(--muted);margin:0 0 18px;font-size:15px}
 /* ---------- select ---------- */
 .field select{width:100%;padding:13px 40px 13px 12px;border:1px solid var(--hair);border-radius:12px;
   background:var(--card) url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='14' height='9'><path d='M1 1l6 6 6-6' stroke='%235C6672' stroke-width='2' fill='none' stroke-linecap='round'/></svg>") no-repeat right 14px center;
-  font-size:17px;appearance:none;-webkit-appearance:none}
-.field select:focus{outline:3px solid var(--info-ring);outline-offset:1px;border-color:var(--steel-2)}
+  font-size:17px;color:var(--ink);appearance:none;-webkit-appearance:none}
+.field select:focus{outline:none;border-color:var(--steel);box-shadow:0 0 0 2px var(--steel)}
 
 /* ---------- due dates ---------- */
 .due{border-radius:var(--r);padding:13px;margin-bottom:14px;border:1px solid}
@@ -1208,8 +1209,9 @@ button,.btn,a{-webkit-tap-highlight-color:transparent}
         <span>Liverpool · Transport</span>
       </span>
     </div>
-    <p class="eyebrow">Before the first pick up</p>
-    <h1>Who is driving?</h1>
+    <!-- The app's own name, as on the other two (v1.241.0, Asim 22 Dec).
+         No big question: "Driver name" on the box already asks it. -->
+    <h1 class="eyebrow app-name">Driver App</h1>
     <div class="card">
       <!-- Name and PIN side by side, roughly two thirds to one third.
 
@@ -1920,7 +1922,7 @@ var QKEY = "fleet.queue.v1";
    whoever is debugging off after the wrong thing entirely. If these three
    ever disagree again, the highest one is the truth and the others were
    forgotten. */
-var APP_VERSION = "v1.240.0";
+var APP_VERSION = "v1.241.0";
 /* How often an open screen asks the live server again (v1.201.0, Asim
    6 Dec 2026: every app as live as it can be). */
 var POLL_LIVE_MS = 5000;

@@ -770,7 +770,9 @@ if (want("C18")) {
   const line = await p.text("#signVersion");
   const order = await p.pg.evaluate(() => {
     const v = document.getElementById("signVersion"), t = document.getElementById("themes");
-    return !!(v && t && (v.compareDocumentPosition(t) & Node.DOCUMENT_POSITION_FOLLOWING));
+    /* From v1.241.0 the chips come first and the numbers under them, in the
+       Driver App's order. */
+    return !!(v && t && (t.compareDocumentPosition(v) & Node.DOCUMENT_POSITION_FOLLOWING));
   });
   await p.pg.click("#signVersion");
   await p.wait(300);
@@ -789,7 +791,7 @@ if (want("C18")) {
         line.indexOf("sheet " + SHEET_V) !== -1 && /Who can open this/.test(report) && /has a PIN/.test(report) &&
         /answered at/.test(report) && !homeLine && !p.errs.length,
         "line '" + line + "', report '" + report.slice(0, 160) + "', on the first screen " + homeLine);
-  check("C18a", "the theme chips sit under the numbers and set the driver app's own setting",
+  check("C18a", "the theme chips sit above the numbers and set the driver app's own setting",
         order && theme[0] === "indigo" && theme[1] === "indigo", "order " + order + ", theme " + JSON.stringify(theme));
   await p.ctx.close();
 }
@@ -1551,7 +1553,7 @@ if (want("C33")) {
   const home = await look();
   await p.shot("C33b-home");
   check("C33", "the sign-in opens on the logo with no bar over it; signed in, the bar is Coordinator over who it is",
-        !signin.bar && signin.brand && signin.eyebrow === "Coordinator" &&
+        !signin.bar && signin.brand && signin.eyebrow === "Coordinator App" &&
         home.bar && home.title === "Coordinator" && home.sub === "Bro Arthur" && !p.errs.length,
         JSON.stringify({ signin, home, errors: p.errs }));
   await p.ctx.close();
