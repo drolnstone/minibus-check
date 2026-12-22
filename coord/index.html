@@ -8,7 +8,7 @@
 <meta name="apple-mobile-web-app-title" content="Coordinator App">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
-<!-- BUILD v1.240.0 · THE COORDINATOR'S APP.
+<!-- BUILD v1.241.0 · THE COORDINATOR'S APP.
 
      What the coordinator used to open the spreadsheet for, on his phone: the
      rota, rota requests, bookings, defects, each bus's dates and records (from
@@ -182,6 +182,7 @@ body.bar-away .wrap{padding-top:calc(16px + var(--safe-t))}
 .eyebrow{font-family:"IBM Plex Sans",system-ui,sans-serif;font-weight:600;font-size:13px;letter-spacing:.01em;
   text-transform:none;color:var(--muted);margin:0 0 4px}
 h1{font-family:"Barlow Condensed",sans-serif;font-weight:700;font-size:30px;line-height:1.06;margin:0 0 12px}
+h1.app-name{font-size:13px;line-height:1.3;margin:0 0 5px}
 /* With no heading under the bar (from v1.90.0), a screen that opens on a
    bus's plate starts at the top like every other. */
 .screen > div > h3:first-child{margin-top:0}
@@ -253,7 +254,7 @@ h3{font-family:"Barlow Condensed",sans-serif;font-weight:700;font-size:15px;lett
 .field textarea{min-height:84px;resize:vertical}
 .field select{appearance:none;-webkit-appearance:none;padding-right:40px;
   background:var(--card) url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='14' height='9'><path d='M1 1l6 6 6-6' stroke='%235C6672' stroke-width='2' fill='none' stroke-linecap='round'/></svg>") no-repeat right 14px center}
-.field input:focus,.field textarea:focus,.field select:focus{outline:3px solid var(--info-ring);outline-offset:1px;border-color:var(--steel-2)}
+.field input:focus,.field textarea:focus,.field select:focus{outline:none;border-color:var(--steel);box-shadow:0 0 0 2px var(--steel)}
 .idrow{display:flex;gap:10px;align-items:end}
 .idrow .field{margin:0}
 .idrow .grow{flex:1 1 auto;min-width:0}
@@ -803,8 +804,9 @@ button,.btn,a{-webkit-tap-highlight-color:transparent}
         <span>Liverpool · Transport</span>
       </span>
     </div>
-    <p class="eyebrow">Coordinator</p>
-    <h1>Who is it?</h1>
+    <!-- The app's own name, as on the other two (v1.241.0, Asim 22 Dec).
+         No big question: "Name" and "PIN" on the boxes already ask it. -->
+    <h1 class="eyebrow app-name">Coordinator App</h1>
     <div class="note note-warn" id="signNote" role="status" hidden></div>
     <div class="card">
       <div class="idrow">
@@ -821,18 +823,19 @@ button,.btn,a{-webkit-tap-highlight-color:transparent}
       <p class="say" id="signSay"></p>
       <button class="btn btn-main btn-wide" id="signGo" type="button" style="margin-top:6px">Open</button>
     </div>
-    <a class="foot-link" href="../">Driver app</a>
+    <a class="foot-link" href="../">Driver App</a>
     <!-- The three numbers, and under a tap what a coordinator needs when it
          will not open. On this screen only, as the driver app has them on its
-         sign-in screen. Then the appearance, which is the driver app's own
+         sign-in screen. The appearance first and the numbers under it, in the
+         Driver App's order (v1.241.0). The appearance is the driver app's own
          setting: set here or there, it is one setting for both. -->
-    <button class="version" id="signVersion" type="button"></button>
     <div class="themes" id="themes" role="group" aria-label="Appearance">
       <button type="button" data-theme-set="auto">Auto</button>
       <button type="button" data-theme-set="light">Light</button>
       <button type="button" data-theme-set="dark">Dark</button>
       <button type="button" data-theme-set="indigo">Indigo</button>
     </div>
+    <button class="version" id="signVersion" type="button"></button>
     <button class="how-link" id="howLink" type="button" style="display:none">Add to your phone</button>
   </section>
 
@@ -891,7 +894,7 @@ button,.btn,a{-webkit-tap-highlight-color:transparent}
 
 /* Bump with APP_VERSION in index.html, CACHE in sw.js and the passenger
    page's two. One number for every page in the release. */
-var PAGE_VERSION = "v1.240.0";
+var PAGE_VERSION = "v1.241.0";
 
 var CFG = window.CONFIG || {};
 var LIVE = String(CFG.liveEndpoint || "").replace(/\/+$/, "");
@@ -1800,7 +1803,7 @@ function paintHome(){
   /* The two ways out, side by side and alike, because both leave this app
      for the driver app: to its hub, or straight to choosing a bus. */
   h += '<div class="foot-links">' +
-       '<a class="foot-link" href="../" data-do="driverapp">Driver app</a>' +
+       '<a class="foot-link" href="../" data-do="driverapp">Driver App</a>' +
        '<a class="foot-link" href="../" data-do="check">Vehicle check</a></div>' +
        '<button class="foot-link" type="button" data-do="mypin" style="background:none;border:0;padding:0">Change PIN</button>';
   $("homeBody").innerHTML = h;

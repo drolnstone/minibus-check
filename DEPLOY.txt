@@ -1,22 +1,22 @@
 MINIBUS
 =======
-  pages v1.240.0 · server w2.155.0 · sheet v1.167.0
+  pages v1.241.0 · server w2.155.0 · sheet v1.167.0
 
-YOU ARE ON   pages v1.239.0 · server w2.154.0 · sheet v1.166.0
+YOU ARE ON   pages v1.240.0 · server w2.155.0 · sheet v1.167.0
 MERGING      takes you to the line above. Nothing to run by hand.
 
-WHAT CHANGES (audit, 22 Dec 2026, points 2 to 5)
-  2. Is everything working? has a line when passenger phones have shown no
-     alert in 4 weeks: "N of M passenger phones: no alert shown in 4 weeks."
-  3. The rota request alert ends at the date ("Decide it in the
-     coordinator's app." is gone). Booking notes, sheet notes and the two
-     Driver App lines say "Coordinator App".
-  4. Whoever is made not active is not sent the "Change by" alert about it.
-  5. The parked mileage reminders (14:00 to 15:00) are one Alerts line for
-     the day, at 14:00. 15:00 had been starting a second line.
+WHAT CHANGES (screens, 22 Dec 2026, pages only)
+  Same top on all three apps: logo, RCCG Dominion Assembly, Liverpool ·
+  Transport, then the app's name on one small line (Sunday Bus, Driver
+  App, Coordinator App). "Who is driving?", "Who is it?" and "Before the
+  first pick up" are gone.
+  1. Sunday Bus says the route count once, on the tab.
+  2. The count on the green tab is white.
+  3. Coordinator App sign-in: appearance first, version under it, as the
+     Driver App. Driver App name box text no longer iPhone blue.
+  4. "Driver app" link reads "Driver App".
+  5. Boxes have one ring in the app colour when tapped.
 
 CHECK AFTER MERGING
-  A. App info in the Coordinator App reads v1.240.0.
-  B. Is everything working? reads server w2.155.0 and sheet v1.167.0.
-  C. The silent phones line: the count fills in from today; a phone that
-     showed an alert before today counts as shown if it still has a receipt.
+  A. App info in the Coordinator App reads v1.241.0.
+  B. Each app's first screen shows the church name and its own name.
