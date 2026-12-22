@@ -74,6 +74,23 @@ export default async function (root) {
     });
   });
 
+  /* w2.155.0 (audit, 22 Dec 2026): on 20 Dec "Change by Bro Asim: Pst
+     Obamakinwa: not active." went to Pst Obamakinwa too. */
+  s.test("whoever is made not active is not told, a coordinator or a driver", async (a) => {
+    await atTime(SAT, async () => {
+      const { env } = await fresh();
+      const out = await act(env, { kind: "driver", name: "Bro Calvin", set: { active: false } }, "Bro Asim");
+      a.ok(out.ok, JSON.stringify(out));
+      a.eq((await boxOf(env, "Bro Calvin")).length, 0, "the coordinator made not active was told");
+      const out2 = await act(env, { kind: "driver", name: "Bro Adesina", set: { active: false } }, "Bro Asim");
+      a.ok(out2.ok, JSON.stringify(out2));
+      a.eq((await boxOf(env, "Bro Adesina")).length, 0, "the driver made not active was told");
+      const out3 = await act(env, { kind: "driver", name: "Bro Adesina", set: { active: true } }, "Bro Asim");
+      a.ok(out3.ok, JSON.stringify(out3));
+      a.eq((await boxOf(env, "Bro Adesina")).length, 1, "made active again is told as before");
+    });
+  });
+
   /* w2.84.0 (Asim, 8 Nov 2026): bookings are told too, and to no driver. */
   /* Quiet from w2.114.0 (Asim, 25 Nov 2026): a seat does not change a run. */
   s.test("a booking a coordinator makes, edits or cancels is quiet", async (a) => {

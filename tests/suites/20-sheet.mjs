@@ -288,7 +288,7 @@ export default function (root) {
   });
 
   s.test("an email without a link says what to do instead", (a) => {
-    a.has(call(L, "decideHtml", "", "Authorise", 60), "Open the coordinator app",
+    a.has(call(L, "decideHtml", "", "Authorise", 60), "Open the Coordinator App",
           "a live server that is down must not cost anybody the message");
     a.eq(call(L, "decidePlain", "", 60), "");
   });
@@ -1343,7 +1343,7 @@ export default function (root) {
     /* The live server being down must never be able to stop a coordinator
        finding out that a bus is off the road, or acting on it. */
     const out = call(L, "decideHtml", "", "Authorise this bus to run", 60, "#A8231B");
-    a.has(out, "Open the coordinator app");
+    a.has(out, "Open the Coordinator App");
     a.hasnt(out, "<a href");
   });
 

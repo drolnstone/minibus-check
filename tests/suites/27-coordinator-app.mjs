@@ -775,7 +775,7 @@ export default async function (root) {
       a.ok(out.ok, JSON.stringify(out));
       a.eq(cell(L, "Rota Requests", 2, "Status").getValue(), "Approved");
       a.eq(cell(L, "Rota", 2, "North Liverpool actual / cover").getValue(), "Bro Martin");
-      a.has(cell(L, "Rota Requests", 2, "Status").getNote(), "Decided in the coordinator's app by Bro Arthur");
+      a.has(cell(L, "Rota Requests", 2, "Status").getNote(), "Decided in the Coordinator App by Bro Arthur");
     });
   });
 
