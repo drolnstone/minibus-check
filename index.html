@@ -349,6 +349,7 @@ p.lede{color:var(--muted);margin:0 0 18px;font-size:15px}
    if one label ever wraps, which is what stops a split like this looking
    accidental. */
 .idrow{display:flex;gap:10px;align-items:end}
+.idrow select,.idrow input{height:50px;box-sizing:border-box}
 .idrow .field{margin-bottom:0}
 .idrow-name{flex:1 1 auto;min-width:0}
 /* Wide enough that four characters sit comfortably with air around them,
@@ -1043,6 +1044,13 @@ body.no-foot .trip-actions{padding-bottom:calc(10px + var(--safe-b))}
 .rota-sheet h2{margin-bottom:10px}
 .rota-sheet .field{margin-bottom:12px}
 .rota-modal-actions{display:flex;gap:8px;margin-top:12px}
+/* App info rows, as the Coordinator App's (v1.242.0). */
+.diag{list-style:none;margin:0;padding:0;border:1px solid var(--hair);border-radius:var(--r);background:var(--card)}
+.diag li{padding:10px 12px;border-top:1px solid var(--hair);font-size:15px}
+.diag li:first-child{border-top:none}
+.diag li b{display:block;font-weight:600}
+.diag li small{display:block;color:var(--muted);font-size:14px;margin-top:2px;white-space:pre-line}
+.version{cursor:pointer}
 /* The pickup pop-up (v1.101.0). Centred on every phone, not a sheet from the
    bottom, and above the request sheet; the PIN sheet and the red refusals
    still come above it. */
@@ -1223,7 +1231,7 @@ button,.btn,a{-webkit-tap-highlight-color:transparent}
            together. -->
       <div class="idrow" id="idRow">
         <div class="field idrow-name" id="pickField">
-          <label for="driverPick">Driver name</label>
+          <label for="driverPick">Name</label>
           <select id="driverPick"><option value="">Choose your name</option></select>
         </div>
         <div class="field idrow-pin" id="pinField" style="display:none">
@@ -1625,6 +1633,10 @@ button,.btn,a{-webkit-tap-highlight-color:transparent}
 <!-- Undo, asked first, from v1.103.0 (Asim). One tap on Undo used to take a
      stop back on the spot, next to the row's own buttons. Filled by
      tripUndoAsk. -->
+<!-- App info, from a tap on the version line (v1.242.0). -->
+<div class="rota-modal" id="infoModal" aria-hidden="true">
+  <div class="rota-sheet" role="dialog" aria-modal="true" aria-labelledby="infoTitle" id="infoBody"></div>
+</div>
 <div class="rota-modal pick-modal undo-modal" id="undoModal" aria-hidden="true">
   <div class="rota-sheet pick-sheet" role="dialog" aria-modal="true" aria-labelledby="undoTitle" id="undoBody"></div>
 </div>
@@ -1922,7 +1934,7 @@ var QKEY = "fleet.queue.v1";
    whoever is debugging off after the wrong thing entirely. If these three
    ever disagree again, the highest one is the truth and the others were
    forgotten. */
-var APP_VERSION = "v1.241.0";
+var APP_VERSION = "v1.242.0";
 /* How often an open screen asks the live server again (v1.201.0, Asim
    6 Dec 2026: every app as live as it can be). */
 var POLL_LIVE_MS = 5000;
@@ -3646,11 +3658,18 @@ function btn(label,cls,fn,dis,why,line){
        Nothing is loosened. The hub says plainly that nobody is signed in, and
        Vehicle check — the only thing there that writes anything down — asks
        for both a name and a PIN before it will open. */
-    var goDrv = btn("Continue","btn-main",function(){ show("hub"); });
+    /* A name with no PIN (v1.242.0, Asim 22 Dec): Continue says "Key your
+       PIN." in bold red under the boxes, as the Coordinator App does, and
+       does not go on. No name: straight through to the noticeboard. */
+    var goDrv = btn("Continue","btn-main",function(){
+      if(st.driver.trim().length>1 && pinGateNeeded()){
+        pinSay("Key your PIN.", true); try{ $("pin").focus(); }catch(e){} return;
+      }
+      show("hub");
+    });
     goDrv.id="goOn";
-    /* The box already says Choose your name (v1.238.0): not said twice. */
-    if(!named) c.textContent="";
-    else if(!pinOk) c.textContent="PIN not keyed yet";
+    /* Nothing above Continue: the red line under the boxes is the only word. */
+    c.textContent="";
     /* The transition, not the state. Every route to a correct PIN — the live
        check, this phone's own copy, the cached answer, no signal at all —
        ends in paintFoot, so hooking the change here catches all of them
@@ -11604,40 +11623,35 @@ function pinCoordinator(){
   return roleAllowed(st.driver ? roleOf(st.driver) : "");
 }
 
+/* App info (v1.242.0, Asim 22 Dec): the same sheet as the Coordinator App's,
+   rows of a name and a fact, not an iPhone alert with config words in it. */
 function pinDiagnosis(){
   var withPin = REGISTER.filter(function(d){ return d.hasPin; }).length;
   var L = [];
-  L.push("App version: " + APP_VERSION);
-  L.push("Server version: " + (SERVER_VERSION || "not heard from yet"));
-  L.push("Sheet version: " + (SHEET_VERSION || "not heard from yet"));
-
+  var li = function(k, v){ L.push('<li><b>' + esc(k) + '</b><small>' + esc(v) + '</small></li>'); };
+  li("Versions", "App " + APP_VERSION + "\nServer " + (SERVER_VERSION || "not heard from yet") +
+                 "\nSheet " + (SHEET_VERSION || "not heard from yet"));
   /* Everything below this line describes the gate. */
-  if(!pinCoordinator()) return L.join("\n");
-
-  L.push("");
-  L.push("1. requirePin in config.js");
-  L.push("   " + (CFG.requirePin ? "ON" : "OFF  <-- upload the new config.js"));
-  L.push("");
-  L.push("2. Offline copy, only needed with no signal");
-  L.push("   " + (canHash() ? "available"
-        : "not available  <-- the page must be https, not http"));
-  L.push("");
-  L.push("3. Register loaded from the spreadsheet");
-  L.push("   " + REGISTER.length + " names, " + withPin + " with a PIN set" +
-         (withPin ? "" : "  <-- fill the Phone column on the Drivers tab"));
-  L.push("");
-  L.push("4. The name you picked");
-  L.push("   " + (st.driver
-        ? (hasPin(st.driver) ? st.driver + " has a PIN" : st.driver + " has NO PIN: no phone number on the Drivers tab")
-        : "none chosen yet"));
-  L.push("");
-  L.push("5. This visit");
-  L.push("   " + (st.pinState === "ok" ? "PIN checked"
-        : st.pinState === "offline" ? "let through, no signal to check"
-        : "not checked yet"));
-  L.push("");
-  L.push(pinNeeded() ? "PIN box SHOULD be showing." : "PIN box is hidden, for the reason marked above.");
-  return L.join("\n");
+  if(pinCoordinator()){
+    li("PIN", CFG.requirePin ? "Asked." : "Not asked: requirePin is off in config.js.");
+    li("Who can sign in", REGISTER.length + (REGISTER.length === 1 ? " name" : " names") +
+       " on the Drivers tab, " + withPin + " with a PIN.");
+    li("The name picked", !st.driver ? "None yet."
+      : hasPin(st.driver) ? st.driver + " has a PIN." : st.driver + " has NO PIN: no phone number on the Drivers tab.");
+    li("This visit", st.pinState === "ok" ? "PIN checked."
+      : st.pinState === "offline" ? "Let through, no signal to check."
+      : "Not checked yet.");
+    li("With no signal", canHash() ? "PIN checked on this phone." : "PIN cannot be checked: the page is not https.");
+  }
+  return '<ul class="list diag">' + L.join("") + '</ul>';
+}
+function appInfoOpen(){
+  var box = $("infoModal");
+  $("infoBody").innerHTML = '<p class="eyebrow">Driver App</p><h2 id="infoTitle">App info</h2>' + pinDiagnosis() +
+    '<div class="rota-modal-actions"><button class="btn btn-ghost" type="button" id="infoClose">Close</button></div>';
+  $("infoClose").onclick = function(){ box.classList.remove("is-on"); box.setAttribute("aria-hidden","true"); };
+  box.onclick = function(e){ if(e.target === box) $("infoClose").onclick(); };
+  box.classList.add("is-on"); box.setAttribute("aria-hidden","false");
 }
 /* Whether this driver should be asked for a PIN.
 
@@ -12511,7 +12525,7 @@ var vEl=null;
 try{ vEl=$("appVersion"); }catch(e){}
 if(vEl) try{
   vEl.innerHTML=versionWords();
-  vEl.addEventListener("click",function(){ alert(pinDiagnosis()); });
+  vEl.addEventListener("click", appInfoOpen);
 }catch(e){}
 /* Getting the first screen up is the only thing here that has to happen.
    Everything else is enrichment: last week's mileage, the stored rota, the
