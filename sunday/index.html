@@ -19,7 +19,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="Sunday Bus">
-<!-- BUILD v1.249.0 · keep in step with CACHE in sw.js and APP_VERSION in the
+<!-- BUILD v1.250.0 · keep in step with CACHE in sw.js and APP_VERSION in the
      driver app. Up here so a raw fetch of this file answers "which copy is
      live?" without running a line of it. -->
 <title>Sunday Bus · RCCG Dominion Assembly Liverpool</title>
@@ -419,6 +419,8 @@ h1{font-family:"Barlow Condensed",sans-serif;font-size:36px;font-weight:700;
 .stop-off{opacity:.55}
 .cancel-row{display:flex;gap:8px}
 .cancel-row .btn{flex:1}
+.home-pick{background:var(--card);color:var(--ink);border:1px solid var(--hair)}
+.home-pick.on{background:var(--steel);color:var(--on-accent);border-color:var(--steel)}
 .btn-keep{background:var(--steel);color:var(--on-accent)}
 .btn-drop{background:var(--card);border:1px solid var(--warn);color:var(--warn);font-weight:600}
 /* WhatsApp green, and the only place on either page that colour appears, so
@@ -828,7 +830,7 @@ button,.btn,a{-webkit-tap-highlight-color:transparent}
    Bump alongside CACHE in sw.js and APP_VERSION in the driver app. All three
    are one number. It is also in a comment in the head of this file, so it can
    be read from the raw source without running anything. */
-var PAGE_VERSION = "v1.249.0";
+var PAGE_VERSION = "v1.250.0";
 
 /* THE OTHER TWO NUMBERS, so all three read at one glance and nobody has to
    open the spreadsheet to find the third.
@@ -1173,6 +1175,10 @@ function routeOff(rt){ return OFF.indexOf(String(rt||"")) !== -1; }
    or used twice in a morning meant the number already sitting there belonged
    to somebody else. Nothing carries over now: a new stop is a new question. */
 var booked=null, chosen=null, seats=null, saving=false, route="North", ROUTES=[];
+/* BUS HOME TOO? (v1.250.0, Asim 27 Dec 2026): asked on a special service's
+   booking, unanswered until tapped, like How many of you. */
+var home=null, HOMEASK=false;
+function homeOf(m){ return (m && typeof m.home==="boolean") ? m.home : null; }
 /* Their seat was at a stop that has since been taken off the timetable. */
 var STOPGONE=false;
 var seatsAsk=false;   /* the question has just appeared and wants looking at */
@@ -1198,8 +1204,9 @@ var DRIVER=null;
 function dirty(){
   if(!chosen) return !!booked;                       /* deselected a real booking */
   if(!seats)  return false;                          /* how many is not answered yet */
+  if(HOMEASK && home===null) return false;           /* bus home not answered yet */
   if(!booked) return true;                           /* new booking, nothing saved */
-  return chosen!==booked.stopId || seats!==booked.seats;
+  return chosen!==booked.stopId || seats!==booked.seats || (HOMEASK && home!==booked.home);
 }
 
 /* "Thu 31 Dec", for a special service in the date line (v1.249.0). */
@@ -1241,10 +1248,12 @@ function applyBus(out){
      escapes every other server value on principle rather than on trust, and
      this one was relying on the far end staying careful. One coercion at the
      door makes the assumption true instead of likely. */
-  booked = out.mine ? { stopId:out.mine.stopId, seats:seatCount(out.mine.seats) } : null;
+  booked = out.mine ? { stopId:out.mine.stopId, seats:seatCount(out.mine.seats), home:homeOf(out.mine) } : null;
   STOPGONE = !!out.stopGone;
   chosen = booked ? booked.stopId : null;
   seats  = booked ? booked.seats : null;
+  HOMEASK = !!out.homeAsk;
+  home   = booked ? booked.home : null;
   cancelAsk = false;        /* a fresh load is never mid-question */
   DRIVER = (out.driver && out.driver.wa) ? out.driver : null;
 
@@ -2988,6 +2997,11 @@ function paint(){
             '<button type="button" class="step" id="seatsUp"'+
               (n>=12?' disabled':'')+' aria-label="One more">+</button>'+
           '</div>'+
+          (HOMEASK ? '<h2 style="margin-top:16px">Bus home too?</h2>'+
+            '<div class="cancel-row home-row">'+
+              '<button type="button" class="btn home-pick'+(home===true?' on':'')+'" id="homeYes" aria-pressed="'+(home===true)+'">Yes</button>'+
+              '<button type="button" class="btn home-pick'+(home===false?' on':'')+'" id="homeNo" aria-pressed="'+(home===false)+'">No</button>'+
+            '</div>' : '')+
           '</div>';
   }
 
@@ -3076,6 +3090,8 @@ function paint(){
     seatsAsk=false;
     paint();
   });
+  if($("homeYes")) $("homeYes").addEventListener("click",function(){ home=true; paint(); });
+  if($("homeNo")) $("homeNo").addEventListener("click",function(){ home=false; paint(); });
   if($("seatsDown")) $("seatsDown").addEventListener("click",function(){
     if(!seats) return;
     seats = Math.max(1, seats - 1);
@@ -3438,11 +3454,12 @@ function paintBar(){
      and whichever answered last decided what the driver saw. */
   $("cancel").disabled = saving;
 
-  say.classList.toggle("is-dirty", (d && !!chosen) || (!!chosen && !seats));
+  say.classList.toggle("is-dirty", (d && !!chosen) || (!!chosen && !seats) || (!!chosen && HOMEASK && home===null));
 
   /* Named before Confirm is mentioned. A disabled button with no reason
      beside it is the thing that sent people scrolling. */
   if(chosen && !seats)  say.textContent = "How many of you?";
+  else if(chosen && HOMEASK && home===null) say.textContent = "Bus home too?";
   else if(d && chosen)  say.textContent = booked ? "Changed, not saved." : "Not saved yet.";
   /* The way out, said plainly. A stop that has quietly stopped responding
      with nothing to explain it is worse than one that never moved. */
@@ -3640,9 +3657,10 @@ function applySaved(out){
   bookJumped = Date.now();
   if(out && out.counts) COUNTS=out.counts;
   booked = (out && out.mine && out.mine.stopId)
-    ? { stopId:out.mine.stopId, seats:seatCount(out.mine.seats) } : null;
+    ? { stopId:out.mine.stopId, seats:seatCount(out.mine.seats), home:homeOf(out.mine) } : null;
   chosen = booked ? booked.stopId : null;
   seats  = booked ? booked.seats  : null;
+  home   = booked ? booked.home : null;
   /* Whatever was asked has been answered. Cleared here rather than in each
      handler, so no path can leave the question standing over a booking that
      no longer exists. */
@@ -3654,7 +3672,7 @@ var lkJustBooked = false;
 function saveNow(){
   var first = !booked;
   $("save").innerHTML='<span class="spin"></span>';
-  send({ date:DATE, ref:REF, pid:PID, phone:PHONE, stopId:chosen, seats:seats }, function(out){
+  send({ date:DATE, ref:REF, pid:PID, phone:PHONE, stopId:chosen, seats:seats, home:(HOMEASK ? home : undefined) }, function(out){
     $("save").textContent="Confirm";
     lkJustBooked = first;
     applySaved(out);
@@ -3679,10 +3697,10 @@ $("save").addEventListener("click",function(){
        from the record, and the record has never heard of the stop and the
        number sitting on this screen. Without these two lines the re-send goes
        out empty and reads, to the record, as a cancellation. */
-    var wantStop=chosen, wantSeats=seats;
+    var wantStop=chosen, wantSeats=seats, wantHome=home;
     askOpen({ then:function(found){
       if(found && found.mine){ toast("You are already booked."); return; }
-      chosen=wantStop; seats=wantSeats;
+      chosen=wantStop; seats=wantSeats; home=wantHome;
       saveNow();
     }});
     return;

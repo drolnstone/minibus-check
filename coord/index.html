@@ -8,7 +8,7 @@
 <meta name="apple-mobile-web-app-title" content="Coordinator App">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
-<!-- BUILD v1.249.0 · THE COORDINATOR'S APP.
+<!-- BUILD v1.250.0 · THE COORDINATOR'S APP.
 
      What the coordinator used to open the spreadsheet for, on his phone: the
      rota, rota requests, bookings, defects, each bus's dates and records (from
@@ -911,7 +911,7 @@ button,.btn,a{-webkit-tap-highlight-color:transparent}
 
 /* Bump with APP_VERSION in index.html, CACHE in sw.js and the passenger
    page's two. One number for every page in the release. */
-var PAGE_VERSION = "v1.249.0";
+var PAGE_VERSION = "v1.250.0";
 
 var CFG = window.CONFIG || {};
 var LIVE = String(CFG.liveEndpoint || "").replace(/\/+$/, "");
@@ -2735,7 +2735,9 @@ function paintBookings(key){
     var head = rt.off ? '<span class="tag stop">Called off</span>'
       : (bus.reg ? '<span class="plate">'+esc(bus.reg)+'</span> ' : '') +
         (bus.seats ? '<span class="seats'+(bus.booked > bus.seats && !splitCovers(key, rt.route) ? ' over' : '')+'">'+bus.booked+' of '+bus.seats+' booked</span>' : '') +
-        (rt.ended ? ' <span class="tag">Run over</span>' : '');
+        (rt.ended ? ' <span class="tag">Run over</span>' : '') +
+        /* Bus home too? (v1.250.0): seats wanting the bus home, a special service only. */
+        (typeof rt.home === "number" ? ' <span class="seats">'+rt.home+' home</span>' : '');
     var booked = rt.stops.filter(function(s){ return s.bookings.length; });
     var empty = rt.stops.length - booked.length, every = !!BOOK_ALL[rt.route];
     /* Two trips today (v1.243.0, Asim, 27 Dec 2026): the stops under Trip 1
@@ -2770,6 +2772,7 @@ function paintBookings(key){
         h += '<div class="bk"><span class="who"><span class="n">'+esc(seatWords(k.seats))+'</span>' +
              (k.phone ? '<a href="tel:'+esc(k.phone)+'">'+esc(phoneWords(k.phone))+'</a>' : '<span>no number</span>') +
              (k.coord ? '<span class="tag info">'+esc(bookedBy(k.note))+'</span>' : '') +
+             (k.home === true ? '<span class="tag">Bus home</span>' : '') +
              (moved ? '<small class="moved">Booked when '+esc(s.id)+' was '+esc(k.stop)+'</small>' : '') + '</span>' +
              (b.mayAct ? bkActs(k, !s.passed && !rt.ended && !rt.off) : '') + '</div>';
       });
@@ -2889,15 +2892,19 @@ function bookFor(key){
   }).join("");
   if(!opts){ toast("Both runs are over.", true); return; }
   var n = 1;
+  var spOn = (D.specials || []).some(function(x){ return x.date === key; });
   openSheet({ eyebrow: shortDay(key), title: "Book a seat for someone",
     body: '<div class="field"><label for="bkStop">Stop</label><select id="bkStop">'+opts+'</select></div>' +
           '<div class="field"><label>Seats</label><div class="stepper"><button type="button" id="bkLess" aria-label="One fewer">−</button>' +
           '<output id="bkN">1</output><button type="button" id="bkMore" aria-label="One more">+</button></div></div>' +
-          '<div class="field"><label for="bkPhone">Their number</label><input id="bkPhone" type="tel" inputmode="tel" autocomplete="off" placeholder="e.g. 07700 900123"></div>',
+          '<div class="field"><label for="bkPhone">Their number</label><input id="bkPhone" type="tel" inputmode="tel" autocomplete="off" placeholder="e.g. 07700 900123"></div>' +
+          (spOn ? '<div class="field"><label for="bkHome">Bus home too?</label><select id="bkHome"><option value="">Choose</option><option value="yes">Yes</option><option value="no">No</option></select></div>' : ''),
     go: "Book",
     onGo: function(){
       var stop = $("bkStop").value, phone = String($("bkPhone").value || "").trim();
-      act({ kind:"booking", op:"add", sunday:key, stopId:stop, seats:n, phone:phone }, function(out){
+      var a = { kind:"booking", op:"add", sunday:key, stopId:stop, seats:n, phone:phone };
+      if(spOn){ if(!$("bkHome").value){ sheetSay("Bus home too?", true); return; } a.home = $("bkHome").value === "yes"; }
+      act(a, function(out){
         var f = out.seatsNow;
         if(f && f.seats && f.booked > f.seats) setTimeout(function(){ toast(f.route + " is over by " + (f.booked - f.seats) + ".", true); }, 3800);
       });
