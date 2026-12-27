@@ -24,7 +24,7 @@
    which backend served a page without opening anything.
    ========================================================================== */
 
-const SCRIPT_VERSION = "w2.159.0";
+const SCRIPT_VERSION = "w2.160.0";
 
 /* THE SHEET'S OWN VERSION, so both apps can print all three numbers on one
    line and nobody has to open the spreadsheet to find the third.
@@ -11977,9 +11977,12 @@ async function splitRemind(env, key, route, rec, raw, rotaRow) {
    1. Swap buses, when the bigger bus then holds the full route and the
       other bus still holds its own. Nobody's time changes.
    2. Move one whole stop to the other route, where both buses then hold
-      their bookings and the other run still reaches Church on time
-      (straight-line estimate to choose; the move itself works its time out
-      with Google). Fewest passengers moved first, then the earliest Church.
+      their bookings. LEAST EXTRA DRIVING (w2.160.0, Asim, 27 Dec 2026): the
+      stop and place on the other route that add the fewest minutes to that
+      run (the drive to it and on from it, less the drive it saves) come
+      first; the best three by straight line are then asked of Google, and
+      the first that Google says still reaches Church on time is moved. When
+      Google does not answer, or none is on time, no stop moves.
    3. Otherwise two trips, as before.
    Done once a Sunday, as "The app"; coordinators told once with the usual
    Change by alert, and each can undo it on Today (Swap buses, Put back). */
@@ -12017,18 +12020,32 @@ async function overseatsAutoFix(env, key, rotaRow) {
     .filter((y) => { const n = Number(counts[y.id]) || 0; return so.booked - n <= so.seats && sx.booked + n <= sx.seats; });
   if (cand.length && sx.seats) {
     const homeRaw = await getStopsRaw(env);
-    const otherBooked = stops.filter((y) => baseRoute(y.route) === other && !y.depart && !y.arrival && (Number(counts[y.id]) || 0) > 0);
-    let best = null;
+    const set = await etaSettings(env);
+    const line = stopsOnRoute(raw, other);
+    const church = line.find((z) => z.arrival) || null;
+    const called = line.filter((z) => !z.depart && !z.arrival && (Number(counts[z.id]) || 0) > 0);
+    const mins = (a, b) => (a && b && hasPin(a) && hasPin(b)) ? driveMinutes(a, b, set) : null;
+    /* Each stop at each place: first pickup, or after each booked stop. */
+    const opts = [];
     for (const y of cand) {
       const x = homeRaw.find((z) => z.id === y.id);
-      if (!x) continue;
-      for (const after of [""].concat(otherBooked.map((z) => z.id))) {
-        let p = null;
-        try { p = await movedStopPlan(env, key, x, other, after, { quick: true }); } catch (e) { p = null; }
-        if (!p || p.late) continue;
-        const n = Number(counts[y.id]) || 0;
-        if (!best || n < best.n || (n === best.n && p.churchMs < best.p.churchMs)) best = { x, after, n, p };
+      if (!x || !hasPin(x)) continue;
+      for (let i = -1; i < called.length; i++) {
+        const prev = i === -1 ? church : called[i];
+        const next = called[i + 1] || church;
+        const a = mins(prev, x), b = mins(x, next), c = mins(prev, next);
+        if (a === null || b === null || c === null) continue;
+        opts.push({ x, after: i === -1 ? "" : called[i].id, n: Number(counts[y.id]) || 0, extra: a + b - c });
       }
+    }
+    opts.sort((p, q) => p.extra - q.extra || p.n - q.n);
+    let best = null;
+    for (const o of opts.slice(0, 3)) {
+      let p = null;
+      try { p = await movedStopPlan(env, key, o.x, other, o.after); } catch (e) { p = null; }
+      if (!p || p.source !== "google" || p.late) continue;
+      best = Object.assign({}, o, { p });
+      break;
     }
     if (best) {
       const r = await coordAct(env, AUTO_ME, { id: "auto-move-" + key, kind: "stopmove", op: "move", stopId: best.x.id, after: best.after });

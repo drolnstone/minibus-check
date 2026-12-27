@@ -17,10 +17,22 @@ import { atTime } from "../lib/clock.mjs";
 const KEY = "2026-11-22";
 const T = (hhmm) => KEY + "T" + hhmm + ":00Z";
 const PIN = "1234";
+const EXEC = "https://script.google.com/macros/s/LIVE/exec";
 
 export default async function (root) {
   const s = new Suite("over the seats at 06:01: the app's own fix");
-  installGlobals();
+  const G = installGlobals();
+  /* Google, through the sheet: every leg asked for, 5 minutes. */
+  const google = (on) => {
+    G.reset();
+    G.reply((url, opts) => {
+      if (!on) return new Response("no", { status: 500 });
+      const q = JSON.parse(opts.body);
+      const back = {};
+      for (const l of q.legs || []) back[l.key] = { sec: 300, traffic: true };
+      return new Response(JSON.stringify({ ok: true, next: { sec: 300, traffic: true }, legs: back }), { status: 200 });
+    });
+  };
   const { mod: W } = await loadWorker(root);
 
   async function fresh(bookings, rota) {
@@ -33,6 +45,8 @@ export default async function (root) {
     }
     await W.cachePut(env, "auth_rules", { roles: ["coordinator"], sameHandBothWays: true }).run();
     await seedBookings(db, KEY, bookings);
+    await W.cachePut(env, "sheet_url", { url: EXEC }).run();
+    google(true);
     return { db, env };
   }
   const routeOf = async (env, id) => (W.pickupsAndArrivals(await W.getStops(env, KEY, { noSplit: true })).find((x) => x.id === id) || {}).route;
@@ -71,6 +85,36 @@ export default async function (root) {
     a.eq((await W.stopMovesOn(env, KEY)).length, 0);
     const al = (await atTime(T("06:02"), () => W.coordAlertsFor(env, "Bro Asim"))).list.filter((x) => /buses swapped/.test(x.title));
     a.eq(al.length, 1, JSON.stringify(al));
+  });
+
+  s.test("the stop adding least driving to South goes, checked with Google (w2.160.0)", async (a) => {
+    const { env } = await fresh([
+      { route: "North", stopId: "N01", seats: 4 }, { route: "North", stopId: "N02", seats: 5 },
+      { route: "North", stopId: "N03", seats: 5 }, { route: "North", stopId: "N05", seats: 3 },
+      { route: "South", stopId: "S03", seats: 4 }]);
+    const stops = W.pickupsAndArrivals(await W.getStops(env, KEY, { noSplit: true }));
+    const set = await W.etaSettings(env);
+    const church = stops.find((x) => x.route === "South" && x.arrival), s3 = stops.find((x) => x.id === "S03");
+    const extra = (id) => { const x = stops.find((y) => y.id === id);
+      return Math.min(W.driveMinutes(church, x, set) + W.driveMinutes(x, s3, set) - W.driveMinutes(church, s3, set),
+                      W.driveMinutes(s3, x, set) + W.driveMinutes(x, church, set) - W.driveMinutes(s3, church, set)); };
+    const least = ["N01", "N02", "N03", "N05"].sort((p, q) => extra(p) - extra(q))[0];
+    await atTime(T("06:01"), () => W.sweepTripSplit(env));
+    const moves = await W.stopMovesOn(env, KEY);
+    a.eq(moves.length, 1, JSON.stringify(moves));
+    a.eq(moves[0].id, least, "least extra driving: " + JSON.stringify(["N01", "N02", "N03", "N05"].map((i) => [i, extra(i)])));
+    a.ok(G.calls.some((c) => c.url === EXEC && JSON.parse(c.opts.body).action === "route"), "Google asked");
+  });
+
+  s.test("Google does not answer: no stop moves, two trips", async (a) => {
+    const { env } = await fresh([
+      { route: "North", stopId: "N01", seats: 4 }, { route: "North", stopId: "N02", seats: 5 },
+      { route: "North", stopId: "N03", seats: 5 }, { route: "North", stopId: "N05", seats: 3 },
+      { route: "South", stopId: "S03", seats: 4 }]);
+    google(false);
+    await atTime(T("06:01"), () => W.sweepTripSplit(env));
+    a.eq((await W.stopMovesOn(env, KEY)).length, 0);
+    a.ok(W.splitOn((await W.splitDay(env, KEY)).North), "second trip made");
   });
 
   s.test("nothing fits the other bus: two trips, as before", async (a) => {
