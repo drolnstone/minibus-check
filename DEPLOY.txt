@@ -1,14 +1,22 @@
 MINIBUS
 =======
-  pages v1.255.0 · server w2.174.0 · sheet v1.169.0
+  pages v1.256.0 · server w2.175.0 · sheet v1.169.0
 
-YOU ARE ON   pages v1.255.0 · server w2.173.0 · sheet v1.169.0
+YOU ARE ON   pages v1.255.0 · server w2.174.0 · sheet v1.169.0
 MERGING      takes you to the line above. Nothing to run by hand.
 
-WHAT CHANGES (27 Dec 2026, server only)
-  Coordinator App Bookings: from Sunday 16:00 the Sunday after next opens
-  (it was refused with "Only the last few Sundays and the next one are
-  kept here.", though booking it already worked).
+WHAT CHANGES (27 Dec 2026)
+  Coordinator App: the Sunday card and a special service's card open
+  pages laid out alike. The day at the top, a wide Bookings button,
+  then North and South (driver, bus, seats, stops booked with Message,
+  Run record once a run starts), then the day's own controls: on a
+  Sunday requests, Both running/off, Swap buses, Move a stop, notes; on
+  a special service Change, Add a stop, Take off. The Sunday page's bar
+  reads "Sunday" (it read "Rota"). Special service on the first screen
+  lists each one's card for New or all of them.
+  Server: Message from a special service's page goes to the phones
+  booked for that night.
 
 CHECK AFTER MERGING
-  A. Bookings, Sun 10 Jan: the list opens and Add works.
+  A. First screen, tap the Crossover card: Crossover page, Bookings on top.
+  B. Tap Sun 3 Jan's edge, then the card: Sunday page, Bookings on top.

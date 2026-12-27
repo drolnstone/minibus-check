@@ -8,7 +8,7 @@
 <meta name="apple-mobile-web-app-title" content="Coordinator App">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
-<!-- BUILD v1.255.0 · THE COORDINATOR'S APP.
+<!-- BUILD v1.256.0 · THE COORDINATOR'S APP.
 
      What the coordinator used to open the spreadsheet for, on his phone: the
      rota, rota requests, bookings, defects, each bus's dates and records (from
@@ -922,7 +922,7 @@ button,.btn,a{-webkit-tap-highlight-color:transparent}
 
 /* Bump with APP_VERSION in index.html, CACHE in sw.js and the passenger
    page's two. One number for every page in the release. */
-var PAGE_VERSION = "v1.255.0";
+var PAGE_VERSION = "v1.256.0";
 
 var CFG = window.CONFIG || {};
 var LIVE = String(CFG.liveEndpoint || "").replace(/\/+$/, "");
@@ -1339,7 +1339,7 @@ function say(id, t, bad){
 
 /* ---- screens ------------------------------------------------------------- */
 
-var TITLES = { home:"Coordinator", rota:"Rota", plan:"Plan the rota", sunday:"Rota", requests:"Rota requests", bookings:"Bookings", special:"Special service",
+var TITLES = { home:"Coordinator", rota:"Rota", plan:"Plan the rota", sunday:"Sunday", requests:"Rota requests", bookings:"Bookings", special:"Special service",
                defects:"Defects", buses:"Buses", bus:"Bus", drivers:"Drivers", stops:"Bus stops", runs:"Run record", look:"Have a look", report:"Have a look", pdf:"PDF reports",
                activity:"What has been done", alerts:"Alerts", sign:"Coordinator" };
 
@@ -1479,7 +1479,7 @@ function paint(name, arg){
   if(name === "sunday") return paintSunday(arg || D.today);
   if(name === "requests") return paintRequests();
   if(name === "bookings") return paintBookings(arg || bookDay());
-  if(name === "special") return paintSpecial();
+  if(name === "special") return paintSpecial(arg);
   if(name === "defects") return paintDefects();
   if(name === "buses") return paintBuses();
   if(name === "drivers") return paintDrivers();
@@ -1593,7 +1593,7 @@ function sunCard(key, now, cue){
           statusTag(r.status) +
           (pendingFor(key).length && r.status !== "Change requested" ? '<span class="tag warn">Request</span>' : '') +
           (r.coordPending ? '<span class="tag info">To the sheet</span>' : '') +
-          (cue ? '<span class="sun-cue">Rota \u203A</span>' : '') + '</div>';
+          (cue ? '<span class="sun-cue">Open \u203A</span>' : '') + '</div>';
   ["North","South"].forEach(function(rt){
     var g = l[rt], off = isOff(r.status, rt);
     if(!g.sched && !g.cover && rt === "South" && !off) return;
@@ -1620,9 +1620,9 @@ function sunCard(key, now, cue){
 
 /* A special service's card (v1.255.0), shaped like the Sunday's. */
 function spCard(sp, front){
-  var h = '<button class="sun'+(sp.date === calToday()?' now':'')+'" type="button" data-go="special">' +
+  var h = '<button class="sun'+(sp.date === calToday()?' now':'')+'" type="button" data-go="special/'+esc(sp.id)+'">' +
           '<div class="sun-head"><span class="sun-date">'+esc(front ? longDay(sp.date) : shortDay(sp.date))+'</span>' +
-          '<span class="tag info">'+esc(sp.name)+'</span><span class="sun-cue">Special service \u203A</span></div>';
+          '<span class="tag info">'+esc(sp.name)+'</span><span class="sun-cue">Open \u203A</span></div>';
   ["North","South"].forEach(function(rt){
     var name = rt === "South" ? sp.south : sp.north, r = (sp.routes || {})[rt] || {};
     h += '<div class="leg"><span class="leg-rt">'+rt+'</span>' +
@@ -2069,12 +2069,7 @@ function paintSunday(key){
   if(!past && (!BOOK.data || BOOK.sunday !== key) && BOOK.loading !== key) loadBookings(key);
   var bkR = function(rt){ return BOOK.data && BOOK.sunday === key ? (BOOK.data.routes || []).filter(function(x){ return x.route === rt; })[0] : null; };
   var h = '<p class="eyebrow">Rota '+statusTag(st)+(r.coordPending ? ' <span class="tag info">To the sheet</span>' : '')+'</p>' +
-          '<h1>'+esc(longDay(key))+'</h1>';
-  if(!past) pendingFor(key).forEach(function(q){ h += reqCard(q, true); });
-  if(!past){
-    var seg = function(m, t){ return '<button type="button" class="'+(mode === m ? 'on' + (m !== "on" ? ' off' : '') : '')+'" data-do="status" data-key="'+esc(key)+'" data-mode="'+m+'">'+t+'</button>'; };
-    h += '<div class="seg">' + seg("on","Both running") + seg("North","North off") + seg("South","South off") + seg("all","All off") + '</div>';
-  }
+          '<h1>'+esc(longDay(key))+'</h1>' + dayBookingsBtn(key, key <= plusWeeks(bookDay(), 1));
   ["North","South"].forEach(function(rt){
     var g = l[rt], off = isOff(st, rt), lo = rt.toLowerCase();
     var btn = function(slot, word){ return past ? '' : '<span class="acts"><button class="mini" type="button" data-do="'+(slot === "bus" ? 'bus' : 'driver')+'" data-key="'+esc(key)+'" '+(slot === "bus" ? 'data-route="'+rt+'"' : 'data-slot="'+slot+'"')+'>'+word+'</button></span>'; };
@@ -2099,24 +2094,18 @@ function paintSunday(key){
        (Asim, 25 Oct 2026, from v1.131.0). Only where the card has them. */
     var sv = seats[rt];
     if(sv && sv.seats && !off)
-      h += '<div class="row"><span class="k">Seats</span><span class="v"><span class="seats'+(sv.booked > sv.seats && !splitCovers(key, rt) ? ' over' : '')+'">'+sv.booked+' of '+sv.seats+' booked</span></span>' +
-           '<span class="acts"><button class="mini" type="button" data-go="bookings/'+esc(key)+'">Bookings</button></span></div>';
+      h += '<div class="row"><span class="k">Seats</span><span class="v"><span class="seats'+(sv.booked > sv.seats && !splitCovers(key, rt) ? ' over' : '')+'">'+sv.booked+' of '+sv.seats+' booked</span></span></div>';
     if(!past && !off && sv && sv.seats && sv.booked > sv.seats && !splitCovers(key, rt)) h += overFixesHtml(key, rt);
     /* The booked stops, each with Move and Message (v1.245.0). */
-    var br = !past && !off ? bkR(rt) : null;
-    if(br && !br.ended){
-      var bs = (br.stops || []).filter(function(x){ return x.seats && !x.passed; });
-      if(bs.length){
-        h += '<p class="k" style="margin:10px 0 2px">Stops booked</p>';
-        bs.forEach(function(x){
-          h += '<div class="row"><span class="v">' + esc(x.time) + ' ' + esc(x.stop) + ' · ' + x.seats + '</span>' + stopActsHtml(key, x.id) + '</div>';
-        });
-        if(key === ((D.message && D.message.sunday) || D.open || D.today))
-          h += '<button class="btn btn-ghost btn-wide" type="button" data-do="msgroute" data-route="'+rt+'" style="margin-top:8px;min-height:44px">Message ' + rt + ' passengers</button>';
-      }
-    }
+    h += dayStopsHtml(key, rt, !past && !off ? bkR(rt) : null, key === ((D.message && D.message.sunday) || D.open || D.today) ? "" : null);
     h += '</div>';
   });
+  /* The Sunday's own controls, under the routes (v1.256.0, Asim 27 Dec 2026). */
+  if(!past) pendingFor(key).forEach(function(q){ h += reqCard(q, true); });
+  if(!past){
+    var seg = function(m, t){ return '<button type="button" class="'+(mode === m ? 'on' + (m !== "on" ? ' off' : '') : '')+'" data-do="status" data-key="'+esc(key)+'" data-mode="'+m+'">'+t+'</button>'; };
+    h += '<div class="seg" style="margin-top:12px">' + seg("on","Both running") + seg("North","North off") + seg("South","South off") + seg("all","All off") + '</div>';
+  }
   /* SWAP BUSES (v1.181.0, Asim, 22 Nov 2026): one button, one confirm. Not
      once a replacement bus is on today's run. */
   var repl = key === D.today && ["North","South"].some(function(rt){ var x = (D.runs || {})[rt]; return x && x.started && x.reg && x.reg0 && x.reg !== x.reg0; });
@@ -2763,6 +2752,7 @@ function loadBookings(key){
     var c = current();
     if(c.name === "bookings" && (c.arg || D.today) === key) paintBookings(key);
     if(c.name === "sunday" && (c.arg || D.today) === key) paintSunday(key);
+    if(c.name === "special" && c.arg && (specialById(c.arg) || {}).date === key) paintSpecialDay(c.arg);
   }, function(){ BOOK.loading = ""; });
 }
 
@@ -2991,38 +2981,79 @@ function nightOut(){
   if(nt && nt.runs) Object.keys(nt.runs).forEach(function(rt){ var r = nt.runs[rt]; if(r && r.started && !r.ended) out.push(rt); });
   return out;
 }
-function paintSpecial(){
+/* ONE DAY, ONE PAGE (v1.256.0, Asim 27 Dec 2026): the Sunday card and a
+   special service's card open pages laid out alike: the day, a wide
+   Bookings, then the same block per route, then the day's own controls. */
+function dayBookingsBtn(key, on){
+  return on ? '<button class="btn btn-main btn-wide" type="button" data-go="bookings/'+esc(key)+'" style="margin:0 0 12px">Bookings</button>' : '';
+}
+/* The booked stops of a route, each with Message; date "" = the Sunday the
+   messages go to, a special's date, or null for no Message. */
+function dayStopsHtml(key, rt, br, date){
+  if(!br || br.ended) return '';
+  var bs = (br.stops || []).filter(function(x){ return x.seats && !x.passed; });
+  if(!bs.length) return '';
+  var h = '<p class="k" style="margin:10px 0 2px">Stops booked</p>';
+  bs.forEach(function(x){
+    var acts = date ? '<span class="acts"><button class="mini" type="button" data-do="msgstop" data-id="' + esc(x.id) + '" data-date="' + esc(date) + '">Message</button></span>'
+                    : stopActsHtml(key, x.id);
+    h += '<div class="row"><span class="v">' + esc(x.time) + ' ' + esc(x.stop) + ' · ' + x.seats + '</span>' + acts + '</div>';
+  });
+  if(date !== null)
+    h += '<button class="btn btn-ghost btn-wide" type="button" data-do="msgroute" data-route="'+rt+'"'+(date ? ' data-date="'+esc(date)+'"' : '')+' style="margin-top:8px;min-height:44px">Message ' + rt + ' passengers</button>';
+  return h;
+}
+function paintSpecial(id){
+  if(id) return paintSpecialDay(id);
   var list = D.specials || [];
   var h = '<button class="btn btn-main btn-wide" type="button" data-do="spnew" style="margin:0 0 12px">New special service</button>';
   if(!list.length) h += '<p class="tiny center">None coming.</p>';
-  list.forEach(function(sp){
-    h += '<div class="card"><div class="bk-head"><b>'+esc(sp.name)+'</b> '+esc(longDay(sp.date))+'</div>' +
-         '<p class="k">At Church '+esc(sp.church)+'</p>' +
-         '<p class="k">'+(sp.open ? (sp.closed ? 'Bookings closed ' : 'Bookings open, close ') : 'Bookings open '+esc(whenWords(sp.openAt))+', close ')+esc(shortDay(sp.closeDate)+' '+sp.close)+'</p>' +
-         '<p class="k">North: '+esc(sp.north || 'No driver yet')+' \u00B7 South: '+esc(sp.south || 'No driver yet')+'</p>' +
-         '<p class="k">'+(Number(sp.booked) || 0)+' booked</p>';
-    /* Its night's runs (v1.254.0, audit 27 Dec 2026). */
-    var nt = D.night && D.night.key === sp.date ? D.night : null;
-    if(nt) Object.keys(nt.runs || {}).forEach(function(rt){
-      var r = nt.runs[rt];
-      if(!r || !r.started) return;
-      h += '<div class="row"><span class="k">'+esc(rt)+'</span><span class="v">'+esc(r.driver || '')+(r.reg ? ' · '+esc(r.reg) : '')+' · '+(r.ended ? 'Run over' : 'on the road')+'</span>' +
-           '<span class="acts">'+(r.ended ? '' : '<button class="mini" type="button" data-do="endrun" data-route="'+esc(rt)+'">End it</button>') +
-           '<button class="mini" type="button" data-go="runs/'+esc(sp.date)+'">Run record</button></span></div>';
-    });
-    if((sp.stops || []).length){
-      h += '<p class="k" style="margin-top:10px"><b>Stops for this night</b></p>';
-      sp.stops.forEach(function(x){
-        h += '<div class="bs"><div class="bs-h"><span class="tm">'+esc(x.time || '')+'</span><span class="nm">'+esc(x.route+' \u00B7 '+x.stop+(x.where ? ', '+x.where : ''))+'</span>' +
-             '<span class="ct"><button class="mini" type="button" data-do="spunstop" data-id="'+esc(sp.id)+'" data-stop="'+esc(x.id)+'">Take off</button></span></div></div>';
-      });
-    }
-    h += '<div class="bs-acts" style="margin-top:10px">' +
-         (sp.open ? '<button class="mini" type="button" data-go="bookings/'+esc(sp.date)+'">Bookings</button> ' : '') +
-         '<button class="mini" type="button" data-do="spstop" data-id="'+esc(sp.id)+'">Add a stop</button> ' +
-         '<button class="mini" type="button" data-do="spedit" data-id="'+esc(sp.id)+'">Change</button> ' +
-         '<button class="mini" type="button" data-do="spdel" data-id="'+esc(sp.id)+'">Take off</button></div></div>';
+  list.forEach(function(sp){ h += spCard(sp, true); });
+  $("specialBody").innerHTML = h;
+}
+function paintSpecialDay(id){
+  var sp = specialById(id);
+  if(!sp){ $("specialBody").innerHTML = '<div class="card"><p class="tiny">Not on the live server.</p></div>'; return; }
+  $("barTitle").textContent = sp.name;
+  var key = sp.date;
+  if(sp.open && (!BOOK.data || BOOK.sunday !== key) && BOOK.loading !== key) loadBookings(key);
+  var bk = BOOK.data && BOOK.sunday === key ? BOOK.data : null;
+  var h = '<p class="eyebrow">'+esc(sp.name)+'</p><h1>'+esc(longDay(key))+'</h1>' +
+          '<p class="k" style="margin:-6px 0 12px">At Church '+esc(sp.church)+' \u00B7 ' +
+          (sp.open ? (sp.closed ? 'Bookings closed ' : 'Bookings close ') : 'Bookings open '+esc(whenWords(sp.openAt))+', close ')+esc(shortDay(sp.closeDate)+' '+sp.close)+'</p>' +
+          dayBookingsBtn(key, sp.open);
+  var nt = D.night && D.night.key === key ? D.night : null;
+  ["North","South"].forEach(function(rt){
+    var name = rt === "South" ? sp.south : sp.north, sr = (sp.routes || {})[rt] || {};
+    var br = bk ? (bk.routes || []).filter(function(x){ return x.route === rt; })[0] : null;
+    var bus = (br && br.bus) || {};
+    var reg = bus.reg || sr.bus || "", booked = br && bus.booked !== undefined ? bus.booked : (Number(sr.booked) || 0);
+    var run = nt ? (nt.runs || {})[rt] : null;
+    h += '<div class="card route-card"><h3>'+rt+'</h3>';
+    h += '<div class="row"><span class="k">Driver</span><span class="v'+(name ? '' : ' none')+'">'+esc(name || 'No driver yet')+'</span></div>';
+    h += '<div class="row"><span class="k">Bus</span><span class="v">'+(reg ? '<span class="plate">'+esc(reg)+'</span>' : '<span class="none">Not known</span>')+'</span></div>';
+    h += '<div class="row"><span class="k">Seats</span><span class="v"><span class="seats'+(bus.seats && booked > bus.seats ? ' over' : '')+'">'+booked+(bus.seats ? ' of '+bus.seats : '')+' booked</span>' +
+         (br && br.home > 0 ? ' <span class="seats">\u00B7 '+br.home+' home</span>' : '')+'</span></div>';
+    if(run && run.started && !run.ended)
+      h += '<div class="row"><span class="k">Run</span><span class="v">'+esc(run.driver || '')+' · on the road</span>' +
+           '<span class="acts"><button class="mini" type="button" data-do="endrun" data-route="'+esc(rt)+'">End it</button></span></div>';
+    if(run && run.started)
+      h += '<div class="row"><span class="k">Record</span><span class="v">'+(run.ended ? 'Run over' : 'Times so far')+'</span>' +
+           '<span class="acts"><button class="mini" type="button" data-go="runs/'+esc(key)+'">Run record</button></span></div>';
+    h += dayStopsHtml(key, rt, br, key);
+    h += '</div>';
   });
+  /* The special service's own controls, under the routes. */
+  if((sp.stops || []).length){
+    h += '<div class="card" style="margin-top:10px"><h3 style="margin-top:0">Stops for this night</h3>';
+    sp.stops.forEach(function(x){
+      h += '<div class="row"><span class="v">'+esc((x.time ? x.time+' ' : '')+x.route+' \u00B7 '+x.stop+(x.where ? ', '+x.where : ''))+'</span>' +
+           '<span class="acts"><button class="mini" type="button" data-do="spunstop" data-id="'+esc(sp.id)+'" data-stop="'+esc(x.id)+'">Take off</button></span></div>';
+    });
+    h += '</div>';
+  }
+  var wide = function(d, t){ return '<button class="btn btn-ghost btn-wide" type="button" data-do="'+d+'" data-id="'+esc(sp.id)+'" style="margin-top:10px;min-height:46px;font-size:16px">'+t+'</button>'; };
+  h += wide("spedit", "Change") + wide("spstop", "Add a stop") + wide("spdel", "Take off");
   $("specialBody").innerHTML = h;
 }
 function specialEdit(id){
@@ -3587,7 +3618,8 @@ function overFixesHtml(key, rt){
 /* A message to the passengers booked at one stop, or on one route. */
 function msgFor(o){
   var x = o.stopId ? regStop(o.stopId) : null;
-  openSheet({ eyebrow: "Message", title: x ? x.stop : o.route + " passengers",
+  if(o.stopId && !x) ((D && D.specials) || []).forEach(function(sp){ (sp.stops || []).forEach(function(y){ if(y.id === o.stopId) x = y; }); });
+  openSheet({ eyebrow: "Message", title: x ? x.stop : o.route ? o.route + " passengers" : "Passengers",
     body: '<div class="field"><label for="msgText">Message</label><textarea id="msgText" maxlength="200" placeholder="e.g. The bus is 10 minutes late"></textarea></div>',
     go: "Send",
     onGo: function(){
@@ -3595,6 +3627,8 @@ function msgFor(o){
       if(!text){ sheetSay("Type the message.", true); return; }
       var a = { kind: "message", text: text, to: ["booked"] };
       if(o.stopId) a.stopId = o.stopId; else a.route = o.route;
+      /* A special service's passengers (v1.256.0). */
+      if(o.date) a.date = o.date;
       act(a, function(out){
         var n = (out && out.message && Number(out.message.phones)) || 0;
         toast("Sent to " + n + (n === 1 ? " phone." : " phones."));
@@ -5597,8 +5631,8 @@ document.addEventListener("click", function(e){
   else if(d === "splitmove") act({ kind:"tripsplit", route: t.getAttribute("data-route"), op:"move", stopId: t.getAttribute("data-id") });
   else if(d === "splitstop" || d === "splitgo") splitAsk(t.getAttribute("data-route"), d === "splitstop");
   else if(d === "stopmove") moveStop(t.getAttribute("data-id"));
-  else if(d === "msgstop") msgFor({ stopId: t.getAttribute("data-id") });
-  else if(d === "msgroute") msgFor({ route: t.getAttribute("data-route") });
+  else if(d === "msgstop") msgFor({ stopId: t.getAttribute("data-id"), date: t.getAttribute("data-date") || "" });
+  else if(d === "msgroute") msgFor({ route: t.getAttribute("data-route"), date: t.getAttribute("data-date") || "" });
   else if(d === "stopback") moveStopBack(t.getAttribute("data-id"));
   else if(d === "addstop") editStop("");
   else if(d === "addbus") editBus("");

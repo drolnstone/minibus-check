@@ -517,5 +517,29 @@ export default async function (root) {
     });
   });
 
+  /* w2.175.0 (Asim, 27 Dec 2026): Message from its own page goes to the
+     passengers booked for that night, not the Sunday's. */
+  s.test("Message on its own page reaches the night's booked phones only", async (a) => {
+    await atTime(NOW, async () => {
+      const { db, env } = await fresh();
+      const r = await J(await book(env, { date: SP, stopId: "N03", seats: 1 }));
+      a.ok(r.ok, JSON.stringify(r));
+      await db.prepare("INSERT INTO push_subs (endpoint, p256dh, auth, role, ref, pid, made) VALUES (?,?,?,?,?,?,?)")
+        .bind("https://push.test/sp", "p", "a", "passenger", "dev1", await W.passengerId(env, W.normalisePhone("07700 900111")), Date.now()).run();
+      const box = async () => ((await W.cacheGet(env, W.coordBoxKey("https://push.test/sp"))) || []).map((m) => m.body);
+      const sun = await act(env, { kind: "message", text: "Sunday word", to: ["booked"], route: "North" });
+      a.ok(sun.ok, JSON.stringify(sun));
+      const night = await act(env, { kind: "message", text: "Night word", to: ["booked"], route: "North", date: SP });
+      a.ok(night.ok, JSON.stringify(night));
+      const stop = await act(env, { kind: "message", text: "Stop word", to: ["booked"], stopId: "N03", date: SP });
+      a.ok(stop.ok, JSON.stringify(stop));
+      const got = await box();
+      a.eq(got.indexOf("Sunday word"), -1, JSON.stringify(got));
+      a.ok(got.indexOf("Night word") !== -1 && got.indexOf("Stop word") !== -1, JSON.stringify(got));
+      const bad = await act(env, { kind: "message", text: "x", to: ["booked"], route: "North", date: "2027-01-08" });
+      a.ok(!bad.ok, JSON.stringify(bad));
+    });
+  });
+
   return s;
 }

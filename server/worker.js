@@ -24,7 +24,7 @@
    which backend served a page without opening anything.
    ========================================================================== */
 
-const SCRIPT_VERSION = "w2.174.0";
+const SCRIPT_VERSION = "w2.175.0";
 
 /* THE SHEET'S OWN VERSION, so both apps can print all three numbers on one
    line and nobody has to open the spreadsheet to find the third.
@@ -14529,12 +14529,18 @@ async function actMessage(env, me, act, id) {
   const want = Array.isArray(act && act.to) ? act.to.map(String) : [];
   const to = MESSAGE_TO.filter((g) => want.indexOf(g) !== -1);
   if (!to.length) return { ok: false, error: "Pick who it goes to." };
-  const key = messageSunday();
+  let key = messageSunday();
   /* ONE STOP OR ONE ROUTE (w2.158.0, Asim, 27 Dec 2026): from the stop's own
      line, to the passengers booked there (or on that route) only. */
   const stopId = String((act && act.stopId) || "").toUpperCase().trim();
   const route = act && (act.route === "North" || act.route === "South") ? act.route : "";
   if (stopId || route) {
+    /* A special service's passengers, from its own page (w2.175.0). */
+    const day = String((act && act.date) || "").trim();
+    if (day) {
+      if (!specialFor(day)) return { ok: false, error: "That special service is not on the live server." };
+      key = day;
+    }
     let label = route + " passengers";
     if (stopId) {
       const x = (await getStops(env, key)).find((y) => y.id === stopId) || null;
