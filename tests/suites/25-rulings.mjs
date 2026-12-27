@@ -296,6 +296,22 @@ export default async function (root) {
     });
   });
 
+  /* Asim, 27 Dec 2026: South left Church 12 minutes early and reached its
+     first stop 14 ahead of plan; the estimate was right and was thrown away. */
+  for (const [left, want] of [["09:40", "eta"], ["09:52", "wild"]]) {
+    s.test("a stop 14 minutes ahead of plan, left Church at " + left + ": " + want, async (a) => {
+      await atTime("2026-09-27T10:05:00+01:00", async () => {
+        const { db, env } = await fresh();
+        await passengerAt(db, "N03");
+        await mod.handleTrip(env, { trip: "t1", route: "North", driver: "Bro Adrian", sunday: KEY,
+          events: [{ event: "start", at: Date.parse("2026-09-27T" + left + ":00+01:00") },
+                   { event: "picked", stopId: "N02", at: Date.parse("2026-09-27T10:01:00+01:00") }] });
+        const p = await mod.tripPayload(env, "me", "", "", "pid-me");
+        a.eq(p.mine, want, "left " + left + ", offset " + p.offset);
+      });
+    });
+  }
+
   s.test("an estimate stays up after its time has passed with the stop unmarked", async (a) => {
     /* Grace Rd marked at 10:20, five behind. Litherland Rd is timetabled 10:24,
        so the estimate is 10:29, and at 10:34 it is five minutes gone. */
