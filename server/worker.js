@@ -24,7 +24,7 @@
    which backend served a page without opening anything.
    ========================================================================== */
 
-const SCRIPT_VERSION = "w2.161.0";
+const SCRIPT_VERSION = "w2.162.0";
 
 /* THE SHEET'S OWN VERSION, so both apps can print all three numbers on one
    line and nobody has to open the spreadsheet to find the third.
@@ -2198,6 +2198,9 @@ async function tripState(env, key, routeIn, which) {
         state.lastAt = at;
         state.offset = Number(r.off_min);
       }
+      /* How early or late it left Church, kept for tripProjectable's early
+         check (w2.162.0). */
+      if (r.off_min !== null && r.off_min !== undefined) state.startOff = Number(r.off_min);
       continue;
     }
     /* endAuto, from w2.68.0: the driver app closed it back inside the church
@@ -2289,7 +2292,13 @@ function tripProjectable(state, set) {
      three quarters of an hour late. It cannot be half an hour early on a
      route timetabled to take an hour, because the road does not shrink — a
      large negative offset means a stop was marked the bus had not reached. */
-  if (state.offset < -TRIP_MAX_EARLY) return { ok: false, why: "wild" };
+  /* FROM THE ACTUAL DEPARTURE, from w2.162.0 (Asim, 27 Dec 2026). South
+     left Church 12 minutes early on a quiet, dry morning, reached its first
+     stop 14 minutes ahead of plan, and the right estimate was thrown away.
+     A bus that left early is measured from when it left; a stop tapped
+     before the bus got there is still more than 12 minutes ahead of that. */
+  const leftEarly = (typeof state.startOff === "number" && state.startOff < 0) ? state.startOff : 0;
+  if (state.offset - leftEarly < -TRIP_MAX_EARLY) return { ok: false, why: "wild" };
   return { ok: true };
 }
 
