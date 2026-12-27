@@ -453,6 +453,26 @@ if (want("T14")) {
   await me.ctx.close();
 }
 
+/* T14b — on his own driving day, after bookings close, Vehicle check is the
+   highlighted button until today's check is done; then Stops and bookings. */
+if (want("T14b")) {
+  const me = await phone({ clock: "2026-09-27T08:30:00+01:00" });
+  await me.load(); await me.close(["howDone"]);
+  await me.signIn(); await me.close();
+  await toHub(me);
+  const look = (state) => me.pg.evaluate((state) => {
+    store.set(DUTY_KEY, JSON.stringify({ driver: st.driver, route: "North", sunday: rotaKey(new Date()), check: "09:29", depart: "09:59", state }));
+    tripClosed = true; rotaStops = [{ id: "N01", stop: "Test" }];
+    paintLinks();
+    const m = (id) => document.getElementById(id).classList.contains("btn-main");
+    return { check: m("toCheck"), stops: m("toStops") };
+  }, state);
+  const due = await look("due"), done = await look("done");
+  check("T14b", "on his driving day after the close, «Vehicle check» is highlighted until the check is done, then «Stops and bookings»",
+        due.check && !due.stops && done.stops && !done.check, JSON.stringify({ due, done }));
+  await me.ctx.close();
+}
+
 /* T15 — the PIN checked on the driver app goes with him once; a name kept
    from earlier in the day without its PIN sends no PIN. What the tab holds
    is read the moment the coordinator's page starts, before it takes it. */
