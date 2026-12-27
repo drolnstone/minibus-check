@@ -1449,7 +1449,8 @@ if (want("C30g")) {
   const p = await page(env);
   await p.signIn(PIN);
   const cards = (runs, at) => p.pg.evaluate((o) => {
-    D.londonToday = D.today; D.open = o.next; D.runs = o.runs;
+    /* The Sunday's card alone: no special service stacked in front (v1.255.0). */
+    D.londonToday = D.today; D.open = o.next; D.runs = o.runs; D.specials = [];
     const realHhmm = hhmm; hhmm = function(){ return o.at; };
     paintHome();
     hhmm = realHhmm;
