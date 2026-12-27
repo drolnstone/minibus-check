@@ -19,7 +19,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="Sunday Bus">
-<!-- BUILD v1.248.0 · keep in step with CACHE in sw.js and APP_VERSION in the
+<!-- BUILD v1.249.0 · keep in step with CACHE in sw.js and APP_VERSION in the
      driver app. Up here so a raw fetch of this file answers "which copy is
      live?" without running a line of it. -->
 <title>Sunday Bus · RCCG Dominion Assembly Liverpool</title>
@@ -287,7 +287,7 @@ h1{font-family:"Barlow Condensed",sans-serif;font-size:36px;font-weight:700;
   padding:0 18px 0 0;margin:0;-webkit-appearance:none;appearance:none;cursor:pointer;
   background-image:linear-gradient(45deg,transparent 50%,currentColor 50%),linear-gradient(135deg,currentColor 50%,transparent 50%);
   background-position:right 7px top 55%,right 2px top 55%;background-size:5px 5px,5px 5px;background-repeat:no-repeat;
-  max-width:calc(100vw - 190px);text-overflow:ellipsis}
+  max-width:calc(100vw - 170px);text-overflow:ellipsis}
 .when-pick:focus-visible{outline:2px solid var(--accent-ink);outline-offset:2px;border-radius:4px}
 
 /* ---------- route tabs ---------- */
@@ -828,7 +828,7 @@ button,.btn,a{-webkit-tap-highlight-color:transparent}
    Bump alongside CACHE in sw.js and APP_VERSION in the driver app. All three
    are one number. It is also in a comment in the head of this file, so it can
    be read from the raw source without running anything. */
-var PAGE_VERSION = "v1.248.0";
+var PAGE_VERSION = "v1.249.0";
 
 /* THE OTHER TWO NUMBERS, so all three read at one glance and nobody has to
    open the spreadsheet to find the third.
@@ -1150,11 +1150,13 @@ var watchStop = "";
 var TRIP2={};
 var STOPS=[], ARRIVALS=[], COUNTS={}, CLOSED=false, ROLLED=false, DATE="", CUTOFF="";
 /* A SPECIAL SERVICE (v1.248.0, Asim 27 Dec 2026): a night like a Sunday on
-   another day, booked ahead beside the Sunday. VIEW is the special date this
-   phone chose in the date line, or "" for the Sunday. */
+   another day, booked ahead beside the Sunday. The page opens on the first
+   date that comes (v1.249.0); VIEW is a date chosen in the date line, kept
+   while the page is open, or "" for the first date. */
 var SPECIAL=null, SUNDAYKEY="", VIEWKEY="mb_view";
-var VIEW=(function(){ try{ return localStorage.getItem(VIEWKEY)||""; }catch(e){ return ""; } })();
-function viewSave(v){ VIEW=v||""; try{ if(VIEW) localStorage.setItem(VIEWKEY,VIEW); else localStorage.removeItem(VIEWKEY); }catch(e){} }
+var VIEW=(function(){ try{ return sessionStorage.getItem(VIEWKEY)||""; }catch(e){ return ""; } })();
+function viewSave(v){ VIEW=v||""; try{ if(VIEW) sessionStorage.setItem(VIEWKEY,VIEW); else sessionStorage.removeItem(VIEWKEY); }catch(e){} }
+function isSpecialDay(k){ return !!(SPECIAL && SPECIAL.some(function(x){ return x.date===k; })); }
 /* No "North~2" tab (v1.224.0, Asim, 20 Dec 2026): on a two-trip day the
    server files Trip 2's stops under "North~2". To a passenger they are North. */
 function baseStops(list){
@@ -1200,6 +1202,13 @@ function dirty(){
   return chosen!==booked.stopId || seats!==booked.seats;
 }
 
+/* "Thu 31 Dec", for a special service in the date line (v1.249.0). */
+function shortDate(key){
+  var p=String(key).split("-");
+  if(p.length!==3) return "";
+  var d=new Date(+p[0],+p[1]-1,+p[2]);
+  return d.toLocaleDateString("en-GB",{weekday:"short",day:"numeric",month:"short"}).replace(",","");
+}
 function prettyDate(key){
   var p=String(key).split("-");
   if(p.length!==3) return "";
@@ -1217,7 +1226,7 @@ function prettyDate(key){
 function applyBus(out){
   STOPS=baseStops(out.stops||[]); ARRIVALS=out.arrivals||[]; COUNTS=out.counts||{}; TRIP2=out.trip2||{};
   CLOSED=!!out.closed; ROLLED=!!out.rolled; DATE=out.date||""; CUTOFF=out.cutoff||"";
-  SPECIAL=out.special||null; SUNDAYKEY=out.sunday||DATE;
+  SPECIAL=(out.specials && out.specials.length) ? out.specials : (out.special ? [out.special] : null); SUNDAYKEY=out.sunday||DATE;
   /* The special service is over, or was never offered here: the Sunday. */
   if(VIEW && VIEW!==DATE) viewSave("");
   OFF = (out.off && out.off.length) ? out.off : [];
@@ -1503,14 +1512,14 @@ function liveFetch(){
    service while one can be booked. Choosing reloads the page for that day. */
 function paintWhen(){
   var w=$("whenDate"); if(!w) return;
-  if(!SPECIAL || !SPECIAL.date){ w.textContent=prettyDate(DATE); return; }
-  var opts=[[SUNDAYKEY, prettyDate(SUNDAYKEY)],
-            [SPECIAL.date, SPECIAL.name+" \u00B7 "+prettyDate(SPECIAL.date)]];
+  if(!SPECIAL || !SPECIAL.length){ w.textContent=prettyDate(DATE); return; }
+  var opts=[[SUNDAYKEY, prettyDate(SUNDAYKEY)]].concat(SPECIAL.map(function(x){
+    return [x.date, x.name+" \u00B7 "+shortDate(x.date)]; }));
   w.innerHTML='<select class="when-pick" id="whenPick" aria-label="Which service">'+
     opts.map(function(o){ return '<option value="'+esc(o[0])+'"'+(o[0]===DATE?' selected':'')+'>'+esc(o[1])+'</option>'; }).join("")+
     '</select>';
   $("whenPick").addEventListener("change",function(){
-    viewSave(this.value===SPECIAL.date ? SPECIAL.date : "");
+    viewSave(this.value);
     liveStop(); gateStop();
     reloadAll();
   });
@@ -1519,7 +1528,7 @@ function paintWhen(){
 function liveStart(){
   /* No live bus for a special service yet: its page keeps asking as before
      bookings closed. */
-  if(VIEW){ liveStop(); live=null; paintLive(); gateStart(); return; }
+  if(isSpecialDay(DATE)){ liveStop(); live=null; paintLive(); gateStart(); return; }
   liveStop();
   gateStop();                       /* watching answers the gate question */
   if(document.hidden) return;
@@ -1601,7 +1610,7 @@ function gateCheck(){
          Only the shared facts are taken. Nothing that belongs to the person
          holding the phone: a half-chosen stop, an open cancel question and a
          seat count they have not confirmed all survive untouched. */
-      if(!out.closed || (VIEW && CLOSED)){ applyShared(out); return; }
+      if(!out.closed || (isSpecialDay(DATE) && CLOSED)){ applyShared(out); return; }
       /* It has just opened. Reload in full rather than patching flags: the
          booking form is closing anyway, the banner above it changes, and the
          stop list becomes the list the driver is working from. Nothing a
@@ -3314,7 +3323,7 @@ function askSend(){
   callFetch(ENDPOINT,{
     method:"POST", redirect:"follow",
     headers:{"Content-Type":"text/plain;charset=utf-8"},
-    body: JSON.stringify({ action:"identify", phone:phone, ref:REF, date:VIEW })
+    body: JSON.stringify({ action:"identify", phone:phone, ref:REF, date:VIEW||DATE })
   }).then(function(r){ return r.text(); }).then(function(t){
     var out=readJson(t);
     askDone();

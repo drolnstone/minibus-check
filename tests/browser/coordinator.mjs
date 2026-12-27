@@ -2725,6 +2725,7 @@ if (want("C64")) {
       D.parkKey = [{ reg: reg, day: t2, checkId: "c-park", miles: 57000 }];
       hhmm = function(){ return "16:00"; };
       const at16 = line();
+      D.specials = [];   /* Sundays only here; a special service adds its own chip (v1.249.0) */
       const chips = (paintBookings(bookDay()), Array.from(document.querySelectorAll("#bookingsBody .chips [data-go]")).map((b) => b.getAttribute("data-go")));
       hhmm = function(){ return "15:00"; };
       D.parkKey = [{ reg: reg, day: rnAddDays(t, -1), checkId: "c-park", miles: 57000 }];
@@ -2995,6 +2996,42 @@ if (want("C70")) {
           await q.on("home"), "not home");
   } catch (e) { stopped("C70b", e); }
   await q.ctx.close();
+}
+
+/* C71 — Special service (v1.249.0, Asim, 27 Dec 2026): made from the first
+   screen with a date, Church time, open now and close; a stop for that night
+   added; its card says so. */
+if (want("C71")) {
+  const w71 = await world();
+  const p = await page(w71.env);
+  try {
+    await p.signIn(PIN);
+    const onMenu = await p.text('#homeBody [data-go="special"]');
+    await p.tap('#homeBody [data-go="special"]');
+    await p.tap('#specialBody [data-do="spnew"]');
+    const day = W.keyAddWeeks(TODAY, 1).slice(0, 8) + String(Number(W.keyAddWeeks(TODAY, 1).slice(8)) - 2).padStart(2, "0");
+    await p.pg.fill("#spName", "Vigil");
+    await p.pg.fill("#spDate", day);
+    await p.pg.fill("#spChurch", "21:55");
+    await p.pg.fill("#spCloseDate", day);
+    await p.pg.fill("#spClose", "18:00");
+    await p.shot("C71a-new-special");
+    await p.go();
+    await p.wait(600);
+    const vig = () => p.pg.$$eval("#specialBody .card", (cs) => cs.map((c) => c.textContent)).then((l) => l.find((t) => /Vigil/.test(t)) || "");
+    const card = await vig();
+    await p.pg.click('#specialBody .card:has-text("Vigil") [data-do="spstop"]');
+    await p.wait(300);
+    await p.pg.fill("#ssName", "Tesco Old Swan");
+    await p.go();
+    await p.wait(600);
+    const card2 = await vig();
+    await p.shot("C71-special-card");
+    check("C71", "Special service: made with date, Church time and close; a stop for that night shows on its card",
+          /Special service/.test(onMenu) && /At Church 21:55/.test(card) && /Bookings open, close/.test(card) &&
+          /Tesco Old Swan/.test(card2) && !p.errs.length, JSON.stringify({ onMenu, card, card2, errs: p.errs }).slice(0, 900));
+  } catch (e) { stopped("C71", e); }
+  await p.ctx.close();
 }
 
 await done();
