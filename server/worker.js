@@ -24,7 +24,7 @@
    which backend served a page without opening anything.
    ========================================================================== */
 
-const SCRIPT_VERSION = "w2.155.0";
+const SCRIPT_VERSION = "w2.156.0";
 
 /* THE SHEET'S OWN VERSION, so both apps can print all three numbers on one
    line and nobody has to open the spreadsheet to find the third.
@@ -6336,7 +6336,7 @@ async function forgetOldNumbers(env) {
     await env.DB.prepare("DELETE FROM settings WHERE (k LIKE 'pinknown:%' AND CAST(json_extract(v, '$.at') AS INTEGER) < ?) " +
                          "OR (k LIKE 'keyrefused:%' AND CAST(json_extract(v, '$.at') AS INTEGER) < ?) " +
                          /* Receipts and words for What went out (w2.150.0), once their line is gone. */
-                         "OR ((k LIKE 'rc|%' OR k LIKE 'rw|%') AND CAST(json_extract(v, '$.at') AS INTEGER) < ?) " +
+                         "OR ((k LIKE 'rc|%' OR k LIKE 'rw|%' OR k LIKE 'ca|%') AND CAST(json_extract(v, '$.at') AS INTEGER) < ?) " +
                          /* A phone's last shown alert (w2.155.0), after 90 days. */
                          "OR (k LIKE 'sh|%' AND CAST(json_extract(v, '$.at') AS INTEGER) < ?)")
       .bind(Date.now() - PIN_KNOWN_DAYS * 86400000, Date.now() - KEY_REFUSED_DAYS * 86400000,
@@ -8137,6 +8137,11 @@ async function coordAlertsFor(env, name) {
     .map((m) => ({ id: m.id, kind: m.kind === "mail" ? "sent" : (m.kind || ""), mail: m.kind === "mail",
                    title: m.title, body: m.body || "", at: m.at, go: m.go || "",
                    urgent: !!m.urgent, unread: (Number(m.at) || 0) > read }));
+  /* Who was shown it and who opened it (w2.156.0). */
+  try {
+    const seen = await coordSeen(env);
+    for (const m of list) if (seen[m.id]) m.seen = seen[m.id];
+  } catch (e) {}
   const unread = list.filter((m) => m.unread).length;
   const all = list.slice(0, 20).concat(await sentList(env))
     .sort((x, y) => (Number(y.at) || 0) - (Number(x.at) || 0));
@@ -8397,10 +8402,59 @@ async function rcptShownMark(env, x) {
     try { if (await rcptMark(env, x.g, x.who, "shown", x.ph || x.rid)) return; } catch (e) {}
   }
 }
+/* SHOWN AND OPENED ON COORDINATOR ALERTS (w2.156.0, Asim, 27 Dec 2026: he
+   could not tell whether "North: Two trips" reached his phone at 06:01).
+   A row per alert and person, "ca|" + alert id + "|" + name: shown when
+   that person's phone asked for the alert's words, opened when it was
+   tapped. Read onto the alert's line on the Alerts list (coordSeen). */
+const COORD_SEEN_ROW = "ca|";
+async function coordShownMark(env, endpoint, id, field) {
+  if (!id) return false;
+  const own = await env.DB.prepare("SELECT driver FROM push_subs WHERE endpoint=?").bind(String(endpoint || "")).first();
+  const who = String((own && own.driver) || "").trim();
+  if (!who) return false;
+  const k = COORD_SEEN_ROW + id + "|" + who.toLowerCase();
+  const now = Date.now();
+  const r = (await cacheGet(env, k)) || { who, at: now };
+  if (!r[field]) {
+    r[field] = now;
+    await cachePut(env, k, r).run();
+  }
+  return true;
+}
+async function coordSeen(env) {
+  const out = {};
+  try {
+    const q = await env.DB.prepare("SELECT k, v FROM settings WHERE k LIKE 'ca|%'").all();
+    for (const row of (q.results || [])) {
+      let v = null;
+      try { v = JSON.parse(row.v); } catch (e) { continue; }
+      if (!v || !v.who) continue;
+      const id = String(row.k).slice(COORD_SEEN_ROW.length).split("|")[0];
+      (out[id] = out[id] || []).push(v);
+    }
+  } catch (e) {}
+  const words = {};
+  const hm = (t) => londonHHMM(new Date(Number(t)));
+  for (const id of Object.keys(out)) {
+    words[id] = out[id].sort((a, b) => String(a.who).localeCompare(String(b.who))).map((v) => {
+      const bits = [];
+      if (v.shown) bits.push("shown " + hm(v.shown));
+      if (v.opened) bits.push("opened " + hm(v.opened));
+      return v.who + ": " + bits.join(", ");
+    }).join(". ") + ".";
+  }
+  return words;
+}
+
 async function handlePushOpen(env, body) {
   const rid = String((body && body.rid) || "");
   const k = rcptKey(body && body.endpoint);
   if (!rid) return { ok: true };
+  if (rid.indexOf("c:") === 0) {
+    try { await coordShownMark(env, body && body.endpoint, rid.slice(2), "opened"); } catch (e) {}
+    return { ok: true };
+  }
   const r = await cacheGet(env, k);
   const x = r && (r.done || []).find((y) => y && y.rid === rid);
   if (!x || x.opened) return { ok: true };
@@ -11825,8 +11879,14 @@ async function splitNotice(env, key, route, rec, raw, rotaRow) {
   const counts = bookingCounts(await liveBookings(env, key));
   const words = splitWords(raw, route, rec, counts);
   const driver = await splitDriverAfterTell(env, key, route, rotaRow);
+  /* THE SEATS IN THE TITLE (w2.156.0, Asim, 27 Dec 2026: the To do line
+     said "over by 1" and the alert only "Two trips", so they did not read
+     as the same thing). The coordinators' title names the booked and the
+     seats; the driver's stays "North: Two trips". */
+  let booked = 0;
+  for (const id of (rec.t1 || []).concat(rec.t2 || [])) booked += Number(counts[id]) || 0;
   await trail(env, { once: "p|split|" + key + "|" + route + (rec.again ? "|" + rec.again : ""), plain: true, kind: "split",
-                     title: route + ": Two trips",
+                     title: route + ": " + (booked && rec.seats ? booked + " booked, " + rec.seats + " seats. " : "") + "Two trips",
                      body: words + (rec.lateOnly ? "" : " Passengers told at " + hhmmOf(cutoffMs(key) + SPLIT_TELL_MIN * 60000) + "."),
                      not: driver ? [driver] : [] });
   if (driver) {
@@ -15775,6 +15835,9 @@ export default {
             const go = rcptShownMark(env, x);
             if (ctx && typeof ctx.waitUntil === "function") ctx.waitUntil(go); else await go;
             if (said && typeof said === "object") said.rid = x.rid;
+          } else if (said && said.ok && String(said.tag || "").indexOf("c|") === 0) {
+            /* A coordinator alert shown (w2.156.0). */
+            try { if (await coordShownMark(env, body.endpoint, String(said.tag).slice(2), "shown")) said.rid = "c:" + String(said.tag).slice(2); } catch (e) {}
           }
           return json(said);
         }

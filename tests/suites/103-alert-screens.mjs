@@ -71,7 +71,9 @@ export default async function (root) {
 
   s.test("the Alerts list carries each alert's screen", async (a) => {
     const { env } = await fresh();
-    await atTime("2026-12-16T14:00:00+00:00", async () => {
+    /* An hour ago: the Alerts list keeps a week from the real clock, so a
+       fixed date here aged out on 23 Dec 2026. */
+    await atTime(new Date(Date.now() - 3600000).toISOString(), async () => {
       await post(env, { action: "coordAlert", alert: { id: "q1", kind: "overbooked", title: "North over", body: "By 2." } });
     });
     const list = (await W.coordAlertsFor(env, "Bro Arthur")).list;

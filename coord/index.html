@@ -8,7 +8,7 @@
 <meta name="apple-mobile-web-app-title" content="Coordinator App">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
-<!-- BUILD v1.242.0 · THE COORDINATOR'S APP.
+<!-- BUILD v1.243.0 · THE COORDINATOR'S APP.
 
      What the coordinator used to open the spreadsheet for, on his phone: the
      rota, rota requests, bookings, defects, each bus's dates and records (from
@@ -908,7 +908,7 @@ button,.btn,a{-webkit-tap-highlight-color:transparent}
 
 /* Bump with APP_VERSION in index.html, CACHE in sw.js and the passenger
    page's two. One number for every page in the release. */
-var PAGE_VERSION = "v1.242.0";
+var PAGE_VERSION = "v1.243.0";
 
 var CFG = window.CONFIG || {};
 var LIVE = String(CFG.liveEndpoint || "").replace(/\/+$/, "");
@@ -1591,7 +1591,7 @@ function sunCard(key, now, cue){
          '<span class="leg-who'+(off?' off':'')+'">'+(off ? 'Called off' : esc(name || 'Nobody'))+
            (!off && g.cover ? '<small>covering '+esc(g.sched)+'</small>' : '')+'</span>' +
          '<span class="leg-end">' +
-           (s && !off && s.seats ? '<span class="seats'+(s.booked > s.seats ? ' over' : '')+'">'+s.booked+' booked</span>' : '') +
+           (s && !off && s.seats ? '<span class="seats'+(s.booked > s.seats && !splitCovers(key, rt) ? ' over' : '')+'">'+s.booked+' booked</span>' : '') +
            (key === D.today && D.splits && D.splits[rt] && D.splits[rt].on ? '<span class="tag info">2 trips</span>' : '') +
            (g.bus && !off ? '<span class="plate">'+esc(g.bus)+'</span>' : '') +
          '</span>' +
@@ -1643,6 +1643,18 @@ function addMin(t, n){
   return ("0"+Math.floor(x/60)).slice(-2)+":"+("0"+(x%60)).slice(-2);
 }
 
+/* TODAY'S SECOND TRIP (v1.243.0, Asim, 27 Dec 2026): a route split into
+   two trips that each fit is not over the seats any more, so it is not red,
+   and the To do line opens the Sunday page where the trips are. */
+function splitFor(key, rt){
+  var sp = key === D.today && D.splits ? D.splits[rt] : null;
+  return sp && sp.on ? sp : null;
+}
+function splitCovers(key, rt){
+  var sp = splitFor(key, rt);
+  return !!(sp && sp.seats && sp.b1 <= sp.seats && sp.b2 <= sp.seats);
+}
+
 function needs(){
   var out = [];
   var chk = (D && D.checks) || {};
@@ -1688,7 +1700,13 @@ function needs(){
     Object.keys(D.seats[key]).forEach(function(rt){
       var s = D.seats[key][rt];
       if(s && !s.off && s.seats && s.booked > s.seats) {
-        out.push({ tone:"stop", text: rt + " is over by " + (s.booked - s.seats) + " on " + shortDay(key) + ".", go:"bookings/" + key });
+        /* Two trips that fit: a line only while they can still be changed
+           (until passengers are told at 07:00). Either way the Sunday page,
+           where the trips, Swap buses and Move a stop are (v1.243.0). */
+        if(splitCovers(key, rt)){
+          if(splitFor(key, rt).mayChange) out.push({ tone:"warn", text: rt + ": Two trips.", go:"sunday/" + key });
+        }
+        else out.push({ tone:"stop", text: rt + " is over by " + (s.booked - s.seats) + " on " + shortDay(key) + ".", go:"sunday/" + key });
       }
     });
   });
@@ -1983,7 +2001,7 @@ function paintSunday(key){
        (Asim, 25 Oct 2026, from v1.131.0). Only where the card has them. */
     var sv = seats[rt];
     if(sv && sv.seats && !off)
-      h += '<div class="row"><span class="k">Seats</span><span class="v"><span class="seats'+(sv.booked > sv.seats ? ' over' : '')+'">'+sv.booked+' of '+sv.seats+' booked</span></span>' +
+      h += '<div class="row"><span class="k">Seats</span><span class="v"><span class="seats'+(sv.booked > sv.seats && !splitCovers(key, rt) ? ' over' : '')+'">'+sv.booked+' of '+sv.seats+' booked</span></span>' +
            '<span class="acts"><button class="mini" type="button" data-go="bookings/'+esc(key)+'">Bookings</button></span></div>';
     h += '</div>';
   });
@@ -2659,13 +2677,30 @@ function paintBookings(key){
     var bus = rt.bus || {};
     var head = rt.off ? '<span class="tag stop">Called off</span>'
       : (bus.reg ? '<span class="plate">'+esc(bus.reg)+'</span> ' : '') +
-        (bus.seats ? '<span class="seats'+(bus.booked > bus.seats ? ' over' : '')+'">'+bus.booked+' of '+bus.seats+' booked</span>' : '') +
+        (bus.seats ? '<span class="seats'+(bus.booked > bus.seats && !splitCovers(key, rt.route) ? ' over' : '')+'">'+bus.booked+' of '+bus.seats+' booked</span>' : '') +
         (rt.ended ? ' <span class="tag">Run over</span>' : '');
     var booked = rt.stops.filter(function(s){ return s.bookings.length; });
     var empty = rt.stops.length - booked.length, every = !!BOOK_ALL[rt.route];
+    /* Two trips today (v1.243.0, Asim, 27 Dec 2026): the stops under Trip 1
+       and Trip 2, and Trips opens the Sunday page where they are changed. */
+    var sp = rt.off ? null : splitFor(key, rt.route);
+    if(sp) head += ' <button class="mini" type="button" data-go="sunday/'+esc(key)+'">Trips</button>';
+    var t2 = sp ? (sp.trip2 || []).map(function(x){ return x.id; }) : [];
+    var onT2 = function(s){ return t2.indexOf(s.id) !== -1; };
     h += '<div class="card"><div class="bk-head"><b>'+esc(rt.route)+'</b>'+head+'</div>';
     if(!booked.length && !every) h += '<p class="bk-none">Nobody booked.</p>';
-    (every ? rt.stops : booked).forEach(function(s){
+    var shown = every ? rt.stops : booked;
+    if(sp) shown = shown.filter(function(s){ return !onT2(s); }).concat(shown.filter(onT2));
+    var trip = 0;
+    shown.forEach(function(s){
+      if(sp){
+        var n = onT2(s) ? 2 : 1;
+        if(n !== trip){
+          trip = n;
+          h += '<p class="k" style="margin:'+(n === 1 ? '6px' : '12px')+' 0 2px">Trip '+n+' \u00B7 '+(n === 1 ? sp.b1 : sp.b2)+' of '+sp.seats+' booked' +
+               (n === 2 && sp.dep && sp.arr ? ' \u00B7 about '+esc(sp.dep)+' to '+esc(sp.arr) : '')+'</p>';
+        }
+      }
       h += '<div class="bs'+(s.seats ? '' : ' nobody')+(s.passed ? ' passed' : '')+'"><div class="bs-h"><span class="tm">'+esc(s.time)+'</span>' +
            '<span class="nm">'+sid(s.id)+esc(s.stop)+(s.passed ? ' <span class="tag">'+esc(s.mark || 'Picked up')+'</span>' : s.skipped ? ' <span class="tag">Skipped</span>' : '')+'</span><span class="ct">'+(s.seats || '–')+'</span></div>';
       s.bookings.forEach(function(k){

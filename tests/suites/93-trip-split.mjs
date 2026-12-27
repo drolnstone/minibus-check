@@ -540,7 +540,7 @@ export default async function (root) {
     const rec2 = (await W.splitDay(env, KEY)).North;
     a.eq(rec2.t2.join(","), "N02-2", "not re-split");
     a.ok(rec2.lateTold > 0, "coordinators and driver told");
-    const al = (await atTime(T("07:31"), () => W.coordAlertsFor(env, "Bro Asim"))).list.filter((x) => x.title === "North: Two trips");
+    const al = (await atTime(T("07:31"), () => W.coordAlertsFor(env, "Bro Asim"))).list.filter((x) => /^North: (\d+ booked, \d+ seats\. )?Two trips$/.test(x.title));
     a.eq(al.length, 1, JSON.stringify(al));
     a.has(al[0].body, "Trip 2:");
   });
