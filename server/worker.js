@@ -24,7 +24,7 @@
    which backend served a page without opening anything.
    ========================================================================== */
 
-const SCRIPT_VERSION = "w2.168.0";
+const SCRIPT_VERSION = "w2.169.0";
 
 /* THE SHEET'S OWN VERSION, so both apps can print all three numbers on one
    line and nobody has to open the spreadsheet to find the third.
@@ -9987,6 +9987,48 @@ async function handlePin(env, body) {
 
    { driver, pin, route }. Answers { people: { stopId: [{ phone, seats }] } }
    for the route's bookings this Sunday, numbers or not. */
+/* THE NIGHT'S LIST FOR ITS DRIVER (w2.169.0, Asim, 27 Dec 2026): a driver
+   named on a special service sees that night's stops on his route, the time
+   at each, who is booked with Call passenger, and Bus home. Until it is over. */
+function specialsForDrivers(now) {
+  const t = (now || new Date()).getTime();
+  return specialList().filter((s) => s && s.key && !specialOver(s, t))
+    .map((s) => ({ date: s.key, name: s.name, church: s.church, north: s.north || "", south: s.south || "" }));
+}
+async function handleSpecialPeople(env, body) {
+  const name = String((body && body.driver) || "").trim();
+  const pin  = String((body && body.pin) || "").replace(/\D/g, "");
+  const date = String((body && body.date) || "");
+  if (!name) return json({ ok: false, error: "no driver" });
+  const row = await env.DB.prepare(
+    "SELECT name, pin_hash FROM drivers WHERE lower(name)=lower(?)").bind(name).first();
+  if (!row) return json({ ok: false, error: "unknown driver" });
+  const own = await ownPinOf(env, row.name);
+  if (pinWantedOf(row, own)) {
+    const gate = await pinTry(env, row, own, pin);
+    if (gate.locked) return json({ ok: false, error: "locked", minutes: PIN_LOCK_MINUTES });
+    if (!gate.ok) return json({ ok: false, error: "bad pin" });
+  }
+  const t = Date.now();
+  const sp = specialList().find((x) => x && x.key === date && !specialOver(x, t)) || null;
+  if (!sp) return json({ ok: false, error: "not on the live server" });
+  const route = sameName(sp.north, row.name) ? "North" : sameName(sp.south, row.name) ? "South" : "";
+  if (!route) return json({ ok: false, error: "not your run" });
+  const all = specialTimes(await getStops(env, runSunday(), { noSplit: true, noPlan: true }), sp);
+  const dep = all.find((x) => x.route === route && x.depart) || null;
+  const church = all.find((x) => x.route === route && x.arrival) || null;
+  const rows = await liveBookings(env, sp.key);
+  const homes = await specialHomes(env, sp.key);
+  const stops = all.filter((x) => x.route === route && !x.depart && !x.arrival).map((x) => {
+    const here = rows.filter((b) => b.stopId === x.id && b.seats > 0);
+    return { id: x.id, time: x.time, stop: x.stop, where: x.where || "", temp: !!x.temp,
+             seats: here.reduce((n, b) => n + b.seats, 0),
+             people: here.map((b) => ({ phone: String(b.phone || "").trim(), seats: b.seats, home: homes[String(b.row)] === true })) };
+  });
+  return json({ ok: true, date: sp.key, name: sp.name, route, leave: dep ? dep.time : "", church: church ? church.time : sp.church,
+                closed: bookingsClosed(sp.key), stops });
+}
+
 async function handleStopPeople(env, body) {
   const name = String((body && body.driver) || "").trim();
   const pin  = String((body && body.pin) || "").replace(/\D/g, "");
@@ -16373,7 +16415,12 @@ export default {
            and fetched rather than pasted into config.js, so there is nothing
            to keep in step. */
         if (p.get("vapid")) return json({ ok: true, key: (await vapidKeys(env)).pub });
-        if (p.get("rota")) return json(await cachedRota(env, p.get("from"), p.get("weeks")));
+        if (p.get("rota")) {
+          const ro = await cachedRota(env, p.get("from"), p.get("weeks"));
+          /* Special services and who drives them (w2.169.0), for the Driver App. */
+          try { if (ro && ro.ok) ro.specials = specialsForDrivers(); } catch (e) {}
+          return json(ro);
+        }
         if (p.get("last")) return json(await cachedLast(env));
         if (p.get("bus")) {
           /* A date the page chose (w2.165.0): a special service, or the Sunday. */
@@ -16472,6 +16519,7 @@ export default {
         /* The numbers behind Call passenger, from w2.46.0. The driver of the
            run on that route only, with his PIN. */
         if (action === "stoppeople") return await handleStopPeople(env, body.who || body);
+        if (action === "specialpeople") return await handleSpecialPeople(env, body.who || body);
         /* A driver's own PIN, from w2.39.0. Each checks the PIN he has now. */
         if (action === "pinchange") return knock(await handlePinChange(env, body.pin || {}), "pin");
         if (action === "pinkeep") return knock(await handlePinKeep(env, body.pin || {}), "pin");

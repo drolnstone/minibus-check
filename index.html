@@ -1474,6 +1474,8 @@ button,.btn,a{-webkit-tap-highlight-color:transparent}
       <button class="btn btn-ghost btn-wide" id="toCoord" type="button" style="display:none">Coordinator</button>
       <button class="btn btn-ghost btn-wide" id="toRota" type="button">Driving rota</button>
       <button class="btn btn-ghost btn-wide" id="toStops" type="button">Stops and bookings</button>
+      <!-- A special service he is named on (v1.251.0, Asim 27 Dec 2026). -->
+      <button class="btn btn-ghost btn-wide" id="toSpecial" type="button" style="display:none"></button>
       <button class="btn btn-ghost btn-wide" id="toPending" type="button" style="display:none">Waiting to send</button>
       <button class="btn btn-main btn-wide" id="toCheck" type="button">Vehicle check</button>
       <!-- Bus used, from v1.191.0 (Asim, 25 Nov 2026): a weekday trip,
@@ -1594,6 +1596,9 @@ button,.btn,a{-webkit-tap-highlight-color:transparent}
 
 <!-- Call ahead, from v1.214.0: a booked stop's line, tapped. Filled by
      aheadPaint. -->
+<div class="rota-modal pick-modal" id="spModal" aria-hidden="true">
+  <div class="rota-sheet pick-sheet" role="dialog" aria-modal="true" aria-labelledby="spTitle" id="spBody"></div>
+</div>
 <div class="rota-modal pick-modal" id="aheadModal" aria-hidden="true">
   <div class="rota-sheet pick-sheet" role="dialog" aria-modal="true" aria-labelledby="aheadTitle" id="aheadBody"></div>
 </div>
@@ -1934,7 +1939,7 @@ var QKEY = "fleet.queue.v1";
    whoever is debugging off after the wrong thing entirely. If these three
    ever disagree again, the highest one is the truth and the others were
    forgotten. */
-var APP_VERSION = "v1.250.0";
+var APP_VERSION = "v1.251.0";
 /* How often an open screen asks the live server again (v1.201.0, Asim
    6 Dec 2026: every app as live as it can be). */
 var POLL_LIVE_MS = 5000;
@@ -3251,6 +3256,8 @@ function paintLinks(){
   var checkOwed = !!(dutyD && dutyD.route && !dutyD.off && dutyD.sunday === rotaKey(new Date()) && dutyD.state !== "done");
   var live = tripClosed && !!rotaStops.length && !checkOwed;
   var stops=$("toStops"), rota=$("toRota"), check=$("toCheck");
+  var spb=$("toSpecial"), mySp=mySpecial();
+  if(spb){ spb.style.display = mySp ? "" : "none"; if(mySp) spb.textContent = mySp.name+" \u00B7 "+spDay(mySp.date); }
   if(stops) stops.className = "btn btn-wide "+(live?"btn-main":"btn-ghost");
   if(rota)  rota.className  = "btn btn-ghost btn-wide";
 
@@ -5511,6 +5518,7 @@ function rotaFetch(fromDate,weeks,cb,fresh){
       throw new Error("rota unavailable");
     }
     scriptSeen(out);
+    if(Array.isArray(out.specials)){ SPECIALS_D = out.specials; try{ localStorage.setItem("drv.specials.v1", JSON.stringify(SPECIALS_D)); }catch(e){} paintLinks(); }
     var incoming=out.rows||[];
     var before=JSON.stringify(rotaRows);
 
@@ -10608,6 +10616,62 @@ function aheadPaint(){
   box.classList.add("is-on");
   box.setAttribute("aria-hidden","false");
 }
+/* ---- a special service's list, from v1.251.0 (Asim, 27 Dec 2026) --------
+   A driver named on a special service: that night's stops on his route,
+   the time at each, who is booked, Call passenger, Bus home. */
+var SPECIALS_D = (function(){ try{ return JSON.parse(localStorage.getItem("drv.specials.v1")||"[]")||[]; }catch(e){ return []; } })();
+var spList = null;
+function mySpecial(){
+  if(!st || !st.driver || !st.driver.trim()) return null;
+  var today = rotaKey(new Date());
+  return (SPECIALS_D||[]).filter(function(x){ return x && x.date >= today && (sameName(x.north, st.driver) || sameName(x.south, st.driver)); })[0] || null;
+}
+function spDay(k){ var d=rotaDateFromKey(k); return d.toLocaleDateString("en-GB",{weekday:"short",day:"numeric",month:"short"}).replace(",",""); }
+function spClose(){ var box=$("spModal"); box.classList.remove("is-on"); box.setAttribute("aria-hidden","true"); $("spBody").innerHTML=""; }
+function spPaint(sp){
+  var h = '<p class="eyebrow">'+esc(sp.name+" \u00B7 "+spDay(sp.date)+(spList && spList.route ? " \u00B7 "+spList.route : ""))+'</p>';
+  if(!spList) h += '<h2 id="spTitle">Loading…</h2>';
+  else if(spList.error) h += '<h2 id="spTitle">'+esc(spList.error)+'</h2>';
+  else {
+    h += '<h2 id="spTitle">Leave Church '+esc(spList.leave||"")+'</h2>';
+    var booked = spList.stops.filter(function(x){ return x.seats; });
+    if(!booked.length) h += '<p class="pick-n">Nobody booked.</p>';
+    booked.forEach(function(x){
+      h += '<p class="pick-n" style="margin-top:14px"><b>'+esc(x.time)+'  '+esc(x.stop)+'</b> \u00B7 '+x.seats+(x.seats===1?' person':' people')+'</p>';
+      x.people.forEach(function(p){
+        if(!p.phone) return;
+        h += '<button class="btn btn-ghost pick-call" type="button" data-spcall="'+esc(pickPhoneHref(p.phone))+'">Call passenger<small>'+
+             esc(p.phone)+(p.seats>1 ? ' \u00B7 '+p.seats+' seats' : '')+(p.home ? ' \u00B7 Bus home' : '')+'</small></button>';
+      });
+    });
+    h += '<p class="pick-n" style="margin-top:14px"><b>'+esc(spList.church||"")+'  Church</b></p>';
+  }
+  h += '<div class="pick-btns"><button class="btn btn-ghost" type="button" id="spShut">Close</button></div>';
+  var box=$("spModal");
+  $("spBody").innerHTML = h;
+  Array.prototype.forEach.call(box.querySelectorAll("[data-spcall]"), function(b){
+    b.addEventListener("click", function(){ window.location.href = this.getAttribute("data-spcall"); });
+  });
+  $("spShut").addEventListener("click", spClose);
+  box.onclick = function(e){ if(e.target === box) spClose(); };
+  box.classList.add("is-on"); box.setAttribute("aria-hidden","false");
+}
+function spOpen(){
+  var sp = mySpecial(); if(!sp) return;
+  if(pinGateNeeded()){ pinGateFocus(); return; }
+  spList = null; spPaint(sp);
+  if(!LIVE_ENDPOINT || !navigator.onLine){ spList = { error: "No signal" }; spPaint(sp); return; }
+  callFetch(LIVE_ENDPOINT, { method:"POST", redirect:"follow", headers:{ "Content-Type":"text/plain;charset=utf-8" },
+    body: JSON.stringify({ token: CFG.token||"", action:"specialpeople", who:{ driver: st.driver, pin: st.pin, date: sp.date } }) }, POLL_TIMEOUT)
+    .then(function(r){ return r.text(); })
+    .then(function(t){
+      var out = JSON.parse(t);
+      spList = (out && out.ok === true) ? out : { error: (out && out.error === "bad pin") ? "Wrong PIN" : "Not on the live server" };
+      spPaint(sp);
+    })
+    .catch(function(){ spList = { error: "No signal" }; spPaint(sp); });
+}
+
 function aheadOpen(id, route){
   aheadStopId = id;
   aheadOn = route;
@@ -11434,6 +11498,7 @@ $("toCoord").addEventListener("click",function(){
 if($("alertIcon")) $("alertIcon").addEventListener("click",pushTest);
 
 $("toStops").addEventListener("click",rotaOpenStops);
+$("toSpecial").addEventListener("click",spOpen);
 $("toUsed").addEventListener("click",usedOpen);
 
 /* The walkaround. The PIN is asked here rather than at the door, because
