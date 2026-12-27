@@ -3034,6 +3034,31 @@ if (want("C71")) {
   await p.ctx.close();
 }
 
+/* C72 — The first screen's cards stacked like Apple Wallet (v1.255.0, Asim,
+   27 Dec 2026): a special service's card with the Sunday's, the earliest in
+   front, the other's edge under it; a tap brings it forward. */
+if (want("C72")) {
+  const w72 = await world();
+  const p = await page(w72.env);
+  try {
+    await p.signIn(PIN);
+    const front = () => p.pg.$eval("#homeBody .stack > .sun", (e) => e.textContent).catch(() => "");
+    const peeks = () => p.pg.$$eval("#homeBody .stack .peek", (l) => l.map((e) => e.textContent)).catch(() => []);
+    const f1 = await front(), k1 = await peeks();
+    await p.shot("C72a-stack");
+    await p.pg.click("#homeBody .stack .peek");
+    await p.wait(300);
+    const f2 = await front(), k2 = await peeks();
+    await p.shot("C72b-stack-swapped");
+    const spFront = /Special service/.test(f1);
+    check("C72", "first screen: the Crossover's card stacked with the Sunday's, one in front, a tap on the other's edge brings it forward",
+          f1 && k1.length === 1 && f2 && k2.length === 1 && /Special service/.test(f2) !== spFront &&
+          /No driver yet/.test(spFront ? f1 : f2) && !p.errs.length,
+          JSON.stringify({ f1, k1, f2, k2, errs: p.errs }).slice(0, 900));
+  } catch (e) { stopped("C72", e); }
+  await p.ctx.close();
+}
+
 await done();
 cleanup(ROOT);
 const bad = results.filter((r) => !r.ok);

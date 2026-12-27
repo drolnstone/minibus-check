@@ -90,6 +90,10 @@ export default async function (root) {
       a.eq(n03.seats, 2, "coord");
       const load = await J(await coord(env, { op: "load" }));
       a.eq(load.special && load.special.date, SP, "load " + JSON.stringify(load).slice(0,200));
+      /* Its own first-screen card (w2.173.0): seats and bus per route. */
+      const spc = load.specials.find((x) => x.date === SP);
+      a.eq(spc.routes.North.booked, 2, "North booked");
+      a.eq(spc.routes.South.booked, 0, "South booked");
     });
   });
 

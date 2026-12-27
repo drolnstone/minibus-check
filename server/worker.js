@@ -24,7 +24,7 @@
    which backend served a page without opening anything.
    ========================================================================== */
 
-const SCRIPT_VERSION = "w2.172.0";
+const SCRIPT_VERSION = "w2.173.0";
 
 /* THE SHEET'S OWN VERSION, so both apps can print all three numbers on one
    line and nobody has to open the spreadsheet to find the third.
@@ -16328,6 +16328,19 @@ async function specialsForCoord(env) {
     try {
       const night = await nightStops(env, sp);
       v.stops = v.stops.map((x) => Object.assign({}, x, { time: (night.find((y) => y.id === x.id) || {}).time || x.time || "" }));
+    } catch (e) {}
+    /* Each route's seats booked and bus (w2.173.0, Asim, 27 Dec 2026: its
+       own card on the first screen, stacked with the Sunday's). */
+    v.routes = {};
+    try {
+      const rows = await liveBookings(env, sp.key);
+      const buses = await getBuses(env);
+      const rotaRow = await getRotaRow(env, sp.key);
+      for (const rt of ["North", "South"]) {
+        let bus = "";
+        try { bus = (await busFor(env, sp.key, rt, buses, rotaRow)).reg || ""; } catch (e) {}
+        v.routes[rt] = { booked: rows.filter((b) => baseRoute(b.route) === rt).reduce((n, b) => n + (Number(b.seats) || 0), 0), bus: bus };
+      }
     } catch (e) {}
     out.push(v);
   }
