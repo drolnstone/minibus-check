@@ -56,6 +56,7 @@ async function passenger(o) {
     const u = new URL(route.request().url());
     const p = u.searchParams;
     asked.push(u.search);
+    if (route.request().method() === "POST") asked.push("POST " + (route.request().postData() || ""));
     let body = { ok: true, server: "w2.16.0", sheet: "v1.80.0" };
     if (p.get("bus")) {
       body = Object.assign(body, { date: KEY, closed: !!o.closed, rolled: false,
@@ -63,7 +64,8 @@ async function passenger(o) {
         driver: o.driver || null, phone: o.booked ? "07700900123" : "", stopGone: "",
         mine: (o.mine ? o.mine() : o.booked) ? { stopId: "S03", seats: 2 } : null, seats: o.seats || {} });
       if (o.coordinator) body.coordinator = o.coordinator;
-      if (o.specials) { body.specials = o.specials; body.sunday = KEY; if (p.get("date")) body.date = p.get("date"); }
+      if (o.specials) { body.specials = o.specials; body.sunday = KEY; if (p.get("date")) body.date = p.get("date");
+                        body.homeAsk = o.specials.some((x) => x.date === body.date); }
     } else if (p.get("trip")) {
       body = Object.assign(body, (typeof o.trip === "function" ? o.trip(p) : o.trip) ||
                                  { live: false, why: "open", date: KEY });
@@ -517,6 +519,33 @@ if (want("P19")) {
   check("P19", "a special service: the date line offers it beside the Sunday, and choosing it loads that date",
         opts.length === 2 && /^Crossover · Thu 31 Dec$/.test(opts[1]) && asked && chosen === SP.date && kept === SP.date && !me.errs.length,
         JSON.stringify({ opts, asked, chosen, kept, errs: me.errs }));
+  await me.ctx.close();
+}
+
+/* P20: Bus home too? (v1.250.0, Asim 27 Dec 2026): on a special service's
+   booking, under How many of you, unanswered until tapped; Confirm waits for
+   it and the answer goes with the booking. Not asked on a Sunday. */
+if (want("P20")) {
+  const SP = { date: "2026-12-31", name: "Crossover", church: "21:55", close: "18:00", closeDate: "2026-12-31", closed: false };
+  const me = await passenger({ pid: true, specials: [SP] });
+  await me.pg.evaluate(() => { const b = document.getElementById("alertAskNot"); if (b) b.click(); });
+  await me.pg.click('[data-stop="N05"]'); await me.pg.waitForTimeout(300);
+  await me.pg.click("#seatsUp"); await me.pg.waitForTimeout(300);
+  const onSunday = await me.pg.$("#homeYes");
+  await me.pg.selectOption("#whenPick", SP.date);
+  await me.pg.waitForTimeout(1200);
+  await me.pg.click('[data-stop="N05"]'); await me.pg.waitForTimeout(300);
+  await me.pg.click("#seatsUp"); await me.pg.waitForTimeout(300);
+  const waits = await me.pg.$eval("#save", (b) => b.disabled);
+  const say = await me.text("#barSay");
+  await me.pg.click("#homeYes"); await me.pg.waitForTimeout(300);
+  await me.shot("P20-bus-home");
+  const live = await me.pg.$eval("#save", (b) => !b.disabled);
+  await me.pg.click("#save"); await me.pg.waitForTimeout(800);
+  const sent = me.asked.filter((q) => q.indexOf("POST ") === 0 && q.indexOf('"booking"') !== -1).pop() || "";
+  check("P20", "Bus home too? on a special service: unanswered until tapped, Confirm waits, the answer is sent; not on a Sunday",
+        !onSunday && waits && say === "Bus home too?" && live && /"home":true/.test(sent) && /"date":"2026-12-31"/.test(sent) && !me.errs.length,
+        JSON.stringify({ onSunday: !!onSunday, waits, say, live, sent, errs: me.errs }));
   await me.ctx.close();
 }
 

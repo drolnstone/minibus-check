@@ -209,5 +209,29 @@ export default async function (root) {
     });
   });
 
+  s.test("Bus home too? is kept with each booking and counted for the coordinators", async (a) => {
+    await atTime(NOW, async () => {
+      const { env } = await fresh();
+      const pid = await W.passengerId(env, W.normalisePhone("07700 900111"));
+      const page0 = await J(await get(env, "&date=" + SP));
+      a.eq(page0.homeAsk, true);
+      a.eq((await J(await get(env, "&date=" + page0.sunday))).homeAsk, false, "not asked on a Sunday");
+      const r = await J(await book(env, { date: SP, stopId: "N03", seats: 3, home: true }));
+      a.eq(r.mine && r.mine.home, true, JSON.stringify(r));
+      const pg = await J(await get(env, "&date=" + SP + "&pid=" + pid));
+      a.eq(pg.mine.home, true);
+      await J(await book(env, { date: SP, stopId: "N04", seats: 1, ref: "dev2", phone: "07700 900222", home: false }));
+      const made = await act(env, { kind: "booking", op: "add", sunday: SP, stopId: "N05", seats: 2, phone: "07700 900333", home: true });
+      a.ok(made.ok, JSON.stringify(made));
+      const ck = await J(await coord(env, { op: "bookings", sunday: SP }));
+      a.eq(ck.routes.find((x) => x.route === "North").home, 5);
+      const n04 = ck.routes.find((x) => x.route === "North").stops.find((x) => x.id === "N04");
+      a.eq(n04.bookings[0].home, false);
+      await J(await book(env, { date: SP, stopId: "N03", seats: 3, home: false }));
+      const ck2 = await J(await coord(env, { op: "bookings", sunday: SP }));
+      a.eq(ck2.routes.find((x) => x.route === "North").home, 2, "changed to No");
+    });
+  });
+
   return s;
 }

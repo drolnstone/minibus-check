@@ -24,7 +24,7 @@
    which backend served a page without opening anything.
    ========================================================================== */
 
-const SCRIPT_VERSION = "w2.166.0";
+const SCRIPT_VERSION = "w2.167.0";
 
 /* THE SHEET'S OWN VERSION, so both apps can print all three numbers on one
    line and nobody has to open the spreadsheet to find the third.
@@ -2687,6 +2687,19 @@ function specialFor(key, now) {
   return specialsOpen(now).find((s) => s.key === key) || null;
 }
 function specialCloseAt(s) { return londonMoment(s.closeDate || s.key, s.close || "18:00"); }
+/* BUS HOME TOO? (w2.167.0, Asim, 27 Dec 2026): each booking on a special
+   service says yes or no, so the Pastorate has numbers for a bus home.
+   settings "sphome|<date>" = { bookingId: true|false }. */
+async function specialHomes(env, key) {
+  const v = await cacheGet(env, "sphome|" + key);
+  return v && typeof v === "object" ? v : {};
+}
+async function specialHomeSet(env, key, id, yes) {
+  if (!id || typeof yes !== "boolean") return;
+  const v = await specialHomes(env, key);
+  v[String(id)] = yes;
+  await cachePut(env, "sphome|" + key, v).run();
+}
 /* Minutes after midnight, or NaN. */
 function hhmmMin(t) {
   const m = /^(\d{1,2}):(\d{2})$/.exec(String(t || "").trim());
@@ -2829,7 +2842,9 @@ async function busPayload(env, keyIn, ref, pid) {
        phones most of the week. See driverForPassenger. */
     driver: await driverForPassenger(env, key, stops, mine),
     phone: mine && mine.phone ? mine.phone : "",
-    mine: mine ? { stopId: mine.stopId, seats: mine.seats } : null,
+    mine: mine ? { stopId: mine.stopId, seats: mine.seats,
+                   home: specialFor(key) ? (await specialHomes(env, key))[String(mine.row)] : undefined } : null,
+    homeAsk: !!specialFor(key),
     stopGone,
     seats,
     trip2,
@@ -3927,19 +3942,23 @@ async function handleBooking(env, b) {
       "phone=CASE WHEN pid='' THEN ? ELSE phone END, synced=0 WHERE id=?"
     ).bind(stop.route, stop.id, stop.stop, seats, Date.now(), ref, pid, phone, existing.row).run();
     await stampBooked(env, existing.row, stop.time, existing.stopId !== stop.id);
+    if (special) await specialHomeSet(env, key, existing.row, b.home);
   } else {
     const res = await env.DB.prepare(
       "INSERT INTO bookings (sunday, route, stop_id, stop, seats, device, pid, phone, status, received, synced) " +
       "VALUES (?,?,?,?,?,?,?,?,'Booked',?,0)"
     ).bind(key, stop.route, stop.id, stop.stop, seats, ref, pid, phone, Date.now()).run();
     await stampBooked(env, Number(res && res.meta && res.meta.last_row_id) || 0, stop.time, true);
+    if (special) await specialHomeSet(env, key, Number(res && res.meta && res.meta.last_row_id) || 0, b.home);
   }
 
   await subsFollow(env, ref, pid);
 
   const after = await liveBookings(env, key);
+  let homeNow;
+  if (special) { const mineNow = bookingFor(after, pid, ref); homeNow = mineNow ? (await specialHomes(env, key))[String(mineNow.row)] : undefined; }
   return json({ ok: true, stopId: stop.id, seats,
-                mine: { stopId: stop.id, seats },
+                mine: { stopId: stop.id, seats, home: homeNow },
                 counts: bookingCounts(after) });
 }
 
@@ -14577,7 +14596,9 @@ async function coordBookings(env, me, sundayIn) {
   const buses = await getBuses(env);
   const rotaRow = await getRotaRow(env, key);
 
+  const homes = specialFor(key) ? await specialHomes(env, key) : null;
   const one = (b) => ({ id: Number(b.id), stopId: b.stop_id, stop: b.stop, seats: Number(b.seats) || 0,
+                        home: homes ? homes[String(b.id)] : undefined,
                         phone: b.phone || "", status: b.status, received: Number(b.received) || 0,
                         note: b.note || "", coord: String(b.device || "").indexOf("coord-") === 0 });
   const out = { ok: true, sunday: key, cutoff: cutoffWords(), closed: bookingsClosed(key),
@@ -14598,7 +14619,8 @@ async function coordBookings(env, me, sundayIn) {
                seats: here.reduce((n, b) => n + (Number(b.seats) || 0), 0),
                bookings: here.map(one) };
     });
-    out.routes.push({ route: rt, off: routeCancelled(rotaRow, rt), bus: seats,
+    const homeSeats = homes ? list.reduce((n, s) => n + s.bookings.filter((b) => b.home === true).reduce((m, b) => m + b.seats, 0), 0) : undefined;
+    out.routes.push({ route: rt, off: routeCancelled(rotaRow, rt), bus: seats, home: homeSeats,
                       ended: !!(run && run.ended), started: !!(run && run.started), stops: list });
   }
   /* Seats at a stop no longer on the timetable, from w2.61.0: on no route
@@ -15673,6 +15695,7 @@ async function actBooking(env, me, act, actionId) {
                     seatWord(seats) + (stop.id !== wasId ? " at " + stop.stop : "") + tail + ".",
              after: async () => {
                await stampBooked(env, bid, stop.time, stop.id !== wasId);
+               if (specialFor(key) && typeof act.home === "boolean") await specialHomeSet(env, key, bid, act.home);
                /* "Booking changed. Sun 15 Nov: 3 seats at Fountains Road by
                   Stanley Close, now 1 seat." No stop codes for passengers. */
                try {
@@ -15760,6 +15783,7 @@ async function actBooking(env, me, act, actionId) {
       }
       await stampBooked(env, bid, stop.time, true);
     }
+    if (specialFor(key)) await specialHomeSet(env, key, bid, act.home);
     /* THE PASSENGER IS TOLD, from w2.117.0 (Asim, 29 Nov 2026): every phone
        signed in to Sunday Bus with that number, alerts on, gets the booking
        as their own booking would read. */
