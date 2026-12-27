@@ -24,7 +24,7 @@
    which backend served a page without opening anything.
    ========================================================================== */
 
-const SCRIPT_VERSION = "w2.157.0";
+const SCRIPT_VERSION = "w2.158.0";
 
 /* THE SHEET'S OWN VERSION, so both apps can print all three numbers on one
    line and nobody has to open the spreadsheet to find the third.
@@ -13980,6 +13980,24 @@ async function actMessage(env, me, act, id) {
   const to = MESSAGE_TO.filter((g) => want.indexOf(g) !== -1);
   if (!to.length) return { ok: false, error: "Pick who it goes to." };
   const key = messageSunday();
+  /* ONE STOP OR ONE ROUTE (w2.158.0, Asim, 27 Dec 2026): from the stop's own
+     line, to the passengers booked there (or on that route) only. */
+  const stopId = String((act && act.stopId) || "").toUpperCase().trim();
+  const route = act && (act.route === "North" || act.route === "South") ? act.route : "";
+  if (stopId || route) {
+    let label = route + " passengers";
+    if (stopId) {
+      const x = (await getStops(env, key)).find((y) => y.id === stopId) || null;
+      if (!x) return { ok: false, error: stopId + " is not a stop on the live server." };
+      label = "passengers at " + x.stop;
+    }
+    const only = { ids: stopId ? [stopId]
+      : pickupsAndArrivals(await getStops(env, key)).filter((y) => baseRoute(y.route) === route).map((y) => y.id) };
+    const reply1 = { message: { phones: 0, people: [] } };
+    return { ok: true, local: "Sent.", sunday: key, body: { to: ["booked"], text: text, stopId, route },
+             words: "Message to " + label + ": " + text, reply: reply1,
+             after: async () => { Object.assign(reply1.message, await messageSend(env, me, id, ["booked"], text, key, only)); } };
+  }
   const names = { coord: "coordinators", drivers: "drivers", rota: "drivers on " + shortDay(key),
                   passengers: "passengers", booked: "passengers booked for " + shortDay(key),
                   unbooked: "passengers not booked for " + shortDay(key) };
@@ -13993,7 +14011,7 @@ async function actMessage(env, me, act, id) {
            after: async () => { Object.assign(reply.message, await messageSend(env, me, id, to, text, key)); } };
 }
 
-async function messageSend(env, me, id, to, text, key) {
+async function messageSend(env, me, id, to, text, key, only) {
   const msg = coordAlertOf({ id: "msg-" + id, kind: "message", title: "Message from " + me.name,
                              body: text, not: [me.name] });
   if (!msg) return { phones: 0, people: [] };
@@ -14048,6 +14066,7 @@ async function messageSend(env, me, id, to, text, key) {
     if (onlyBooked || onlyNot) {
       for (const b of await liveBookings(env, key)) {
         if (!(Number(b.seats) > 0)) continue;
+        if (only && only.ids && only.ids.indexOf(b.stopId) === -1) continue;
         if (b.device && !b.pid) booked["d:" + b.device] = 1;
         if (b.pid) booked["p:" + b.pid] = 1;
       }
