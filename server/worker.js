@@ -24,7 +24,7 @@
    which backend served a page without opening anything.
    ========================================================================== */
 
-const SCRIPT_VERSION = "w2.170.0";
+const SCRIPT_VERSION = "w2.171.0";
 
 /* THE SHEET'S OWN VERSION, so both apps can print all three numbers on one
    line and nobody has to open the spreadsheet to find the third.
@@ -2026,7 +2026,7 @@ function cutoffWords() {
    Not the same as the one the booking page is offering — see busCurrentSunday. */
 const runSunday = () => sundayKeyOf(new Date());
 /* THE RUN DAY (w2.170.0, Asim, 27 Dec 2026: the Crossover runs live, like a
-   Sunday). From 12:00 on a special service's own day until 06:00 the next
+   Sunday). From 12:00 on a special service's own day until 00:00 (w2.171.0) the next
    morning, the run the apps follow is that service's, not the coming
    Sunday's. Only the run reads this: bookings, the rota and every Sunday
    window still read runSunday(), so a Sunday is never touched by it. */
@@ -2380,6 +2380,24 @@ async function closeFinishedRuns(env) {
     try { out = JSON.parse(await res.text()); } catch (e) {}
     if (out && out.ok) n++;
   }
+  /* A special service's run still open at 00:00 is ended then (w2.171.0). */
+  const at = Date.now();
+  for (const sp of specialList()) {
+    const end = sp && sp.key ? specialEnd(sp) : null;
+    if (!end || at < end.getTime() || at - end.getTime() > 86400000) continue;
+    for (const route of routeNames(stops)) {
+      let t = null;
+      try { t = await tripState(env, sp.key, route); } catch (e) { continue; }
+      if (!t || !t.started || t.ended || !t.trip) continue;
+      const res = await handleTrip(env, {
+        trip: t.trip, route: route, driver: t.driver, reg: t.reg, sunday: sp.key,
+        events: [{ event: "end", stopId: "", at: end.getTime(), auto: "server" }]
+      });
+      let out = null;
+      try { out = JSON.parse(await res.text()); } catch (e) {}
+      if (out && out.ok) n++;
+    }
+  }
   return n;
 }
 
@@ -2704,7 +2722,15 @@ async function loadSpecials(env) {
   return SPECIALS;
 }
 function specialList() { return SPECIALS || SPECIAL_DEFAULT; }
-function specialEnd(s) { return londonMoment(shiftDays(s.key, 1), "06:00"); }
+/* Everything ends at 00:00 (w2.171.0, Asim, 27 Dec 2026: "since we don't
+   know when the drop-offs will happen and when they will end"). */
+function specialEnd(s) { return londonMoment(shiftDays(s.key, 1), "00:00"); }
+/* The special service whose night this is, or was: its own day, or the day
+   after it, when the parked mileage is still owed. */
+function specialParkDay(at) {
+  const d = londonKey(new Date(at));
+  return specialList().find((s) => s && s.key && (s.key === d || shiftDays(s.key, 1) === d)) || null;
+}
 function specialOver(s, t) { const e = specialEnd(s); return !e || t >= e.getTime(); }
 function specialsOpen(now) {
   const t = (now || new Date()).getTime();
@@ -5728,8 +5754,10 @@ async function runsByBus(env, day) {
 async function parkedOpen(env, now, wide) {
   const at = Number(now) || Date.now();
   const today = new Date(at);
-  if (!wide && londonParts(today).dow !== 0) return [];
-  const day = londonKey(today);
+  const sunday = londonParts(today).dow === 0;
+  const sp = sunday ? null : specialParkDay(at);
+  if (!wide && !sunday && !sp) return [];
+  const day = sp ? sp.key : londonKey(today);
   await ensureChecksIn(env);
   await ensureParked(env);
   const q = await env.DB.prepare(
@@ -5742,9 +5770,10 @@ async function parkedOpen(env, now, wide) {
   }
   const dayOf = (reg) => londonKey(new Date(Number(newest[reg].received)));
   const regs = Object.keys(newest).filter((reg) => dayOf(reg) === day ||
-    (wide && at - Number(newest[reg].received) < 7 * 86400000 && londonParts(new Date(Number(newest[reg].received))).dow === 0)).sort();
+    (wide && at - Number(newest[reg].received) < 7 * 86400000 &&
+     (londonParts(new Date(Number(newest[reg].received))).dow === 0 || specialList().some((x) => x && x.key === dayOf(reg))))).sort();
   if (!regs.length) return [];
-  const runs = londonParts(today).dow === 0 ? await runsByBus(env, day) : {};
+  const runs = (sunday || sp) ? await runsByBus(env, day) : {};
   const noon = londonMoment(day, PARKED_FROM);
   const out = [];
   for (const reg of regs) {
@@ -5963,10 +5992,16 @@ const PARKED_ASK_TIMES = ["14:00", "14:15", "14:30", "14:45", "15:00"];
 const PARKED_ASK_LATE_MS = 10 * 60000;
 async function wakeParkAsk(env) {
   const now = new Date();
-  if (londonParts(now).dow !== 0) return 0;
-  const day = londonKey(now);
+  /* A special service's night (w2.171.0, Asim): one reminder at 00:00, as
+     everything ends, for the driver to key it on return. */
+  const sp = londonParts(now).dow === 0 ? null : specialParkDay(now.getTime());
+  const nightEnd = sp ? specialEnd(sp) : null;
+  if (londonParts(now).dow !== 0 && !nightEnd) return 0;
+  const day = sp ? sp.key : londonKey(now);
   let slot = "";
-  for (const t of PARKED_ASK_TIMES) {
+  if (nightEnd) {
+    if (now >= nightEnd && now.getTime() - nightEnd.getTime() < PARKED_ASK_LATE_MS) slot = "00:00";
+  } else for (const t of PARKED_ASK_TIMES) {
     const m = londonMoment(day, t);
     if (m && now >= m && now.getTime() - m.getTime() < PARKED_ASK_LATE_MS) slot = t;
   }
@@ -5975,7 +6010,7 @@ async function wakeParkAsk(env) {
   const due = {};
   for (const o of await parkedOpen(env, now.getTime())) {
     if (o.parked || !o.driver) continue;
-    if (o.ended && now.getTime() - Number(o.ended) < RUN_ENDED_TELL_MS) continue;
+    if (!sp && o.ended && now.getTime() - Number(o.ended) < RUN_ENDED_TELL_MS) continue;
     const once = await env.DB.prepare("INSERT OR IGNORE INTO settings (k, v) VALUES (?, ?)")
       .bind("parkask:" + o.checkId + "@" + slot, JSON.stringify({ at: now.getTime(), driver: o.driver })).run();
     if (once && once.meta && typeof once.meta.changes === "number" && once.meta.changes === 0) continue;
@@ -10024,7 +10059,8 @@ async function handlePin(env, body) {
    at each, who is booked with Call passenger, and Bus home. Until it is over. */
 function specialsForDrivers(now) {
   const t = (now || new Date()).getTime();
-  return specialList().filter((s) => s && s.key && !specialOver(s, t))
+  /* Kept a day past its end (w2.171.0), for the parked mileage owed after. */
+  return specialList().filter((s) => s && s.key && !specialOver(s, t - 86400000))
     .map((s) => ({ date: s.key, name: s.name, church: s.church, north: s.north || "", south: s.south || "" }));
 }
 async function handleSpecialPeople(env, body) {

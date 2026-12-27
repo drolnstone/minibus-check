@@ -107,8 +107,8 @@ export default async function (root) {
     });
   });
 
-  s.test("over at 06:00 the morning after: the page is the Sunday again", async (a) => {
-    await atTime("2027-01-01T07:00:00Z", async () => {
+  s.test("over at 00:00: the page is the Sunday again", async (a) => {
+    await atTime("2027-01-01T00:01:00Z", async () => {
       const { env } = await fresh();
       const out = await J(await get(env, "&date=" + SP));
       a.ok(out.date !== SP, out.date);
@@ -269,7 +269,7 @@ export default async function (root) {
     });
   });
 
-  s.test("its night runs live like a Sunday: board, Start trip, taps, the passenger's page; the Sunday is back at 06:00", async (a) => {
+  s.test("its night runs live like a Sunday: board, Start trip, taps, the passenger's page; the Sunday is back at 00:00", async (a) => {
     let env, db;
     await atTime(NOW, async () => {
       ({ db, env } = await fresh());
@@ -309,11 +309,54 @@ export default async function (root) {
       const tp = await J(await W.default.fetch(new Request("https://worker.test/?trip=1&ref=dev1&pid=" + pid), env, {}));
       a.ok(tp.started, "the passenger's page follows it: " + JSON.stringify(tp).slice(0, 200));
     });
-    await atTime("2027-01-01T06:30:00Z", async () => {
+    await atTime("2027-01-01T00:30:00Z", async () => {
       const b = await board();
       a.eq(b.date, "2027-01-03", "the Sunday again");
       a.eq((await W.tripState(env, "2027-01-03", "North")) && (await W.tripState(env, "2027-01-03", "North")).started || 0, 0, "no run carried over");
     });
+  });
+
+  s.test("everything ends at 00:00: an open run is ended, and its driver is reminded once to key the parked mileage", async (a) => {
+    const REG = "YS70 PWE";
+    let env, db, key;
+    await atTime(NOW, async () => {
+      ({ db, env } = await fresh());
+      await db.prepare("INSERT INTO drivers (name, role, route, ord, active, pin_hash) VALUES ('Bro Moses','Driver','North',2,1,?)")
+        .bind(await W.pinHashOf(env, "Bro Moses", "4321")).run();
+      const sp = (await J(await coord(env, { op: "load" }))).specials[0];
+      await act(env, { kind: "special", op: "save", sid: sp.id, name: sp.name, date: sp.date, church: sp.church,
+                       closeDate: sp.closeDate, close: sp.close, north: "Bro Moses" });
+      key = await W.keyFor(env, "Bro Moses");
+    });
+    const post = (body) => W.default.fetch(new Request("https://worker.test/", { method: "POST",
+      body: JSON.stringify(Object.assign({ token: "minibusapp" }, body)) }), env, {}).then(J);
+    await atTime("2026-12-31T19:45:00Z", async () => {
+      await post({ action: "check", key, check: { id: "spc1", reg: REG, level: "ok", driver: "Bro Moses", miles: "57363" } });
+      await post({ action: "trip", key, trip: { trip: "sp-t2", route: "North", driver: "Bro Moses", reg: REG, sunday: SP,
+        events: [{ event: "start", at: Date.now() }] } });
+      await db.prepare("INSERT INTO push_subs (endpoint, role, driver, route, made) VALUES ('https://push.example/moses', 'driver', 'Bro Moses', 'North', ?)")
+        .bind(Date.now()).run();
+    });
+    const lastOf = () => db._one("SELECT last FROM push_subs WHERE endpoint='https://push.example/moses'").last;
+    await atTime("2026-12-31T23:59:00Z", async () => {
+      await W.wakeParkAsk(env);
+      a.eq(lastOf(), "", "no reminder before 00:00");
+    });
+    await atTime("2027-01-01T00:00:30Z", async () => {
+      await W.closeFinishedRuns(env);
+      a.ok((await W.tripState(env, SP, "North", "latest")).ended, "ended at 00:00");
+      const open = (await W.parkedOpen(env)).filter((o) => o.reg === REG);
+      a.eq(open.length, 1, "the parked mileage is owed");
+      a.eq(open[0].driver, "Bro Moses");
+      await W.wakeParkAsk(env);
+      a.eq(lastOf(), "parkask|" + SP + "|" + REG + "|00:00", "reminded at 00:00");
+    });
+    await db.prepare("UPDATE push_subs SET last=''").run();
+    for (const t of ["2027-01-01T00:15:00Z", "2027-01-01T14:00:00Z"]) {
+      await atTime(t, () => W.wakeParkAsk(env));
+      a.eq(lastOf(), "", "once only: " + t);
+    }
+    a.eq((await atTime("2027-01-01T10:00:00Z", () => W.parkedOpen(env))).filter((o) => o.reg === REG).length, 1, "still open next morning");
   });
 
   return s;
