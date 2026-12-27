@@ -150,9 +150,39 @@ export default async function (root) {
       const out = await act(env, { op: "move", stopId: "N05", after: "S02", time: "10:39" });
       a.not(out.ok);
       a.eq(out.error, "Pick a time from 10:33 to 10:37.");
-      const none = await act(env, { op: "move", stopId: "N05", after: "S02" });
-      a.not(none.ok);
-      a.has(none.error, "10:35");
+    });
+  });
+
+  /* w2.157.0 (Asim, 27 Dec 2026): no time typed, the server works it out. */
+  s.test("no time typed: the time is worked out from the drive and the next booked stop", async (a) => {
+    await atTime(THU, async () => {
+      const { db, env } = await fresh();
+      await db.prepare("INSERT INTO bookings (sunday, route, stop_id, stop, seats, device, pid, phone, status, received, synced) " +
+                       "VALUES (?,?,?,?,?,?,?,?,?,?,1)").bind(KEY, "South", "S03", "S3", 2, "d2", "p2", "07700900222", "Booked", Date.now()).run();
+      const peek = await J(await post(env, { action: "coord", who: "Bro Asim", pin: PIN, op: "movetime", stopId: "N05", after: "" }));
+      a.ok(peek.ok, JSON.stringify(peek));
+      a.ok(/^\d\d:\d\d$/.test(peek.time), JSON.stringify(peek));
+      const s3 = W.pickupsAndArrivals(await W.getStops(env, KEY)).find((x) => x.id === "S03");
+      a.ok(peek.time < s3.time, "before the next booked stop: " + peek.time + " vs " + s3.time);
+      a.ok(peek.dep && peek.dep <= peek.time, "leave Church first: " + JSON.stringify(peek));
+      a.ok(peek.church, "Church estimate given");
+      const out = await act(env, { op: "move", stopId: "N05", after: "" });
+      a.ok(out.ok, JSON.stringify(out));
+      a.has(out.action.words, "at " + peek.time + ", first pickup");
+      const now = W.pickupsAndArrivals(await W.getStops(env, KEY, { noPlan: true }));
+      a.eq(now.find((x) => x.id === "N05").time, peek.time);
+    });
+  });
+
+  s.test("no time typed, going last: worked on from the stop before", async (a) => {
+    await atTime(THU, async () => {
+      const { db, env } = await fresh();
+      await db.prepare("INSERT INTO bookings (sunday, route, stop_id, stop, seats, device, pid, phone, status, received, synced) " +
+                       "VALUES (?,?,?,?,?,?,?,?,?,?,1)").bind(KEY, "South", "S06", "S6", 1, "d2", "p2", "07700900222", "Booked", Date.now()).run();
+      const peek = await J(await post(env, { action: "coord", who: "Bro Asim", pin: PIN, op: "movetime", stopId: "N05", after: "S06" }));
+      a.ok(peek.ok, JSON.stringify(peek));
+      const s6 = W.pickupsAndArrivals(await W.getStops(env, KEY)).find((x) => x.id === "S06");
+      a.ok(peek.time > s6.time, peek.time + " after " + s6.time);
     });
   });
 

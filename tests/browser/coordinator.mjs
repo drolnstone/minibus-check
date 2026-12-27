@@ -2809,6 +2809,10 @@ if (want("C66")) {
     await p.wait(300);
     await p.pg.selectOption("#mvAfter", "S03");
     await p.wait(100);
+    await p.wait(1200);
+    const calc = await p.text("#mvCalc");
+    await p.pg.click("#mvOwn");
+    await p.wait(100);
     const range = await p.text("#mvRange");
     await p.pg.fill("#mvTime", "10:40");
     await p.pg.click("#sheetGo");
@@ -2828,10 +2832,10 @@ if (want("C66")) {
     const north = W.pickupsAndArrivals(await W.getStops(w66.env)).filter((x) => x.route === "North").map((x) => x.id);
     const wide = await p.pg.evaluate(() => document.documentElement.scrollWidth > 392);
     check("C66", "Bus stops: Move to South after a South stop at a fitting time, Put back undoes it",
-          btn === "Move to South" && range === "From 10:32 to 10:36." && refused.bad && refused.t === "Pick a time from 10:32 to 10:36." &&
+          btn === "Move to South" && /^About \d\d:\d\d\./.test(calc) && range === "From 10:32 to 10:36." && refused.bad && refused.t === "Pick a time from 10:32 to 10:36." &&
           south.indexOf("N06") === south.indexOf("S03") + 1 && /South bus, /.test(tag) && /Put back/.test(tag) &&
           north.indexOf("N06") !== -1 && !wide && !p.errs.length,
-          JSON.stringify({ btn, range, refused, south, north, wide, errs: p.errs }));
+          JSON.stringify({ btn, calc, range, refused, south, north, wide, errs: p.errs }));
   } catch (e) { stopped("C66", e); }
   await p.ctx.close();
 }
@@ -2855,8 +2859,8 @@ if (want("C67")) {
     const afterL = await p.text("#mvAfterL");
     await p.pg.selectOption("#mvAfter", "N05");
     await p.wait(100);
-    const range = await p.text("#mvRange");
-    await p.pg.fill("#mvTime", "10:42");
+    await p.wait(1200);
+    const calc = await p.text("#mvCalc");
     await p.shot("C67a-sunday-move");
     await p.go();
     await p.wait(1200);
@@ -2865,9 +2869,9 @@ if (want("C67")) {
     await p.shot("C67b-sunday-moved");
     const wide = await p.pg.evaluate(() => document.documentElement.scrollWidth > 392);
     check("C67", "Sunday card: Move a stop picks the stop, After follows the other route, the move shows with Put back",
-          title === "Move a stop" && goWord === "Move to North" && afterL === "After, on North" && range === "From 10:40 to 10:45." &&
+          title === "Move a stop" && goWord === "Move to North" && afterL === "After, on North" && /^About \d\d:\d\d\./.test(calc) &&
           north.indexOf("S05") === north.indexOf("N05") + 1 && /Stops moved/.test(card) && /Put back/.test(card) && !wide && !p.errs.length,
-          JSON.stringify({ title, goWord, afterL, range, north, card: card.slice(-200), wide, errs: p.errs }));
+          JSON.stringify({ title, goWord, afterL, calc, north, card: card.slice(-200), wide, errs: p.errs }));
   } catch (e) { stopped("C67", e); }
   await p.ctx.close();
 }
