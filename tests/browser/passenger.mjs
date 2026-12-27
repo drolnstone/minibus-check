@@ -63,6 +63,7 @@ async function passenger(o) {
         driver: o.driver || null, phone: o.booked ? "07700900123" : "", stopGone: "",
         mine: (o.mine ? o.mine() : o.booked) ? { stopId: "S03", seats: 2 } : null, seats: o.seats || {} });
       if (o.coordinator) body.coordinator = o.coordinator;
+      if (o.specials) { body.specials = o.specials; body.sunday = KEY; if (p.get("date")) body.date = p.get("date"); }
     } else if (p.get("trip")) {
       body = Object.assign(body, (typeof o.trip === "function" ? o.trip(p) : o.trip) ||
                                  { live: false, why: "open", date: KEY });
@@ -496,6 +497,27 @@ if (want("P18")) {
         open.booked && open.booked.w === "400" && open.free.o === "1" &&
         shut.booked.w === "700" && shut.church.w === "700" && shut.free.w === "400" && Number(shut.free.o) < 0.6,
         JSON.stringify({ open, shut }));
+}
+
+/* P19: a special service (v1.249.0, Asim 27 Dec 2026): the date line is a
+   choice of the Sunday and the special service, and choosing it reloads the
+   page for that date. */
+if (want("P19")) {
+  const SP = { date: "2026-12-31", name: "Crossover", church: "21:55", close: "18:00", closeDate: "2026-12-31", closed: false };
+  const me = await passenger({ specials: [SP] });
+  await me.pg.evaluate(() => { const b = document.getElementById("alertAskNot"); if (b) b.click(); });
+  const opts = await me.pg.$$eval("#whenPick option", (l) => l.map((o) => o.textContent));
+  await me.shot("P19-date-line-choice");
+  await me.pg.selectOption("#whenPick", SP.date);
+  await me.pg.waitForTimeout(1200);
+  const asked = me.asked.some((q) => q.indexOf("date=" + SP.date) !== -1);
+  const chosen = await me.pg.$eval("#whenPick", (s) => s.value).catch(() => "");
+  const kept = await me.pg.evaluate(() => localStorage.getItem("mb_view"));
+  await me.shot("P19-crossover-chosen");
+  check("P19", "a special service: the date line offers it beside the Sunday, and choosing it loads that date",
+        opts.length === 2 && /^Crossover · Thu 31 Dec$/.test(opts[1]) && asked && chosen === SP.date && kept === SP.date && !me.errs.length,
+        JSON.stringify({ opts, asked, chosen, kept, errs: me.errs }));
+  await me.ctx.close();
 }
 
 const bad = results.filter((r) => !r.ok);

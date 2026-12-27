@@ -39,16 +39,17 @@ export default async function (root) {
   const coord = (env, body) => W.default.fetch(new Request("https://worker.test/", {
     method: "POST", body: JSON.stringify(Object.assign({ token: "minibusapp", action: "coord", who: "Bro Asim", pin: PIN }, body)) }), env, {});
 
-  s.test("the Sunday page offers the special service and is otherwise the Sunday", async (a) => {
+  s.test("the page opens on the first date that comes; the Sunday is a choice away and unchanged", async (a) => {
     await atTime(NOW, async () => {
       const { env } = await fresh();
       const out = await J(await get(env));
       a.ok(out.ok, JSON.stringify(out));
-      a.ok(out.date !== SP, out.date);
-      a.eq(out.sunday, out.date);
-      a.eq(out.special && out.special.date, SP);
+      a.eq(out.date, SP, "the Crossover comes first");
+      a.ok(out.sunday > SP, out.sunday);
       a.eq(out.special && out.special.name, "Crossover");
-      a.eq(out.stops.find((x) => x.id === "N01").time, (await W.getStopsRaw(env)).find((x) => x.id === "N01").time);
+      const sun = await J(await get(env, "&date=" + out.sunday));
+      a.eq(sun.date, out.sunday);
+      a.eq(sun.stops.find((x) => x.id === "N01").time, (await W.getStopsRaw(env)).find((x) => x.id === "N01").time);
     });
   });
 
@@ -80,7 +81,8 @@ export default async function (root) {
       const pid = await W.passengerId(env, W.normalisePhone("07700 900111"));
       const mine = await J(await get(env, "&date=" + SP + "&pid=" + pid));
       a.eq(mine.mine && mine.mine.seats, 2, JSON.stringify(mine.mine));
-      const sun = await J(await get(env, "&pid=" + pid));
+      const sun = await J(await get(env, "&pid=" + pid + "&date=" + mine.sunday));
+      a.eq(sun.date, mine.sunday);
       a.eq(sun.mine, null);
       const ck = await J(await coord(env, { op: "bookings", sunday: SP }));
       a.ok(ck.ok, JSON.stringify(ck));
@@ -111,6 +113,75 @@ export default async function (root) {
       const out = await J(await get(env, "&date=" + SP));
       a.ok(out.date !== SP, out.date);
       a.eq(out.special, null);
+    });
+  });
+
+  /* MADE IN THE COORDINATOR APP (w2.165.0). */
+  let n = 0;
+  const act = async (env, a) => J(await coord(env, { op: "act", act: Object.assign({ id: "spec-act-" + (++n) }, a) }));
+
+  s.test("a coordinator makes one at any date and time; it replaces the Crossover", async (a) => {
+    await atTime(NOW, async () => {
+      const { db, env } = await fresh();
+      await db.prepare("INSERT INTO drivers (name, role, route, ord, active) VALUES ('Bro Moses','Driver','North',2,1)").run();
+      const bad = await act(env, { kind: "special", op: "save", name: "Vigil", date: "2027-01-08", church: "22:00", close: "23:00" });
+      a.ok(!bad.ok); a.eq(bad.error, "Bookings must close before the time at Church.");
+      const sun = await act(env, { kind: "special", op: "save", name: "Vigil", date: "2027-01-03", church: "22:00", close: "18:00" });
+      a.eq(sun.error, "That is a Sunday.");
+      const ok = await act(env, { kind: "special", op: "save", name: "Vigil", date: "2027-01-08", church: "22:00",
+                                  close: "18:00", north: "bro moses" });
+      a.ok(ok.ok, JSON.stringify(ok));
+      const load = await J(await coord(env, { op: "load" }));
+      a.eq(load.specials.length, 2, "beside the Crossover");
+      const v = load.specials.find((x) => x.name === "Vigil");
+      a.eq(v.north, "Bro Moses");
+      const pg = await J(await get(env));
+      a.eq(pg.specials.map((x) => x.date).join(","), SP + ",2027-01-08");
+      const page = await J(await get(env, "&date=2027-01-08"));
+      a.eq(page.date, "2027-01-08");
+      a.eq(page.arrivals[0].time, "22:00");
+      a.eq(page.cutoff, "Friday 18:00");
+    });
+  });
+
+  s.test("opening at a set time: not offered to passengers until then", async (a) => {
+    const env = await atTime(NOW, async () => {
+      const f = await fresh();
+      const ok = await act(f.env, { kind: "special", op: "save", name: "Vigil", date: "2027-01-08", church: "22:00",
+                                    close: "18:00", openDate: "2026-12-29", openTime: "09:00" });
+      a.ok(ok.ok, JSON.stringify(ok));
+      const page = await J(await get(f.env));
+      a.ok(!page.specials.some((x) => x.date === "2027-01-08"), "not yet");
+      const no = await J(await book(f.env, { date: "2027-01-08", stopId: "N03", seats: 1 }));
+      a.ok(!no.ok, JSON.stringify(no));
+      return f.env;
+    });
+    await atTime("2026-12-29T09:01:00Z", async () => {
+      const page = await J(await get(env));
+      a.ok(page.specials.some((x) => x.date === "2027-01-08"), "open now");
+    });
+  });
+
+  s.test("a stop for that night only: on its page, bookable, never on the Sunday", async (a) => {
+    await atTime(NOW, async () => {
+      const { env } = await fresh();
+      const sid = (await J(await coord(env, { op: "load" }))).specials[0].id;
+      const ok = await act(env, { kind: "special", op: "addstop", sid, route: "North", after: "N03", stop: "Tesco Old Swan", where: "L13" });
+      a.ok(ok.ok, JSON.stringify(ok));
+      const page = await J(await get(env, "&date=" + SP));
+      const i = page.stops.findIndex((x) => x.stop === "Tesco Old Swan");
+      a.ok(i > 0, "listed");
+      a.eq(page.stops[i - 1].id, "N03");
+      const t = (x) => +x.slice(0, 2) * 60 + +x.slice(3);
+      a.ok(t(page.stops[i].time) > t(page.stops[i - 1].time) && t(page.stops[i].time) < t(page.stops[i + 1].time), page.stops[i].time);
+      const r = await J(await book(env, { date: SP, stopId: page.stops[i].id, seats: 1 }));
+      a.ok(r.ok, JSON.stringify(r));
+      const sunday = await J(await get(env, "&date=" + page.sunday));
+      a.ok(!sunday.stops.some((x) => x.stop === "Tesco Old Swan"), "not on the Sunday");
+      const drop = await act(env, { kind: "special", op: "dropstop", sid, stopId: page.stops[i].id });
+      a.ok(!drop.ok); a.ok(/Cancel them first/.test(drop.error), drop.error);
+      const gone = await act(env, { kind: "special", op: "remove", sid });
+      a.ok(!gone.ok, "not with seats booked");
     });
   });
 

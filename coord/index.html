@@ -8,7 +8,7 @@
 <meta name="apple-mobile-web-app-title" content="Coordinator App">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
-<!-- BUILD v1.248.0 · THE COORDINATOR'S APP.
+<!-- BUILD v1.249.0 · THE COORDINATOR'S APP.
 
      What the coordinator used to open the spreadsheet for, on his phone: the
      rota, rota requests, bookings, defects, each bus's dates and records (from
@@ -699,6 +699,7 @@ button,.btn,a{-webkit-tap-highlight-color:transparent}
 .menu .t::before{content:"";display:inline-block;width:20px;height:20px;margin-right:10px;vertical-align:-3px;
   background:var(--accent-ink,currentColor);-webkit-mask-size:contain;mask-size:contain;-webkit-mask-repeat:no-repeat;mask-repeat:no-repeat}
 #lookBody .menu .t::before{display:none}
+.menu [data-go^="special"] .t::before{-webkit-mask-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 2l3.1 6.3 6.9 1-5 4.9 1.2 6.8L12 17.8 5.8 21l1.2-6.8-5-4.9 6.9-1z'/%3E%3C/svg%3E");mask-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 2l3.1 6.3 6.9 1-5 4.9 1.2 6.8L12 17.8 5.8 21l1.2-6.8-5-4.9 6.9-1z'/%3E%3C/svg%3E")}
 .menu [data-go^="rota"] .t::before{-webkit-mask-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='3' y='4' width='18' height='18' rx='2'/%3E%3Cpath d='M16 2v4M8 2v4M3 10h18'/%3E%3C/svg%3E");mask-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='3' y='4' width='18' height='18' rx='2'/%3E%3Cpath d='M16 2v4M8 2v4M3 10h18'/%3E%3C/svg%3E")}
 .menu [data-go^="bookings"] .t::before{-webkit-mask-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2'/%3E%3Ccircle cx='9' cy='7' r='4'/%3E%3Cpath d='M22 21v-2a4 4 0 0 0-3-3.9M16 3.1a4 4 0 0 1 0 7.8'/%3E%3C/svg%3E");mask-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2'/%3E%3Ccircle cx='9' cy='7' r='4'/%3E%3Cpath d='M22 21v-2a4 4 0 0 0-3-3.9M16 3.1a4 4 0 0 1 0 7.8'/%3E%3C/svg%3E")}
 .menu [data-go^="runs"] .t::before{-webkit-mask-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01'/%3E%3C/svg%3E");mask-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01'/%3E%3C/svg%3E")}
@@ -860,6 +861,7 @@ button,.btn,a{-webkit-tap-highlight-color:transparent}
   <section class="screen" id="s-sunday"><div id="sundayBody"></div></section>
   <section class="screen" id="s-requests"><div id="requestsBody"></div></section>
   <section class="screen" id="s-bookings"><div id="bookingsBody"></div></section>
+  <section class="screen" id="s-special"><div id="specialBody"></div></section>
   <section class="screen" id="s-defects"><div id="defectsBody"></div></section>
   <section class="screen" id="s-buses"><div id="busesBody"></div></section>
   <section class="screen" id="s-drivers"><div id="driversBody"></div></section>
@@ -909,7 +911,7 @@ button,.btn,a{-webkit-tap-highlight-color:transparent}
 
 /* Bump with APP_VERSION in index.html, CACHE in sw.js and the passenger
    page's two. One number for every page in the release. */
-var PAGE_VERSION = "v1.248.0";
+var PAGE_VERSION = "v1.249.0";
 
 var CFG = window.CONFIG || {};
 var LIVE = String(CFG.liveEndpoint || "").replace(/\/+$/, "");
@@ -1326,7 +1328,7 @@ function say(id, t, bad){
 
 /* ---- screens ------------------------------------------------------------- */
 
-var TITLES = { home:"Coordinator", rota:"Rota", plan:"Plan the rota", sunday:"Rota", requests:"Rota requests", bookings:"Bookings",
+var TITLES = { home:"Coordinator", rota:"Rota", plan:"Plan the rota", sunday:"Rota", requests:"Rota requests", bookings:"Bookings", special:"Special service",
                defects:"Defects", buses:"Buses", bus:"Bus", drivers:"Drivers", stops:"Bus stops", runs:"Run record", look:"Have a look", report:"Have a look", pdf:"PDF reports",
                activity:"What has been done", alerts:"Alerts", sign:"Coordinator" };
 
@@ -1466,6 +1468,7 @@ function paint(name, arg){
   if(name === "sunday") return paintSunday(arg || D.today);
   if(name === "requests") return paintRequests();
   if(name === "bookings") return paintBookings(arg || bookDay());
+  if(name === "special") return paintSpecial();
   if(name === "defects") return paintDefects();
   if(name === "buses") return paintBuses();
   if(name === "drivers") return paintDrivers();
@@ -1841,6 +1844,7 @@ function paintHome(){
        item("bookings/" + bk, "Bookings", booked + " booked" + (bk !== D.today ? " for " + shortDay(bk) : ""), "") +
        (D && D.buses && D.buses.length ? '<li><button type="button" data-do="recordpick"><span class="t">Record something</span><span class="go">›</span></button></li>' : '') +
        item("runs", "Run record", "") +
+       item("special", "Special service", (D.specials || []).length ? (D.specials.length === 1 ? D.specials[0].name : D.specials.length + " coming") : "", "") +
        (D && D.message ? '<li><button type="button" data-do="message"><span class="t">Send a message</span><span class="go">›</span></button></li>' : '') +
        (ALERTS.known ? item("alerts", "Alerts", ALERTS.unread ? ALERTS.unread + " new" : "", ALERTS.unread ? "stop" : "") : "") +
        item("requests", "Rota requests", pend ? pend + " waiting" : "none waiting", pend ? "warn" : "") +
@@ -2713,10 +2717,11 @@ function bookedBy(note){
 function paintBookings(key){
   var chips = [bookDay(), plusWeeks(bookDay(), 1)];
   /* A special service booked beside the Sundays (v1.248.0, Asim 27 Dec 2026). */
-  var sp = D && D.special && D.special.date ? D.special : null;
-  if(sp && chips.indexOf(sp.date) === -1){ chips.push(sp.date); chips.sort(); }
+  var sps = ((D && D.specials) || []).filter(function(x){ return x.open; });
+  sps.forEach(function(x){ if(chips.indexOf(x.date) === -1) chips.push(x.date); });
+  chips.sort();
   var h = '<div class="chips stick">' + chips.map(function(k){
-    return '<button type="button" class="'+(k === key ? 'on' : '')+'" data-go="bookings/'+esc(k)+'">'+esc((sp && k === sp.date ? sp.name + ' \u00B7 ' : '') + shortDay(k))+'</button>';
+    return '<button type="button" class="'+(k === key ? 'on' : '')+'" data-go="bookings/'+esc(k)+'">'+esc(sps.filter(function(x){ return x.date === k; }).map(function(x){ return x.name + ' \u00B7 '; }).join("") + shortDay(k))+'</button>';
   }).join("") + '</div>';
   if(!BOOK.data || BOOK.sunday !== key){
     $("bookingsBody").innerHTML = h + '<p class="tiny center">Loading…</p><span class="lk-skel"></span><span class="lk-skel"></span><span class="lk-skel"></span>';
@@ -2904,6 +2909,104 @@ function bookFor(key){
   $("bkLess").onclick = function(){ if(n > 1){ n--; label(); } };
   $("bkMore").onclick = function(){ if(n < 12){ n++; label(); } };
   label();
+}
+
+/* ---- special services, from v1.249.0 ---------------------------------------
+   Asim, 27 Dec 2026: a service like a Sunday at any date and time, with its
+   own time at Church, when bookings open (now or a set time) and close, the
+   drivers, and stops for that night alone. Booked beside the Sunday in
+   Sunday Bus; every time moved so the bus is at Church at its time. */
+function specialById(id){ return (D.specials || []).filter(function(x){ return x.id === id; })[0] || null; }
+function whenWords(ms){ var d = new Date(ms); var k = d.getFullYear()+"-"+("0"+(d.getMonth()+1)).slice(-2)+"-"+("0"+d.getDate()).slice(-2); return shortDay(k)+" "+hhmm(ms); }
+function paintSpecial(){
+  var list = D.specials || [];
+  var h = '<button class="btn btn-main btn-wide" type="button" data-do="spnew" style="margin:0 0 12px">New special service</button>';
+  if(!list.length) h += '<p class="tiny center">None coming.</p>';
+  list.forEach(function(sp){
+    h += '<div class="card"><div class="bk-head"><b>'+esc(sp.name)+'</b> '+esc(longDay(sp.date))+'</div>' +
+         '<p class="k">At Church '+esc(sp.church)+'</p>' +
+         '<p class="k">'+(sp.open ? (sp.closed ? 'Bookings closed ' : 'Bookings open, close ') : 'Bookings open '+esc(whenWords(sp.openAt))+', close ')+esc(shortDay(sp.closeDate)+' '+sp.close)+'</p>' +
+         '<p class="k">North: '+esc(sp.north || 'No driver yet')+' \u00B7 South: '+esc(sp.south || 'No driver yet')+'</p>' +
+         '<p class="k">'+(Number(sp.booked) || 0)+' booked</p>';
+    if((sp.stops || []).length){
+      h += '<p class="k" style="margin-top:10px"><b>Stops for this night</b></p>';
+      sp.stops.forEach(function(x){
+        h += '<div class="bs"><div class="bs-h"><span class="tm">'+esc(x.time || '')+'</span><span class="nm">'+esc(x.route+' \u00B7 '+x.stop+(x.where ? ', '+x.where : ''))+'</span>' +
+             '<span class="ct"><button class="mini" type="button" data-do="spunstop" data-id="'+esc(sp.id)+'" data-stop="'+esc(x.id)+'">Take off</button></span></div></div>';
+      });
+    }
+    h += '<div class="bs-acts" style="margin-top:10px">' +
+         (sp.open ? '<button class="mini" type="button" data-go="bookings/'+esc(sp.date)+'">Bookings</button> ' : '') +
+         '<button class="mini" type="button" data-do="spstop" data-id="'+esc(sp.id)+'">Add a stop</button> ' +
+         '<button class="mini" type="button" data-do="spedit" data-id="'+esc(sp.id)+'">Change</button> ' +
+         '<button class="mini" type="button" data-do="spdel" data-id="'+esc(sp.id)+'">Take off</button></div></div>';
+  });
+  $("specialBody").innerHTML = h;
+}
+function specialEdit(id){
+  var sp = id ? specialById(id) : null;
+  if(id && !sp){ toast("That special service is not on the live server.", true); return; }
+  var drivers = ((D && D.register && D.register.drivers) || []).filter(function(x){ return x.active; }).map(function(x){ return x.name; });
+  var pick = function(fid, had){
+    return '<select id="'+fid+'"><option value="">No driver yet</option>' + drivers.map(function(n){
+      return '<option value="'+esc(n)+'"'+(n === had ? ' selected' : '')+'>'+esc(n)+'</option>'; }).join("") + '</select>';
+  };
+  var later = !!(sp && !sp.open);
+  var od = later ? new Date(sp.openAt) : null;
+  var oKey = od ? od.getFullYear()+"-"+("0"+(od.getMonth()+1)).slice(-2)+"-"+("0"+od.getDate()).slice(-2) : "";
+  openSheet({ eyebrow: sp ? sp.name : "Special service", title: sp ? "Change" : "New special service",
+    body: '<div class="field"><label for="spName">Name</label><input id="spName" maxlength="40" autocomplete="off" placeholder="e.g. Crossover" value="'+esc(sp ? sp.name : '')+'"></div>' +
+          '<div class="field"><label for="spDate">Date</label><input id="spDate" type="date" value="'+esc(sp ? sp.date : '')+'"></div>' +
+          '<div class="field"><label for="spChurch">At Church</label><input id="spChurch" type="time" placeholder="e.g. 21:55" value="'+esc(sp ? sp.church : '')+'"></div>' +
+          '<div class="field"><label for="spOpen">Bookings open</label><select id="spOpen"><option value="now">Now</option><option value="at"'+(later ? ' selected' : '')+'>At a set time</option></select></div>' +
+          '<div id="spOpenAt" style="'+(later ? '' : 'display:none')+'"><div class="field"><label for="spOpenDate">Open on</label><input id="spOpenDate" type="date" value="'+esc(oKey)+'"></div>' +
+          '<div class="field"><label for="spOpenTime">Open at</label><input id="spOpenTime" type="time" placeholder="e.g. 09:00" value="'+esc(od ? hhmm(sp.openAt) : '')+'"></div></div>' +
+          '<div class="field"><label for="spCloseDate">Bookings close on</label><input id="spCloseDate" type="date" value="'+esc(sp ? sp.closeDate : '')+'"></div>' +
+          '<div class="field"><label for="spClose">Bookings close at</label><input id="spClose" type="time" placeholder="e.g. 18:00" value="'+esc(sp ? sp.close : '18:00')+'"></div>' +
+          '<div class="field"><label for="spNorth">North driver</label>'+pick("spNorth", sp ? sp.north : "")+'</div>' +
+          '<div class="field"><label for="spSouth">South driver</label>'+pick("spSouth", sp ? sp.south : "")+'</div>',
+    go: "Save",
+    onGo: function(){
+      var a = { kind:"special", op:"save", sid: sp ? sp.id : "", name: $("spName").value, date: $("spDate").value,
+                church: $("spChurch").value, closeDate: $("spCloseDate").value || $("spDate").value, close: $("spClose").value,
+                north: $("spNorth").value, south: $("spSouth").value };
+      if($("spOpen").value === "at"){ a.openDate = $("spOpenDate").value; a.openTime = $("spOpenTime").value; }
+      act(a);
+    } });
+  $("spOpen").onchange = function(){ $("spOpenAt").style.display = this.value === "at" ? "" : "none"; };
+  $("spDate").onchange = function(){ if(!$("spCloseDate").value) $("spCloseDate").value = this.value; };
+}
+function specialDrop(id){
+  var sp = specialById(id); if(!sp) return;
+  openSheet({ eyebrow: sp.name, title: "Take off " + sp.name + ", " + shortDay(sp.date) + "?", go: "Take off", stop: true,
+    onGo: function(){ act({ kind:"special", op:"remove", sid: sp.id }); } });
+}
+function specialStop(id){
+  var sp = specialById(id); if(!sp) return;
+  var on = function(rt){
+    return '<option value="">Leaving Church</option>' + ((D && D.stops) || []).filter(function(x){ return x.route === rt && !x.arrival; }).map(function(x){
+      return '<option value="'+esc(x.id)+'">'+esc(x.stop)+'</option>'; }).join("") +
+      (sp.stops || []).filter(function(x){ return x.route === rt; }).map(function(x){
+      return '<option value="'+esc(x.id)+'">'+esc(x.stop)+'</option>'; }).join("");
+  };
+  openSheet({ eyebrow: sp.name + " \u00B7 " + shortDay(sp.date), title: "Add a stop for this night",
+    body: '<div class="field"><label for="ssRoute">Route</label><select id="ssRoute"><option>North</option><option>South</option></select></div>' +
+          '<div class="field"><label for="ssAfter">After</label><select id="ssAfter">'+on("North")+'</select></div>' +
+          '<div class="field"><label for="ssName">Stop</label><input id="ssName" maxlength="40" autocomplete="off" placeholder="e.g. Tesco Old Swan"></div>' +
+          '<div class="field"><label for="ssWhere">Where</label><input id="ssWhere" maxlength="60" autocomplete="off" placeholder="e.g. L13 5XB, car park entrance"></div>' +
+          '<div class="field"><label for="ssTime">Time</label><input id="ssTime" type="time" placeholder="e.g. 20:58"></div>',
+    go: "Add",
+    onGo: function(){
+      act({ kind:"special", op:"addstop", sid: sp.id, route: $("ssRoute").value, after: $("ssAfter").value,
+            stop: $("ssName").value, where: $("ssWhere").value, time: $("ssTime").value });
+    } });
+  $("ssRoute").onchange = function(){ $("ssAfter").innerHTML = on(this.value); };
+}
+function specialUnstop(id, stopId){
+  var sp = specialById(id); if(!sp) return;
+  var x = (sp.stops || []).filter(function(y){ return y.id === stopId; })[0]; if(!x) return;
+  openSheet({ eyebrow: sp.name, title: "Take off " + x.stop + "?", go: "Take off", stop: true,
+    onGo: function(){ act({ kind:"special", op:"dropstop", sid: sp.id, stopId: x.id }); } });
 }
 
 /* ---- defects ------------------------------------------------------------------ */
@@ -5397,6 +5500,11 @@ document.addEventListener("click", function(e){
   else if(d === "bkedit") editBooking(Number(t.getAttribute("data-id")));
   else if(d === "empties"){ var er = t.getAttribute("data-route"); BOOK_ALL[er] = !BOOK_ALL[er]; paintBookings(BOOK.sunday); }
   else if(d === "book") bookFor(key);
+  else if(d === "spnew") specialEdit("");
+  else if(d === "spedit") specialEdit(t.getAttribute("data-id"));
+  else if(d === "spdel") specialDrop(t.getAttribute("data-id"));
+  else if(d === "spstop") specialStop(t.getAttribute("data-id"));
+  else if(d === "spunstop") specialUnstop(t.getAttribute("data-id"), t.getAttribute("data-stop"));
   else if(d === "defect") updateDefect(key);
   else if(d === "photo") openPhoto(key);
   else if(d === "editdriver") editDriver(t.getAttribute("data-name"));
