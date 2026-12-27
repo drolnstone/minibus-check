@@ -269,5 +269,52 @@ export default async function (root) {
     });
   });
 
+  s.test("its night runs live like a Sunday: board, Start trip, taps, the passenger's page; the Sunday is back at 06:00", async (a) => {
+    let env, db;
+    await atTime(NOW, async () => {
+      ({ db, env } = await fresh());
+      await db.prepare("INSERT INTO drivers (name, role, route, ord, active, pin_hash) VALUES ('Bro Moses','Driver','North',2,1,?)")
+        .bind(await W.pinHashOf(env, "Bro Moses", "4321")).run();
+      const sp = (await J(await coord(env, { op: "load" }))).specials[0];
+      await act(env, { kind: "special", op: "save", sid: sp.id, name: sp.name, date: sp.date, church: sp.church,
+                       closeDate: sp.closeDate, close: sp.close, north: "Bro Moses" });
+      await J(await book(env, { date: SP, stopId: "N03", seats: 2, home: true }));
+    });
+    const board = async () => J(await W.default.fetch(new Request("https://worker.test/?board=1&route=North"), env, {}));
+    await atTime("2026-12-31T11:00:00Z", async () => {
+      const b = await board();
+      a.ok(b.date > SP, "before noon the run is the Sunday's: " + b.date);
+      a.eq((await J(await get(env))).runDay, b.date);
+    });
+    await atTime("2026-12-31T19:30:00Z", async () => {
+      const b = await board();
+      a.eq(b.date, SP, "the night's run");
+      a.eq((b.stops || []).find((x) => x.route === "North" && x.arrival).time, "21:25");
+      a.eq((await J(await get(env))).runDay, SP);
+      a.eq((await W.getRotaRow(env, SP)).north, "Bro Moses");
+    });
+    await atTime("2026-12-31T20:21:00Z", async () => {
+      const key = await W.keyFor(env, "Bro Moses");
+      const post = (body) => W.default.fetch(new Request("https://worker.test/", { method: "POST",
+        body: JSON.stringify(Object.assign({ token: "minibusapp" }, body)) }), env, {}).then(J);
+      const r = await post({ action: "trip", key, trip: { trip: "sp-t1", route: "North", driver: "Bro Moses", sunday: SP,
+        events: [{ event: "start", at: Date.now() - 30000 }, { event: "picked", stopId: "N03", at: Date.now() }] } });
+      a.ok(r.ok, JSON.stringify(r));
+      const st = await W.tripState(env, SP, "North");
+      a.ok(st && st.started && !st.ended, JSON.stringify(st));
+      a.ok(st.served && st.served.N03, "N03 marked");
+      const b = await board();
+      a.ok(b.trip && b.trip.started, "the board shows the run");
+      const pid = await W.passengerId(env, W.normalisePhone("07700 900111"));
+      const tp = await J(await W.default.fetch(new Request("https://worker.test/?trip=1&ref=dev1&pid=" + pid), env, {}));
+      a.ok(tp.started, "the passenger's page follows it: " + JSON.stringify(tp).slice(0, 200));
+    });
+    await atTime("2027-01-01T06:30:00Z", async () => {
+      const b = await board();
+      a.eq(b.date, "2027-01-03", "the Sunday again");
+      a.eq((await W.tripState(env, "2027-01-03", "North")) && (await W.tripState(env, "2027-01-03", "North")).started || 0, 0, "no run carried over");
+    });
+  });
+
   return s;
 }

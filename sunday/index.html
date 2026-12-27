@@ -19,7 +19,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="Sunday Bus">
-<!-- BUILD v1.251.0 · keep in step with CACHE in sw.js and APP_VERSION in the
+<!-- BUILD v1.252.0 · keep in step with CACHE in sw.js and APP_VERSION in the
      driver app. Up here so a raw fetch of this file answers "which copy is
      live?" without running a line of it. -->
 <title>Sunday Bus · RCCG Dominion Assembly Liverpool</title>
@@ -830,7 +830,7 @@ button,.btn,a{-webkit-tap-highlight-color:transparent}
    Bump alongside CACHE in sw.js and APP_VERSION in the driver app. All three
    are one number. It is also in a comment in the head of this file, so it can
    be read from the raw source without running anything. */
-var PAGE_VERSION = "v1.251.0";
+var PAGE_VERSION = "v1.252.0";
 
 /* THE OTHER TWO NUMBERS, so all three read at one glance and nobody has to
    open the spreadsheet to find the third.
@@ -1177,7 +1177,7 @@ function routeOff(rt){ return OFF.indexOf(String(rt||"")) !== -1; }
 var booked=null, chosen=null, seats=null, saving=false, route="North", ROUTES=[];
 /* BUS HOME TOO? (v1.250.0, Asim 27 Dec 2026): asked on a special service's
    booking, unanswered until tapped, like How many of you. */
-var home=null, HOMEASK=false;
+var home=null, HOMEASK=false, RUNDAY="";
 function homeOf(m){ return (m && typeof m.home==="boolean") ? m.home : null; }
 /* Their seat was at a stop that has since been taken off the timetable. */
 var STOPGONE=false;
@@ -1252,7 +1252,7 @@ function applyBus(out){
   STOPGONE = !!out.stopGone;
   chosen = booked ? booked.stopId : null;
   seats  = booked ? booked.seats : null;
-  HOMEASK = !!out.homeAsk;
+  HOMEASK = !!out.homeAsk; RUNDAY = String(out.runDay||"");
   home   = booked ? booked.home : null;
   cancelAsk = false;        /* a fresh load is never mid-question */
   DRIVER = (out.driver && out.driver.wa) ? out.driver : null;
@@ -1535,9 +1535,9 @@ function paintWhen(){
 }
 
 function liveStart(){
-  /* No live bus for a special service yet: its page keeps asking as before
-     bookings closed. */
-  if(isSpecialDay(DATE)){ liveStop(); live=null; paintLive(); gateStart(); return; }
+  /* A special service is live only on its own night (v1.252.0), when the
+     server's run day is that date. Before then its page keeps asking. */
+  if(isSpecialDay(DATE) && RUNDAY!==DATE){ liveStop(); live=null; paintLive(); gateStart(); return; }
   liveStop();
   gateStop();                       /* watching answers the gate question */
   if(document.hidden) return;
@@ -1619,7 +1619,8 @@ function gateCheck(){
          Only the shared facts are taken. Nothing that belongs to the person
          holding the phone: a half-chosen stop, an open cancel question and a
          seat count they have not confirmed all survive untouched. */
-      if(!out.closed || (isSpecialDay(DATE) && CLOSED)){ applyShared(out); return; }
+      if(out.runDay) RUNDAY=String(out.runDay);
+      if(!out.closed || (isSpecialDay(DATE) && CLOSED && RUNDAY!==DATE)){ applyShared(out); return; }
       /* It has just opened. Reload in full rather than patching flags: the
          booking form is closing anyway, the banner above it changes, and the
          stop list becomes the list the driver is working from. Nothing a
