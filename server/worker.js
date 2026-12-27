@@ -24,7 +24,7 @@
    which backend served a page without opening anything.
    ========================================================================== */
 
-const SCRIPT_VERSION = "w2.165.0";
+const SCRIPT_VERSION = "w2.166.0";
 
 /* THE SHEET'S OWN VERSION, so both apps can print all three numbers on one
    line and nobody has to open the spreadsheet to find the third.
@@ -16073,12 +16073,36 @@ async function actSpecial(env, me, act) {
     const north = who(act.north), south = who(act.south);
     if (north === null || south === null) return { ok: false, error: "Choose a driver from the list." };
     if (north && north === south) return { ok: false, error: "One driver cannot drive both routes." };
+    const was = had ? { North: had.north || "", South: had.south || "", key: had.key } : { North: "", South: "", key: key };
     const rec = Object.assign(had || { id: "sp" + t.toString(36), stops: [] },
       { name, key, church, closeDate, close, openAt, north, south, by: me.name, at: t });
     if (!had) list.push(rec);
     const when = openAt ? "Bookings open " + shortDay(londonKey(new Date(openAt))) + " " + londonHHMM(new Date(openAt)) : "Bookings open now";
-    return put(name + ", " + shortDay(key) + ", at Church " + church + ". " + when + ", close " +
-               shortDay(closeDate) + " " + close + ".", key);
+    const r = put(name + ", " + shortDay(key) + ", at Church " + church + ". " + when + ", close " +
+                  shortDay(closeDate) + " " + close + ".", key);
+    /* THE DRIVERS ARE TOLD (w2.166.0, Asim, 27 Dec 2026): a driver named on a
+       route gets "You are driving" with the day and the time leaving Church;
+       one taken off, or whose day moved, is told too. Driver App, else email. */
+    r.after = async () => {
+      try {
+        const night = await stopsOf(rec);
+        const tell = [];
+        for (const rt of ["North", "South"]) {
+          const now = rt === "North" ? north : south, before = was[rt];
+          const dep = night.find((x) => x.route === rt && x.depart) || null;
+          if (now && (!sameName(now, before) || was.key !== key)) {
+            tell.push({ name: now, title: "You are driving: " + name,
+                        body: shortDay(key) + ", " + rt + "." + (dep && dep.time ? " Leave Church " + dep.time + "." : "") });
+          }
+          if (before && !sameName(before, now) && !sameName(before, north) && !sameName(before, south)) {
+            tell.push({ name: before, title: "You are not driving: " + name, body: shortDay(was.key) + ", " + rt + "." });
+          }
+        }
+        if (tell.length) await tellDriversEach(env, me, tell, "sp" + String(act.id || "").replace(/[^A-Za-z0-9]/g, "").slice(-12), false, true);
+      } catch (e) {}
+      return 0;
+    };
+    return r;
   }
   if (op === "remove") {
     if (!had) return { ok: false, error: "Choose a special service." };
