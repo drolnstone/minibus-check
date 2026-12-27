@@ -47,7 +47,7 @@
    script the copy I last pasted? Both apps print it beside their own.
 
    Reported by "Is everything working?" and stamped on every reply. */
-var SCRIPT_VERSION = "v1.168.0";
+var SCRIPT_VERSION = "v1.169.0";
 
 var TOKEN = "minibusapp";                   // must match config.js
 
@@ -6262,12 +6262,39 @@ function runLocLines(reports) {
   });
 }
 
+/* A SPECIAL SERVICE'S RUN REPORT (v1.169.0, audit 27 Dec 2026, Asim: yes).
+   The morning after its night, from 08:00: yesterday's date, asked of the
+   live server once a day, is a special service's. Its name, or null. */
+var RUN_REPORT_SPECIAL_FROM = "08:00";
+function runReportSpecial(now, props) {
+  var tz = "Europe/London";
+  if (Utilities.formatDate(now, tz, "HH:mm") < RUN_REPORT_SPECIAL_FROM) return null;
+  var today = Utilities.formatDate(now, tz, "yyyy-MM-dd");
+  var yest = Utilities.formatDate(new Date(now.getTime() - 24 * 3600000), tz, "yyyy-MM-dd");
+  var seen = null;
+  try { seen = JSON.parse(props.getProperty("runReportSpecial") || "null"); } catch (e) { seen = null; }
+  if (!seen || seen.day !== today) {
+    var plan = null;
+    try { plan = workerCall("dayplan", { sunday: yest }); } catch (err) { plan = null; }
+    if (!plan || plan.ok !== true) return null;
+    seen = { day: today, key: yest, name: String(plan.special || "") };
+    props.setProperty("runReportSpecial", JSON.stringify(seen));
+  }
+  return seen.name ? { key: seen.key, name: seen.name } : null;
+}
+
 function runReport(nowMs) {
   var now = new Date(nowMs || Date.now()), tz = "Europe/London";
-  if (Utilities.formatDate(now, tz, "EEE d MMM").indexOf("Sun") !== 0) return null;
-  if (Utilities.formatDate(now, tz, "HH:mm") < RUN_REPORT_FROM) return null;
-  var key = Utilities.formatDate(now, tz, "yyyy-MM-dd");
   var props = PropertiesService.getScriptProperties();
+  var special = null, key;
+  if (Utilities.formatDate(now, tz, "EEE d MMM").indexOf("Sun") !== 0) {
+    special = runReportSpecial(now, props);
+    if (!special) return null;
+    key = special.key;
+  } else {
+    if (Utilities.formatDate(now, tz, "HH:mm") < RUN_REPORT_FROM) return null;
+    key = Utilities.formatDate(now, tz, "yyyy-MM-dd");
+  }
   var done = {};
   try { done = JSON.parse(props.getProperty("runReportSent") || "{}"); } catch (e) { done = {}; }
   if (done.key !== key) done = { key: key, routes: [] };
@@ -6281,11 +6308,13 @@ function runReport(nowMs) {
     return r.ended && done.routes.indexOf(r.route) === -1;
   });
   if (due.length) runLocLines(due);
+  /* A special service's night is a Bus used, not a Sunday: no parked line. */
+  if (special) due.forEach(function (r) { r.parked = ""; });
   due.forEach(function (r) {
     /* One alert, from v1.156.0 (Asim, 29 Nov 2026): the email's own line on
        the Alerts list buzzes the phone. The separate "run report, Sent by
        email." alert is gone. */
-    sendMail({ to: to, subject: r.route + " run, " + ukDay(key), body: runReportText(r, key), buzz: true });
+    sendMail({ to: to, subject: r.route + " run, " + (special ? special.name + ", " : "") + ukDay(key), body: runReportText(r, key), buzz: true });
     done.routes.push(r.route);
     props.setProperty("runReportSent", JSON.stringify(done));
     sent.push(r.route);

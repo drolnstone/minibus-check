@@ -8,7 +8,7 @@
 <meta name="apple-mobile-web-app-title" content="Coordinator App">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
-<!-- BUILD v1.253.0 · THE COORDINATOR'S APP.
+<!-- BUILD v1.254.0 · THE COORDINATOR'S APP.
 
      What the coordinator used to open the spreadsheet for, on his phone: the
      rota, rota requests, bookings, defects, each bus's dates and records (from
@@ -911,7 +911,7 @@ button,.btn,a{-webkit-tap-highlight-color:transparent}
 
 /* Bump with APP_VERSION in index.html, CACHE in sw.js and the passenger
    page's two. One number for every page in the release. */
-var PAGE_VERSION = "v1.253.0";
+var PAGE_VERSION = "v1.254.0";
 
 var CFG = window.CONFIG || {};
 var LIVE = String(CFG.liveEndpoint || "").replace(/\/+$/, "");
@@ -1698,6 +1698,16 @@ function needs(){
       out.push({ tone:"warn", text:"The " + rt + " run is still open.", btn:"End it", data:'data-do="endrun" data-route="'+esc(rt)+'"' });
     }
   });
+  /* A special service's night (v1.254.0, audit 27 Dec 2026): a run still
+     open 30 minutes after its Church time. */
+  var nt = D && D.night;
+  if(nt && nt.runs) Object.keys(nt.runs).forEach(function(rt){
+    var r = nt.runs[rt];
+    if(!r || !r.started || r.ended) return;
+    var due = addMin(r.arrival, 30);
+    if(due && hhmm(Date.now()) > due)
+      out.push({ tone:"warn", text:"The " + nt.name + " " + rt + " run is still open.", btn:"End it", data:'data-do="endrun" data-route="'+esc(rt)+'"' });
+  });
   var pend = ((D && D.requests) || []).filter(function(q){ return q.status === "Pending"; }).length;
   if(pend) out.push({ tone:"warn", text: pend === 1 ? "A rota request is waiting." : pend + " rota requests are waiting.", go:"requests" });
   /* NOBODY DRIVING (v1.245.0, Asim, 27 Dec 2026): the coming Sunday's route
@@ -1844,7 +1854,7 @@ function paintHome(){
        item("bookings/" + bk, "Bookings", booked + " booked" + (bk !== D.today ? " for " + shortDay(bk) : ""), "") +
        (D && D.buses && D.buses.length ? '<li><button type="button" data-do="recordpick"><span class="t">Record something</span><span class="go">›</span></button></li>' : '') +
        item("runs", "Run record", "") +
-       item("special", "Special service", (D.specials || []).length ? (D.specials.length === 1 ? D.specials[0].name : D.specials.length + " coming") : "", "") +
+       item("special", "Special service", nightOut().length ? nightOut().join(", ") + " on the road" : (D.specials || []).length ? (D.specials.length === 1 ? D.specials[0].name : D.specials.length + " coming") : "", "") +
        (D && D.message ? '<li><button type="button" data-do="message"><span class="t">Send a message</span><span class="go">›</span></button></li>' : '') +
        (ALERTS.known ? item("alerts", "Alerts", ALERTS.unread ? ALERTS.unread + " new" : "", ALERTS.unread ? "stop" : "") : "") +
        item("requests", "Rota requests", pend ? pend + " waiting" : "none waiting", pend ? "warn" : "") +
@@ -2925,6 +2935,12 @@ function bookFor(key){
    Sunday Bus; every time moved so the bus is at Church at its time. */
 function specialById(id){ return (D.specials || []).filter(function(x){ return x.id === id; })[0] || null; }
 function whenWords(ms){ var d = new Date(ms); var k = d.getFullYear()+"-"+("0"+(d.getMonth()+1)).slice(-2)+"-"+("0"+d.getDate()).slice(-2); return shortDay(k)+" "+hhmm(ms); }
+/* The night's runs on the road (v1.254.0). */
+function nightOut(){
+  var nt = D && D.night, out = [];
+  if(nt && nt.runs) Object.keys(nt.runs).forEach(function(rt){ var r = nt.runs[rt]; if(r && r.started && !r.ended) out.push(rt); });
+  return out;
+}
 function paintSpecial(){
   var list = D.specials || [];
   var h = '<button class="btn btn-main btn-wide" type="button" data-do="spnew" style="margin:0 0 12px">New special service</button>';
@@ -2935,6 +2951,15 @@ function paintSpecial(){
          '<p class="k">'+(sp.open ? (sp.closed ? 'Bookings closed ' : 'Bookings open, close ') : 'Bookings open '+esc(whenWords(sp.openAt))+', close ')+esc(shortDay(sp.closeDate)+' '+sp.close)+'</p>' +
          '<p class="k">North: '+esc(sp.north || 'No driver yet')+' \u00B7 South: '+esc(sp.south || 'No driver yet')+'</p>' +
          '<p class="k">'+(Number(sp.booked) || 0)+' booked</p>';
+    /* Its night's runs (v1.254.0, audit 27 Dec 2026). */
+    var nt = D.night && D.night.key === sp.date ? D.night : null;
+    if(nt) Object.keys(nt.runs || {}).forEach(function(rt){
+      var r = nt.runs[rt];
+      if(!r || !r.started) return;
+      h += '<div class="row"><span class="k">'+esc(rt)+'</span><span class="v">'+esc(r.driver || '')+(r.reg ? ' · '+esc(r.reg) : '')+' · '+(r.ended ? 'Run over' : 'on the road')+'</span>' +
+           '<span class="acts">'+(r.ended ? '' : '<button class="mini" type="button" data-do="endrun" data-route="'+esc(rt)+'">End it</button>') +
+           '<button class="mini" type="button" data-go="runs/'+esc(sp.date)+'">Run record</button></span></div>';
+    });
     if((sp.stops || []).length){
       h += '<p class="k" style="margin-top:10px"><b>Stops for this night</b></p>';
       sp.stops.forEach(function(x){
