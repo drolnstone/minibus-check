@@ -8,7 +8,7 @@
 <meta name="apple-mobile-web-app-title" content="Coordinator App">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
-<!-- BUILD v1.247.0 · THE COORDINATOR'S APP.
+<!-- BUILD v1.248.0 · THE COORDINATOR'S APP.
 
      What the coordinator used to open the spreadsheet for, on his phone: the
      rota, rota requests, bookings, defects, each bus's dates and records (from
@@ -909,7 +909,7 @@ button,.btn,a{-webkit-tap-highlight-color:transparent}
 
 /* Bump with APP_VERSION in index.html, CACHE in sw.js and the passenger
    page's two. One number for every page in the release. */
-var PAGE_VERSION = "v1.247.0";
+var PAGE_VERSION = "v1.248.0";
 
 var CFG = window.CONFIG || {};
 var LIVE = String(CFG.liveEndpoint || "").replace(/\/+$/, "");
@@ -2712,8 +2712,11 @@ function bookedBy(note){
 
 function paintBookings(key){
   var chips = [bookDay(), plusWeeks(bookDay(), 1)];
+  /* A special service booked beside the Sundays (v1.248.0, Asim 27 Dec 2026). */
+  var sp = D && D.special && D.special.date ? D.special : null;
+  if(sp && chips.indexOf(sp.date) === -1){ chips.push(sp.date); chips.sort(); }
   var h = '<div class="chips stick">' + chips.map(function(k){
-    return '<button type="button" class="'+(k === key ? 'on' : '')+'" data-go="bookings/'+esc(k)+'">'+esc(shortDay(k))+'</button>';
+    return '<button type="button" class="'+(k === key ? 'on' : '')+'" data-go="bookings/'+esc(k)+'">'+esc((sp && k === sp.date ? sp.name + ' \u00B7 ' : '') + shortDay(k))+'</button>';
   }).join("") + '</div>';
   if(!BOOK.data || BOOK.sunday !== key){
     $("bookingsBody").innerHTML = h + '<p class="tiny center">Loading…</p><span class="lk-skel"></span><span class="lk-skel"></span><span class="lk-skel"></span>';
