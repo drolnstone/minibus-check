@@ -47,7 +47,7 @@
    script the copy I last pasted? Both apps print it beside their own.
 
    Reported by "Is everything working?" and stamped on every reply. */
-var SCRIPT_VERSION = "v1.167.0";
+var SCRIPT_VERSION = "v1.168.0";
 
 var TOKEN = "minibusapp";                   // must match config.js
 
@@ -5385,8 +5385,14 @@ function drainFromWorker() {
   (got.trailMail || []).forEach(function (m) {
     var to = safetyTo();
     if (!to || !m || !m.title) return;
-    try { sendMail({ to: to, subject: String(m.title).substring(0, 140),
-                     body: m.title + (m.body ? "\n" + m.body : "") }); } catch (err) {}
+    /* ONE TAP (v1.168.0, Asim, 27 Dec 2026): an alert that opens a screen
+       carries a button to that screen of the Coordinator App. */
+    var url = m.go ? coordLink(m.go) : "";
+    var o = { to: to, subject: String(m.title).substring(0, 140),
+              body: m.title + (m.body ? "\n" + m.body : "") + (url ? "\n\nOpen: " + url : "") };
+    if (url) o.htmlBody = "<p><b>" + esc(m.title) + "</b></p>" + (m.body ? "<p>" + esc(m.body) + "</p>" : "") +
+                          bigLink(url, "Open in Coordinator App");
+    try { sendMail(o); } catch (err) {}
   });
 
   var ss = SpreadsheetApp.getActiveSpreadsheet();
@@ -14753,6 +14759,11 @@ function bigLink(url, label, colour) {
 
 /* The Driver App opened on its Rota (v1.163.0, Asim, 20 Dec 2026), after
    the name and PIN if signed out. Under Add to my calendar in duty emails. */
+function coordLink(go) {
+  var base = String(LINK_RULES.pagesUrl || "").split("#")[0].replace(/[^\/]*$/, "");
+  return base ? base + "coord/#" + String(go || "") : "";
+}
+
 function rotaLink() {
   return String(LINK_RULES.pagesUrl || "").split("#")[0] + "#rota";
 }
