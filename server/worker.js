@@ -24,7 +24,7 @@
    which backend served a page without opening anything.
    ========================================================================== */
 
-const SCRIPT_VERSION = "w2.175.0";
+const SCRIPT_VERSION = "w2.176.0";
 
 /* THE SHEET'S OWN VERSION, so both apps can print all three numbers on one
    line and nobody has to open the spreadsheet to find the third.
@@ -1910,7 +1910,9 @@ async function getRotaRow(env, key) {
      card, and no bus of its own, so each route takes the usual one. */
   const sp = specialList().find((s) => s && s.key === key);
   if (sp) return { sunday: key, north: String(sp.north || ""), north_cover: "", north_bus: "",
-                   south: String(sp.south || ""), south_cover: "", south_bus: "", status: "", notes: sp.name || "" };
+                   south: String(sp.south || ""), south_cover: "", south_bus: "",
+                   /* North off / South off on its own page (w2.176.0, audit 27 Dec 2026). */
+                   status: String(sp.status || ""), notes: sp.name || "" };
   return await env.DB.prepare(
     "SELECT * FROM rota WHERE sunday = ?").bind(key).first();
 }
@@ -3947,8 +3949,9 @@ async function handleBooking(env, b) {
     let rotaRow = null;
     try { rotaRow = await getRotaRow(env, key); } catch (e) {}
     if (routeCancelled(rotaRow, stop.route)) {
+      const sp = specialFor(key);
       return json({ ok: false, error: "The " + stop.route +
-                    " bus is not running this Sunday." });
+                    (sp ? " bus is not running for " + String(sp.name || "") + "." : " bus is not running this Sunday.") });
     }
   }
 
@@ -7169,7 +7172,54 @@ async function wakeCancelled(env) {
     await trail(env, { once: "p|off|" + key + "|" + route, title: route + ": No bus today",
                        body: "To " + trailPhones(r, "passenger") + "." });
   }
+  try { n += await wakeSpecialOff(env, key); } catch (e) {}
   return n;
+}
+
+/* A SPECIAL SERVICE'S ROUTE CALLED OFF (w2.176.0, audit 27 Dec 2026, Asim:
+   yes). Each phone booked on it is told once, from the moment it is called
+   off, any day before its night; once per phone and per calling off (the
+   time it was called off is in the key), so a phone booked on an off Sunday
+   too is never woken back and forth. skip = the key the Sunday sweep above
+   has already covered. */
+async function wakeSpecialOff(env, skip) {
+  let n = 0;
+  for (const sp of specialsOpen()) {
+    if (!sp.status || sp.key === skip) continue;
+    const rotaRow = await getRotaRow(env, sp.key);
+    const stops = pickupsAndArrivals(await getStops(env, sp.key));
+    for (const route of cancelledRoutes(rotaRow, stops)) {
+      let r = 0;
+      const seen = {};
+      for (const s of stops.filter((x) => x.route === route && !x.arrival)) {
+        for (const sub of await subsAtStop(env, sp.key, s.id)) {
+          if (seen[sub.id]) continue;
+          seen[sub.id] = 1;
+          const once = await env.DB.prepare("INSERT OR IGNORE INTO settings (k, v) VALUES (?, ?)")
+            .bind("spoff|" + sp.key + "|" + route + "|" + (Number(sp.statusAt) || 0) + "|" + sub.id, "1").run();
+          if (once && once.meta && typeof once.meta.changes === "number" && once.meta.changes === 0) continue;
+          r += await wake(env, [sub], "off|" + sp.key + "|" + route, { route, stop: s.stop });
+        }
+      }
+      n += r;
+      if (r) await trail(env, { title: route + ": No bus for " + String(sp.name || ""), body: "To " + trailPhones(r, "passenger") + "." });
+    }
+  }
+  return n;
+}
+
+/* What a phone booked on a special service's called-off route reads. */
+async function specialOffWords(env, sub, key, route) {
+  const sp = specialFor(key);
+  if (!sp) return null;
+  const rows = await liveBookings(env, key);
+  const mine = rows.find((b) => Number(b.seats) > 0 &&
+    ((sub.ref && !b.pid && b.device === sub.ref) || (sub.pid && b.pid === sub.pid))) || null;
+  const st = mine ? (await getStops(env, key)).find((x) => String(x.id) === String(mine.stopId)) || null : null;
+  const itsToday = londonKey(new Date()) === key;
+  return { ok: true, tag: "bus", url: "./",
+           title: "No bus to " + String((st && st.stop) || (mine && mine.stop) || "your stop") + (itsToday ? " tonight" : " on " + shortDay(key)),
+           body: "The " + String(route || (st && baseRoute(st.route)) || "") + " bus is not running for " + String(sp.name || "") + "." };
 }
 
 /* NO WORD YET THAT THE BUS HAS LEFT, from w2.27.0.
@@ -7590,6 +7640,8 @@ async function wakeSpecialPassengers(env) {
       const closeDay = sp.closeDate || sp.key;
       const which = today === closeDay ? 2 : today === shiftDays(closeDay, -1) ? 1 : 0;
       if (!which || mins < SP_NUDGE_FROM || mins > SP_NUDGE_TO) continue;
+      /* Both routes called off (w2.176.0): nobody is asked to book. */
+      if (String(sp.status || "") === "Cancelled/declined") continue;
       const rules = await bookingRules(env);
       if (!rules.on) continue;
       const tag = "spbook|" + sp.key + "|" + which;
@@ -7619,7 +7671,10 @@ async function wakeSpecialPassengers(env) {
     if (once && once.meta && typeof once.meta.changes === "number" && once.meta.changes === 0) continue;
     const stops = pickupsAndArrivals(await nightStops(env, sp));
     const words = [];
+    const offRow = await getRotaRow(env, sp.key);
     for (const route of routeNames(stops)) {
+      /* A route called off (w2.176.0) has had its own words. */
+      if (routeCancelled(offRow, route)) continue;
       let r = 0;
       for (const s of stops.filter((x) => x.route === route && !x.arrival)) {
         r += await wake(env, await subsAtStop(env, sp.key, s.id), "morn|" + sp.key + "|" + route, { route, stop: s.stop });
@@ -7648,7 +7703,8 @@ async function specialNudgeWords(env, sub, key, which) {
   }
   const closeDay = sp.closeDate || sp.key, clock = String(sp.close || "18:00");
   if (Number(which) === 2) {
-    return { ok: true, tag: "book", url: "./", title: "Last chance to book for " + name,
+    /* Calm, as the Sunday's (w2.176.0, audit 27 Dec 2026): not "Last chance". */
+    return { ok: true, tag: "book", url: "./", title: "Book your seat(s) for " + name,
              body: "Bookings close at " + clock + " today." };
   }
   return { ok: true, tag: "book", url: "./", title: "Book your seat(s) for " + name + ", " + shortDay(sp.key),
@@ -8894,7 +8950,11 @@ function sentTitle(tag, driver, where) {
   }
   const route = (where && where.route) || "";
   const pre = (t) => (route ? route + ": " : "") + t;
-  if (k === "off") return pre(p[1] === londonKey(new Date()) ? "No bus today" : "No bus on Sunday");
+  if (k === "off") {
+    const sp = specialFor(p[1] || "");
+    if (sp) return pre(p[1] === londonKey(new Date()) ? "No bus tonight" : "No bus for " + String(sp.name || ""));
+    return pre(p[1] === londonKey(new Date()) ? "No bus today" : "No bus on Sunday");
+  }
   if (k === "late") return pre("No word yet that the bus has left Church");
   if (k === "left") return pre("The bus has left Church");
   if (k === "next") return pre("Be at your stop");
@@ -8906,7 +8966,7 @@ function sentTitle(tag, driver, where) {
   if (k === "book") return "Book your seat(s) for Sunday";
   if (k === "spbook") {
     const sp = specialList().find((x) => x && x.key === p[1]) || null;
-    return (p[2] === "2" ? "Last chance to book for " : "Book your seat(s) for ") + ((sp && sp.name) || shortDay(p[1] || ""));
+    return "Book your seat(s) for " + ((sp && sp.name) || shortDay(p[1] || ""));
   }
   if (k === "booked") return "You are booked for Sunday";
   /* Audit 30 Nov 2026 (Asim): the seats and the Sunday, not "Passenger alert". */
@@ -9613,6 +9673,18 @@ async function pushWhat(env, endpoint, opts) {
                  body: ((st && st.stop) || row.stop) + (st && st.time ? ", " + st.time : "") + "." };
       }
     } catch (e) { /* the ordinary answer, below */ }
+  }
+
+  /* A special service's route called off (w2.176.0): that night's words,
+     whatever day it is read on. */
+  {
+    const bits = String(sub.last || "").split("|");
+    if (bits[0] === "off" && specialFor(bits[1] || "")) {
+      try {
+        const w = await specialOffWords(env, sub, bits[1], bits[2]);
+        if (w) return w;
+      } catch (e) { /* the ordinary answer, below */ }
+    }
   }
 
   let p = null;
@@ -16323,7 +16395,7 @@ function specialView(sp, now) {
   const shut = specialCloseAt(sp);
   return { id: sp.id, name: sp.name, date: sp.key, church: sp.church, closeDate: sp.closeDate || sp.key, close: sp.close,
            openAt: Number(sp.openAt) || 0, open: open, closed: !!(shut && t > shut.getTime()),
-           north: sp.north || "", south: sp.south || "", stops: (sp.stops || []).slice() };
+           north: sp.north || "", south: sp.south || "", status: String(sp.status || ""), stops: (sp.stops || []).slice() };
 }
 async function specialsForCoord(env) {
   const t = Date.now();
@@ -16436,6 +16508,47 @@ async function actSpecial(env, me, act) {
     if (n) return { ok: false, error: n + (n === 1 ? " seat is" : " seats are") + " booked. Cancel them first." };
     list.splice(list.indexOf(had), 1);
     return put(had.name + ", " + shortDay(had.key) + ", taken off.", had.key);
+  }
+  /* NORTH OFF / SOUTH OFF (w2.176.0, audit 27 Dec 2026, Asim: yes). The
+     same four as a Sunday's: on, North, South, all. Passengers booked on a
+     route called off are told by the sweep (wakeSpecialOff); its named
+     driver is told here, and told again if it runs after all. */
+  if (op === "status") {
+    if (!had) return { ok: false, error: "Choose a special service." };
+    const mode = String(act.mode || "");
+    const want = { on: "", North: "North cancelled", South: "South cancelled", all: "Cancelled/declined" }[mode];
+    if (want === undefined) return { ok: false, error: "unknown status" };
+    const was = String(had.status || "");
+    if (want === was) return { ok: false, error: "No change." };
+    const offOf = (st) => ["North", "South"].filter((rt) => routeCancelled({ status: st }, rt));
+    const before = offOf(was), after = offOf(want);
+    let started = null;
+    for (const rt of after) {
+      if (before.indexOf(rt) !== -1) continue;
+      try { const t = await tripState(env, had.key, rt); if (t && t.started && !t.ended) started = rt; } catch (e) {}
+    }
+    if (started) return { ok: false, error: "The " + started + " run has started. End it first." };
+    had.status = want;
+    had.statusAt = t;
+    const words = had.name + ", " + shortDay(had.key) + ": " +
+      (!want ? "both routes running." : want === "Cancelled/declined" ? "both routes called off." : after[0] + " called off." +
+       (before.length ? " " + (after[0] === "North" ? "South" : "North") + " runs." : ""));
+    const r = put(words, had.key);
+    r.after = async () => {
+      try {
+        const tell = [];
+        for (const rt of ["North", "South"]) {
+          const name = rt === "North" ? had.north : had.south;
+          if (!name) continue;
+          const nowOff = after.indexOf(rt) !== -1, wasOff = before.indexOf(rt) !== -1;
+          if (nowOff && !wasOff) tell.push({ name, title: "Not running: " + had.name, body: shortDay(had.key) + ", " + rt + "." });
+          if (!nowOff && wasOff) tell.push({ name, title: "You are driving: " + had.name, body: shortDay(had.key) + ", " + rt + "." });
+        }
+        if (tell.length) await tellDriversEach(env, me, tell, "spoff", false, true);
+      } catch (e) {}
+      return 0;
+    };
+    return r;
   }
   if (op === "addstop") {
     if (!had) return { ok: false, error: "Choose a special service." };

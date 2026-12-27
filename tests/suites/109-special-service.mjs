@@ -421,7 +421,7 @@ export default async function (root) {
       await W.wakeSpecialPassengers(env);
       a.eq(last("https://push.example/p2"), "spbook|" + SP + "|2");
       const w = await W.pushWhat(env, "https://push.example/p2");
-      a.eq(w.title, "Last chance to book for Crossover");
+      a.eq(w.title, "Book your seat(s) for Crossover", "calm, as the Sunday's");
       a.eq(w.body, "Bookings close at 18:00 today.");
     });
     await atTime("2026-12-31T17:59:00Z", () => W.wakeSpecialPassengers(env));
@@ -436,6 +436,50 @@ export default async function (root) {
     await db.prepare("UPDATE push_subs SET last=''").run();
     await atTime("2026-12-31T18:10:00Z", () => W.wakeSpecialPassengers(env));
     a.eq(last("https://push.example/p1"), "", "once");
+  });
+
+  s.test("North off on the Crossover (w2.176.0): its passengers told once, no Your bus tonight, no new seats; South untouched; back on", async (a) => {
+    let env, db;
+    await atTime(NOW, async () => {
+      ({ db, env } = await fresh());
+      await J(await book(env, { date: SP, stopId: "N03", seats: 1 }));
+      const pid = await W.passengerId(env, W.normalisePhone("07700 900111"));
+      await db.prepare("INSERT INTO push_subs (endpoint, role, ref, pid, made) VALUES ('https://push.example/p1','passenger','dev1',?,?)").bind(pid, Date.now()).run();
+      const bad = await act(env, { kind: "special", op: "status", sid: "sp1", mode: "East" });
+      a.ok(!bad.ok, "an unknown mode is refused");
+      const off = await act(env, { kind: "special", op: "status", sid: "sp1", mode: "North" });
+      a.ok(off.ok, JSON.stringify(off));
+      await W.loadSpecials(env);
+      a.eq(W.specialList()[0].status, "North cancelled");
+      a.ok(W.routeCancelled(await W.getRotaRow(env, SP), "North"), "North off on the night's row");
+      a.ok(!W.routeCancelled(await W.getRotaRow(env, SP), "South"), "South runs");
+      const load = await J(await coord(env, { op: "load" }));
+      a.eq(load.specials[0].status, "North cancelled", "the Coordinator App reads it");
+      const again = await J(await book(env, { ref: "dev9", phone: "07700 900999", date: SP, stopId: "N04", seats: 1 }));
+      a.ok(!again.ok, "no new seat on North");
+      a.eq(again.error, "The North bus is not running for Crossover.");
+    });
+    const last = (e) => db._one("SELECT last FROM push_subs WHERE endpoint='" + e + "'").last;
+    await atTime("2026-12-28T10:00:00Z", async () => {
+      await W.loadSpecials(env);
+      await W.wakeCancelled(env);
+      a.eq(last("https://push.example/p1"), "off|" + SP + "|North", "told the day it is called off");
+      const w = await W.pushWhat(env, "https://push.example/p1");
+      a.eq(w.title, "No bus to " + (await W.getStops(env, SP)).find((x) => x.id === "N03").stop + " on Thu 31 Dec");
+      a.eq(w.body, "The North bus is not running for Crossover.");
+    });
+    await db.prepare("UPDATE push_subs SET last=''").run();
+    await atTime("2026-12-28T10:05:00Z", async () => { await W.loadSpecials(env); await W.wakeCancelled(env); });
+    a.eq(last("https://push.example/p1"), "", "once");
+    await atTime("2026-12-31T18:00:30Z", async () => { await W.loadSpecials(env); await W.wakeSpecialPassengers(env); });
+    a.eq(last("https://push.example/p1"), "", "no Your bus tonight on an off route");
+    await atTime("2026-12-28T11:00:00Z", async () => {
+      await W.loadSpecials(env);
+      const on = await act(env, { kind: "special", op: "status", sid: "sp1", mode: "on" });
+      a.ok(on.ok, JSON.stringify(on));
+      await W.loadSpecials(env);
+      a.ok(!W.routeCancelled(await W.getRotaRow(env, SP), "North"), "back on");
+    });
   });
 
   s.test("a seat booked for someone by a coordinator on the night is said as booked, after its Sunday has gone by", async (a) => {
