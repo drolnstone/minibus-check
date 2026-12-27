@@ -1449,7 +1449,8 @@ if (want("C30g")) {
   const p = await page(env);
   await p.signIn(PIN);
   const cards = (runs, at) => p.pg.evaluate((o) => {
-    D.londonToday = D.today; D.open = o.next; D.runs = o.runs;
+    /* The Sunday's card alone: no special service stacked in front (v1.255.0). */
+    D.londonToday = D.today; D.open = o.next; D.runs = o.runs; D.specials = [];
     const realHhmm = hhmm; hhmm = function(){ return o.at; };
     paintHome();
     hhmm = realHhmm;
@@ -1635,6 +1636,8 @@ if (want("C36")) {
   try {
     const menu = await p.text("#homeBody .menu");
     const rotaItem = await p.pg.$$eval('#homeBody .menu [data-go="rota"]', (x) => x.length);
+    /* With a special service stacked in front (v1.255.0), the Sunday's edge brings it forward first. */
+    if (await p.pg.$('#homeBody .peek[data-front="sun"]')) { await p.pg.click('#homeBody .peek[data-front="sun"]'); await p.wait(300); }
     const cue = await p.text("#homeBody .sun .sun-cue");
     await p.pg.click("#homeBody .sun");
     await p.wait(500);
@@ -1646,7 +1649,7 @@ if (want("C36")) {
     const third = await screenIs(p);
     await p.shot("C36-rota-way");
     check("C36", "the Sunday card opens the Sunday; Back (\"Rota\") is the Rota list, then (\"Home\") home; a Rota line, and What has been done",
-          rotaItem === 1 && backSays1 === "Rota" && backSays2 === "Home" && /^Rota › Bookings/.test(menu) && /Rota/i.test(cue) && first === "s-sunday" && (firstTitle === "Rota" || firstTitle === "Today") && second === "s-rota" &&
+          rotaItem === 1 && backSays1 === "Rota" && backSays2 === "Home" && /^Rota › Bookings/.test(menu) && /Open/.test(cue) && first === "s-sunday" && (firstTitle === "Sunday" || firstTitle === "Today") && second === "s-rota" &&
           list > 2 && third === "s-home" && /What has been done/.test(menu) && !/What I have done/.test(menu) && !p.errs.length,
           JSON.stringify({ rotaItem, backSays1, backSays2, cue, first, firstTitle, second, list, third, menu, errors: p.errs }));
   } catch (e) { stopped("C36", e); }
@@ -2844,7 +2847,7 @@ if (want("C66")) {
           onStops === 0 && btn === "Move to South" && msg === "Message" && /^About \d\d:\d\d\./.test(calc) && range === "From 10:32 to 10:36." &&
           refused.bad && refused.t === "Pick a time from 10:32 to 10:36." &&
           south.indexOf("N01") === south.indexOf("S03") + 1 && /Stops moved/.test(card) && /Put back/.test(card) &&
-          (title === "Today" || title === "Rota") && north.indexOf("N01") !== -1 && !wide && !p.errs.length,
+          (title === "Today" || title === "Sunday") && north.indexOf("N01") !== -1 && !wide && !p.errs.length,
           JSON.stringify({ onStops, btn, msg, calc, range, refused, south, north, title, wide, errs: p.errs }));
   } catch (e) { stopped("C66", e); }
   await p.ctx.close();
@@ -3018,9 +3021,12 @@ if (want("C71")) {
     await p.shot("C71a-new-special");
     await p.go();
     await p.wait(600);
-    const vig = () => p.pg.$$eval("#specialBody .card", (cs) => cs.map((c) => c.textContent)).then((l) => l.find((t) => /Vigil/.test(t)) || "");
+    /* From v1.256.0 the list holds each one's card, and the card opens its own page. */
+    await p.pg.click('#specialBody .sun:has-text("Vigil")');
+    await p.wait(500);
+    const vig = () => p.text("#specialBody");
     const card = await vig();
-    await p.pg.click('#specialBody .card:has-text("Vigil") [data-do="spstop"]');
+    await p.pg.click('#specialBody [data-do="spstop"]');
     await p.wait(300);
     await p.pg.fill("#ssName", "Tesco Old Swan");
     await p.go();
@@ -3028,7 +3034,7 @@ if (want("C71")) {
     const card2 = await vig();
     await p.shot("C71-special-card");
     check("C71", "Special service: made with date, Church time and close; a stop for that night shows on its card",
-          /Special service/.test(onMenu) && /At Church 21:55/.test(card) && /Bookings open, close/.test(card) &&
+          /Special service/.test(onMenu) && /At Church 21:55/.test(card) && /Bookings close/.test(card) &&
           /Tesco Old Swan/.test(card2) && !p.errs.length, JSON.stringify({ onMenu, card, card2, errs: p.errs }).slice(0, 900));
   } catch (e) { stopped("C71", e); }
   await p.ctx.close();
@@ -3050,12 +3056,55 @@ if (want("C72")) {
     await p.wait(300);
     const f2 = await front(), k2 = await peeks();
     await p.shot("C72b-stack-swapped");
-    const spFront = /Special service/.test(f1);
+    const spFront = /Crossover/.test(f1);
     check("C72", "first screen: the Crossover's card stacked with the Sunday's, one in front, a tap on the other's edge brings it forward",
-          f1 && k1.length === 1 && f2 && k2.length === 1 && /Special service/.test(f2) !== spFront &&
+          f1 && k1.length === 1 && f2 && k2.length === 1 && /Crossover/.test(f2) !== spFront &&
           /No driver yet/.test(spFront ? f1 : f2) && !p.errs.length,
           JSON.stringify({ f1, k1, f2, k2, errs: p.errs }).slice(0, 900));
   } catch (e) { stopped("C72", e); }
+  await p.ctx.close();
+}
+
+/* C73 — One day, one page (v1.256.0, Asim, 27 Dec 2026): the Sunday card
+   and the Crossover card open pages laid out alike: the day, a wide
+   Bookings at the top, North and South blocks, the day's own controls under. */
+if (want("C73")) {
+  const w73 = await world();
+  const p = await page(w73.env);
+  try {
+    await p.signIn(PIN);
+    const look = async () => p.pg.evaluate(() => {
+      const s = document.querySelector(".screen.is-on"), body = s && s.querySelector("[id$=Body]");
+      const firstBtn = body && body.querySelector("button");
+      return { screen: s && s.id, title: document.querySelector("#barTitle").textContent,
+               h1: (body.querySelector("h1") || {}).textContent || "",
+               top: firstBtn ? firstBtn.textContent + "|" + (firstBtn.getAttribute("data-go") || "") : "",
+               routes: Array.prototype.map.call(body.querySelectorAll(".route-card h3"), (h) => h.textContent),
+               text: body.textContent };
+    });
+    const card = (sp) => p.pg.click(sp ? "#homeBody .stack .sun, #homeBody .stack .peek" : "#homeBody .sun");
+    /* The Crossover is in front; its card opens its page. */
+    await p.pg.click('#homeBody .stack > .sun');
+    await p.wait(600);
+    const a = await look();
+    await p.shot("C73a-crossover-page");
+    await back(p);
+    await p.pg.click("#homeBody .stack .peek");
+    await p.wait(300);
+    await p.pg.click('#homeBody .stack > .sun');
+    await p.wait(600);
+    const b = await look();
+    await p.shot("C73b-sunday-page");
+    const sunFirst = /Crossover/.test(a.title);
+    const sp = sunFirst ? a : b, su = sunFirst ? b : a;
+    check("C73", "Sunday and Crossover cards open alike: the day, a wide Bookings at the top, North and South, the day's own controls under",
+          sp.screen === "s-special" && sp.title === "Crossover" && /^Bookings\|bookings\//.test(sp.top) &&
+          sp.routes.join() === "North,South" && /Add a stop/.test(sp.text) && /Take off/.test(sp.text) &&
+          su.screen === "s-sunday" && (su.title === "Sunday" || su.title === "Today") && /^Bookings\|bookings\//.test(su.top) &&
+          /^North/.test(su.routes[0] || "") && /Both running/.test(su.text) &&
+          su.text.indexOf("Both running") > su.text.indexOf("South") && !p.errs.length,
+          JSON.stringify({ a: Object.assign({}, a, { text: a.text.slice(0, 300) }), b: Object.assign({}, b, { text: b.text.slice(0, 300) }), errs: p.errs }).slice(0, 1400));
+  } catch (e) { stopped("C73", e); }
   await p.ctx.close();
 }
 
