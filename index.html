@@ -1939,7 +1939,7 @@ var QKEY = "fleet.queue.v1";
    whoever is debugging off after the wrong thing entirely. If these three
    ever disagree again, the highest one is the truth and the others were
    forgotten. */
-var APP_VERSION = "v1.251.0";
+var APP_VERSION = "v1.252.0";
 /* How often an open screen asks the live server again (v1.201.0, Asim
    6 Dec 2026: every app as live as it can be). */
 var POLL_LIVE_MS = 5000;
@@ -6122,7 +6122,7 @@ function tripQueue(ev, hold){
   if(ev.trip   === undefined) ev.trip   = trip.id    || "";
   if(ev.reg    === undefined) ev.reg    = trip.reg   || "";
   if(ev.driver === undefined) ev.driver = st.driver  || "";
-  if(ev.sunday === undefined) ev.sunday = rotaKey(rotaBaseSunday(0));
+  if(ev.sunday === undefined) ev.sunday = runDayKey();
   /* Its own name in the queue, so a send takes off exactly what it sent. */
   if(ev.qid === undefined) ev.qid = Date.now().toString(36)+Math.random().toString(36).slice(2,8);
   var q=tripLoadQ(); q.push(ev); tripSaveQ(q);
@@ -6167,7 +6167,7 @@ function tripFlush(){
     headers:{"Content-Type":"text/plain;charset=utf-8"},
     body: JSON.stringify({ token: CFG.token||"", action:"trip", key: key, trip:{
       trip: runId,
-      sunday: head.sunday || rotaKey(rotaBaseSunday(0)),
+      sunday: head.sunday || runDayKey(),
       route: rt,
       reg: head.reg || trip.reg || "",
       driver: head.driver || st.driver || "",
@@ -6322,7 +6322,7 @@ function tripAutoArrive(p){
 /* Every booked stop on this phone's run is marked. Without today's numbers
    nobody is known to be booked, so the fence works as it always did. */
 function tripAllMarked(){
-  if(!trip.route || !rotaStopCountsFor || rotaStopCountsFor!==rotaKey(rotaBaseSunday(0))) return true;
+  if(!trip.route || !rotaStopCountsFor || rotaStopCountsFor!==runDayKey()) return true;
   var ok = true;
   (rotaStops||[]).forEach(function(s){
     if(s.route===trip.route && !s.arrival && (rotaStopCounts[s.id]||0) > 0 &&
@@ -6533,6 +6533,8 @@ function tripMoving(){
    the cover path below can ask the same question without answering it. */
 function tripRostered(me, route){
   if(!me) return false;
+  var sp=spRunning();
+  if(sp) return sameName(me, route==="South" ? sp.south : sp.north);
   var d=rotaBaseSunday(0), row=rotaRowFor(rotaKey(d));
   if(route==="South"){
     var sP=(row&&row.primary2)||rotaSeedSecondary(d), sA=(row&&row.actual2)||sP;
@@ -6646,7 +6648,7 @@ function dwLoad(){
 }
 function dwSave(stopId){
   try{
-    if(stopId) localStorage.setItem(DW_KEY, JSON.stringify({ date:rotaKey(rotaBaseSunday(0)), stopId:stopId }));
+    if(stopId) localStorage.setItem(DW_KEY, JSON.stringify({ date:runDayKey(), stopId:stopId }));
     else localStorage.removeItem(DW_KEY);
   }catch(e){}
 }
@@ -6654,7 +6656,7 @@ function dwSave(stopId){
    while it is still on the timetable. */
 function dwStopNow(){
   var w = dwLoad();
-  if(!w || w.date !== rotaKey(rotaBaseSunday(0))) return null;
+  if(!w || w.date !== runDayKey()) return null;
   var hit = null;
   (rotaStops||[]).forEach(function(s){ if(s.id===w.stopId && !s.arrival && !s.depart) hit = s; });
   return hit;
@@ -8873,6 +8875,8 @@ function rotaMyRoute(){
      to him can be on the other route. */
   if(boardMyRun.route && boardMyRun.day===new Date().toDateString() && sameName(boardMyRun.who, me))
     return boardMyRun.route;
+  var sp=spRunning();
+  if(sp) return sameName(sp.south,me) ? "South" : sameName(sp.north,me) ? "North" : null;
   var d=rotaBaseSunday(0), row=rotaRowFor(rotaKey(d));
   var nPrimary=(row&&row.primary)||rotaSeedPrimary(d);
   var nActual=(row&&row.actual)||nPrimary;
@@ -10621,6 +10625,18 @@ function aheadPaint(){
    the time at each, who is booked, Call passenger, Bus home. */
 var SPECIALS_D = (function(){ try{ return JSON.parse(localStorage.getItem("drv.specials.v1")||"[]")||[]; }catch(e){ return []; } })();
 var spList = null;
+/* THE SPECIAL SERVICE'S NIGHT (v1.252.0, Asim 27 Dec 2026: the Crossover
+   runs live, like a Sunday). From 12:00 on its day until 06:00 the next
+   morning, the run on this phone is that night's: its date on every tap,
+   and its named drivers in place of the rota. The server's run day agrees. */
+function spRunning(){
+  var now=new Date(tripNow()), today=rotaKey(now), h=now.getHours();
+  var y=new Date(now.getTime()); y.setDate(y.getDate()-1); var yest=rotaKey(y);
+  return (SPECIALS_D||[]).filter(function(x){
+    return x && ((x.date===today && h>=12) || (x.date===yest && h<6));
+  })[0] || null;
+}
+function runDayKey(){ var sp=spRunning(); return sp ? sp.date : rotaKey(rotaBaseSunday(0)); }
 function mySpecial(){
   if(!st || !st.driver || !st.driver.trim()) return null;
   var today = rotaKey(new Date());

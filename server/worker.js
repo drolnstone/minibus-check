@@ -24,7 +24,7 @@
    which backend served a page without opening anything.
    ========================================================================== */
 
-const SCRIPT_VERSION = "w2.169.0";
+const SCRIPT_VERSION = "w2.170.0";
 
 /* THE SHEET'S OWN VERSION, so both apps can print all three numbers on one
    line and nobody has to open the spreadsheet to find the third.
@@ -1716,7 +1716,7 @@ function json(obj, status) {
    that Sunday alone laid over it (stopMovesOn). getStopsRaw is the Bus
    Stops tab with nothing laid over. */
 async function getStops(env, key, opt) {
-  const k = key || runSunday();
+  const k = key || runDay();
   let list = await getStopsRaw(env);
   let moves = [];
   try { moves = await stopMovesOn(env, k); } catch (e) { moves = []; }
@@ -1904,6 +1904,11 @@ async function getBuses(env) {
 }
 
 async function getRotaRow(env, key) {
+  /* A special service's night (w2.170.0): its own drivers, named on its
+     card, and no bus of its own, so each route takes the usual one. */
+  const sp = specialList().find((s) => s && s.key === key);
+  if (sp) return { sunday: key, north: String(sp.north || ""), north_cover: "", north_bus: "",
+                   south: String(sp.south || ""), south_cover: "", south_bus: "", status: "", notes: sp.name || "" };
   return await env.DB.prepare(
     "SELECT * FROM rota WHERE sunday = ?").bind(key).first();
 }
@@ -2020,6 +2025,22 @@ function cutoffWords() {
 /* The Sunday being DRIVEN. Today if today is Sunday, otherwise the next one.
    Not the same as the one the booking page is offering — see busCurrentSunday. */
 const runSunday = () => sundayKeyOf(new Date());
+/* THE RUN DAY (w2.170.0, Asim, 27 Dec 2026: the Crossover runs live, like a
+   Sunday). From 12:00 on a special service's own day until 06:00 the next
+   morning, the run the apps follow is that service's, not the coming
+   Sunday's. Only the run reads this: bookings, the rota and every Sunday
+   window still read runSunday(), so a Sunday is never touched by it. */
+function specialRunning(t) {
+  const at = t || new Date().getTime();
+  return specialList().find((s) => s && s.key && at >= (Number(s.openAt) || 0) &&
+    at >= londonMoment(s.key, "12:00").getTime() && !specialOver(s, at)) || null;
+}
+const runDay = () => { const s = specialRunning(); return s ? s.key : runSunday(); };
+/* Today is a run day: a Sunday, or a special service's night. */
+function serviceDay(t) {
+  const at = t || new Date().getTime();
+  return londonParts(new Date(at)).dow === 0 || !!specialRunning(at);
+}
 
 async function liveBookings(env, key) {
   const { results } = await env.DB.prepare(
@@ -2343,7 +2364,7 @@ async function routeOver(env, key, route, stops) {
    Filed through handleTrip, in the driver's name, so the end row is shaped
    like every other; its Status says the server closed it. */
 async function closeFinishedRuns(env) {
-  const key = runSunday();
+  const key = runDay();
   const stops = pickupsAndArrivals(await getStops(env));
   let n = 0;
   for (const route of routeNames(stops)) {
@@ -2438,8 +2459,8 @@ async function churchUnanswered(env, key, route, all, state) {
 
 async function wakeChurchAsk(env) {
   const now = Date.now();
-  if (londonParts(new Date(now)).dow !== 0) return 0;
-  const key = runSunday();
+  if (!serviceDay(now)) return 0;
+  const key = runDay();
   const all = await getStops(env);
   let n = 0;
   for (const route of routeNames(pickupsAndArrivals(all))) {
@@ -2487,8 +2508,8 @@ const APP_HIDDEN_MAX = 3;
 
 async function wakeAppHidden(env) {
   const now = Date.now();
-  if (londonParts(new Date(now)).dow !== 0) return 0;
-  const key = runSunday();
+  if (!serviceDay(now)) return 0;
+  const key = runDay();
   const all = await getStops(env);
   let n = 0;
   for (const route of routeNames(pickupsAndArrivals(all))) {
@@ -2577,8 +2598,8 @@ async function handedWords(env, key, route, driver, all) {
 const RUN_ENDED_TELL_MS = 30 * 60000;
 async function wakeRunEnded(env) {
   const now = new Date();
-  if (londonParts(now).dow !== 0) return 0;
-  const key = londonKey(now);
+  if (!serviceDay(now.getTime())) return 0;
+  const key = londonParts(now).dow === 0 ? londonKey(now) : runDay();
   const stops = pickupsAndArrivals(await getStops(env));
   let n = 0;
   for (const route of routeNames(stops)) {
@@ -2611,7 +2632,7 @@ async function wakeRunEnded(env) {
    its checks and never started, South ran and tapped End, and South's last
    tap rolled the page for North's passengers, some still at a kerb. */
 async function runComplete(env, stops, rows) {
-  const key = runSunday();
+  const key = runDay();
   if (!bookingsClosed(key)) return false;
 
   const backstop = londonMoment(key, p2(RUN_BACKSTOP_HOUR) + ":" + p2(RUN_BACKSTOP_MIN));
@@ -2792,7 +2813,7 @@ async function busPayload(env, keyIn, ref, pid) {
   }
   /* That Sunday's own timetable: a stop moved for one Sunday is moved on
      that Sunday's page alone. */
-  if (key !== runSunday()) { all = await getStops(env, key); stops = pickupsAndArrivals(all); }
+  if (key !== runDay()) { all = await getStops(env, key); stops = pickupsAndArrivals(all); }
   if (!busDateAllowed(key)) {
     return { ok: false, error: "That link is out of date." };
   }
@@ -2853,6 +2874,7 @@ async function busPayload(env, keyIn, ref, pid) {
     mine: mine ? { stopId: mine.stopId, seats: mine.seats,
                    home: specialFor(key) ? (await specialHomes(env, key))[String(mine.row)] : undefined } : null,
     homeAsk: !!specialFor(key),
+    runDay: runDay(),
     stopGone,
     seats,
     trip2,
@@ -2896,7 +2918,7 @@ async function driverForPassenger(env, key, stops, mine) {
 }
 
 async function tripPayload(env, ref, want, askedStop, pid, viewRoute) {
-  const key = runSunday();
+  const key = runDay();
   const all = await getStops(env);
   const stops = pickupsAndArrivals(all);
 
@@ -3263,7 +3285,7 @@ async function churchLine(env, key, all, route, state) {
    reminders ask for the real run, because a test run is nobody's to be
    reminded about. */
 async function tripDriverPayload(env, route) {
-  const key = runSunday();
+  const key = runDay();
   const rt = String(route || "").trim() || "North";
   const all = await getStops(env);
   const state = await tripState(env, key, rt);
@@ -3500,7 +3522,7 @@ async function handleHandAsk(env, body) {
   const who = String((body && body.driver) || "").trim();
   const sure = await driverSureOf(env, who, body && body.key, false);
   if (!sure) return { ok: false, error: "pin" };
-  const key = runSunday();
+  const key = runDay();
   const all = await getStops(env);
   const run = await handableRun(env, key, who, all);
   if (!run || run.route !== String((body && body.route) || "")) return { ok: false, error: "Nothing to hand over." };
@@ -3567,7 +3589,7 @@ async function runPhoneTake(env, trip, phone, now, mayTake) {
    that is still talking. For the sign-in. */
 async function runOnOtherPhone(env, name, phone) {
   if (!phone) return false;
-  const key = runSunday();
+  const key = runDay();
   const stops = pickupsAndArrivals(await getStops(env));
   for (const rt of routeNames(stops)) {
     const s = await tripState(env, key, rt);
@@ -3583,7 +3605,7 @@ async function runOnOtherPhone(env, name, phone) {
 /* Which bus every OTHER route currently has out. Runs in progress only: a
    route that has finished tells you nothing about which bus is standing free. */
 async function runningRegs(env, exceptRoute, stops) {
-  const key = runSunday();
+  const key = runDay();
   const out = {};
   for (const rt of routeNames(stops)) {
     if (rt === exceptRoute) continue;
@@ -3664,7 +3686,7 @@ async function checksToday(env) {
 async function boardPayload(env, route, phone, driver, fix, ctx, keyIn) {
   const r = String(route || "").trim() || "North";
   const out = { ok: true };
-  const key = runSunday();
+  const key = runDay();
 
   const all = await getStops(env);
   const stops = pickupsAndArrivals(all);
@@ -3846,7 +3868,7 @@ async function handleBooking(env, b) {
   if (!busDateAllowed(key)) {
     return json({ ok: false, error: "That link is out of date." });
   }
-  if (key !== runSunday()) { all = await getStops(env, key); stops = pickupsAndArrivals(all); }
+  if (key !== runDay()) { all = await getStops(env, key); stops = pickupsAndArrivals(all); }
 
   const ref = String(b.ref || "").replace(/[^A-Za-z0-9]/g, "").substring(0, 32);
   const phone = normalisePhone(b.phone);
@@ -3879,7 +3901,7 @@ async function handleBooking(env, b) {
       return json({ ok: false, error: "Bookings for that Sunday have closed. Reopen the page for the next one." });
     }
     const rowsNow = await liveBookings(env, key);
-    if (key !== runSunday() || (await runComplete(env, stops, rowsNow))) {
+    if (key !== runDay() || (await runComplete(env, stops, rowsNow))) {
       return json({ ok: false, error: "That Sunday is over. Reopen the page for the next one." });
     }
     late = true;
@@ -4156,7 +4178,7 @@ async function subsFollow(env, ref, pid) {
 async function handleTrip(env, payload) {
   if (!payload) return json({ ok: false, error: "no trip data" });
 
-  const key = anyToKey(payload.sunday) || runSunday();
+  const key = anyToKey(payload.sunday) || runDay();
   /* Never a "~" route (w2.139.0, Asim, 20 Dec 2026): the Driver App showed
      "North~2" as a tab with Start trip on it, which would have opened a run
      no alert or Trip 1/Trip 2 test ever reads. A run is always the route's. */
@@ -4179,7 +4201,7 @@ async function handleTrip(env, payload) {
     if (had) reg = had.reg;
   }
 
-  const all = await getStops(env);
+  const all = await getStops(env, key);
   const stops = pickupsAndArrivals(all);
   const byId = {}; for (const s of stops) byId[s.id] = s;
   const depart = departStopFor(all, route);
@@ -5077,6 +5099,16 @@ async function cachedRota(env, from, weeks) {
   try {
     if (Array.isArray(out.stops)) out.stops = await applyDayPlansFor(env, runSunday(), out.stops);
   } catch (e) { /* the shelf as it stands */ }
+  /* A special service's night (w2.170.0): the driver's timetable is that
+     night's, its times and its own stops, and runDay says which. */
+  try {
+    const sp = specialRunning();
+    if (sp && Array.isArray(out.stops)) {
+      const raw = Array.isArray(c.payload.stops) ? c.payload.stops : out.stops;
+      out.stops = specialTimes(raw, sp);
+      out.runDay = sp.key;
+    }
+  } catch (e) { /* the shelf as it stands */ }
   out.from = want;
   out.weeks = n;
 
@@ -5125,7 +5157,7 @@ async function cachedRota(env, from, weeks) {
      now, so the counts can be read live — which makes them fresher here than
      they were on the spreadsheet, where they were as old as the payload. */
   try {
-    const key  = runSunday();
+    const key  = runDay();
     const rows = await liveBookings(env, key);
     out.stopCounts = bookingCounts(rows);
     out.stopCountsFor = key;
@@ -5163,7 +5195,7 @@ async function cachedLast(env) {
   try {
     const all    = await getStops(env);
     const stops  = pickupsAndArrivals(all);
-    const key    = runSunday();
+    const key    = runDay();
     const rows   = await liveBookings(env, key);
     const buses  = await getBuses(env);
     const rotaRow = await getRotaRow(env, key);
@@ -7039,7 +7071,7 @@ async function subsAtStop(env, key, stopId) {
    Tagged per route per Sunday, so marking the Rota, changing your mind, and
    marking it again does not buzz the same pocket twice. */
 async function wakeCancelled(env) {
-  const key = runSunday();
+  const key = runDay();
   const all = await getStops(env);
   const stops = pickupsAndArrivals(all);
 
@@ -7094,7 +7126,7 @@ function lateBody(due, driver, phones) {
 }
 
 async function wakeNotLeft(env) {
-  const key = runSunday();
+  const key = runDay();
   const all = await getStops(env);
   const stops = pickupsAndArrivals(all);
   let rotaRow = null;
@@ -9126,7 +9158,7 @@ async function pushWhat(env, endpoint, opts) {
   }
 
   if (sub.role === "driver") {
-    const key = runSunday();
+    const key = runDay();
 
     let all = [];
     try { all = await getStops(env); } catch (e) {}
@@ -9509,7 +9541,7 @@ async function pushWhat(env, endpoint, opts) {
      See wakeNotLeft for why the words go no further than that. */
   if (!p.started && p.route) {
     let dueAt = null;
-    try { dueAt = notLeftDue(await getStops(env), runSunday(), p.route, Date.now()); } catch (e) {}
+    try { dueAt = notLeftDue(await getStops(env), runDay(), p.route, Date.now()); } catch (e) {}
     if (dueAt) {
       return { ok: true, tag: "bus", url: "./",
                title: "No word yet that your bus has left Church",
@@ -10046,7 +10078,7 @@ async function handleStopPeople(env, body) {
     if (!gate.ok) return json({ ok: false, error: "bad pin" });
   }
 
-  const key = runSunday();
+  const key = runDay();
   const state = await tripState(env, key, route);
   /* Before Start trip too, from w2.130.0 (Asim, 13 Dec 2026: the driver
      rings his passengers in advance): the coming Sunday's rota driver on
@@ -10394,7 +10426,7 @@ async function handleEndRun(env, body) {
     return json({ ok: false, error: "not authorised" });
   }
 
-  const key = runSunday();
+  const key = runDay();
   let open = null;
   try { open = await tripState(env, key, route); } catch (err) {}
   if (!open || !open.started) return json({ ok: false, error: "no run" });
@@ -14686,7 +14718,7 @@ async function coordBookings(env, me, sundayIn) {
 
 /* The run record for one Sunday, stop by stop, with what can be put right. */
 async function coordRuns(env, me, sundayIn) {
-  const today = runSunday();
+  const today = runDay();
   const earliest = keyAddWeeks(today, -FIX_WINDOW_WEEKS);
   const key = anyToKey(sundayIn) || londonKey(new Date());
   const out = { ok: true, sunday: key, earliest: earliest, routes: [], recent: [] };
