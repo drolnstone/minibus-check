@@ -8,7 +8,7 @@
 <meta name="apple-mobile-web-app-title" content="Coordinator App">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
-<!-- BUILD v1.244.0 · THE COORDINATOR'S APP.
+<!-- BUILD v1.245.0 · THE COORDINATOR'S APP.
 
      What the coordinator used to open the spreadsheet for, on his phone: the
      rota, rota requests, bookings, defects, each bus's dates and records (from
@@ -469,6 +469,7 @@ body.reopening #s-sign{visibility:hidden}
 .bk a{color:var(--info-deep);font-weight:600;text-decoration:none;white-space:nowrap}
 .bk .mini{min-height:34px;padding:0 9px;font-size:13px}
 .bk-acts{display:flex;gap:6px;flex:none}
+.bs-acts{display:flex;justify-content:flex-end;margin:4px 0 6px}.bs-acts .acts{display:flex;gap:6px;flex-wrap:wrap}
 .bs-more{display:block;width:100%;min-height:42px;margin-top:2px;padding:0;border-top:1px solid var(--hair);
   text-align:left;font-size:14px;font-weight:600;color:var(--muted)}
 .bs-more:active{color:var(--ink)}
@@ -908,7 +909,7 @@ button,.btn,a{-webkit-tap-highlight-color:transparent}
 
 /* Bump with APP_VERSION in index.html, CACHE in sw.js and the passenger
    page's two. One number for every page in the release. */
-var PAGE_VERSION = "v1.244.0";
+var PAGE_VERSION = "v1.245.0";
 
 var CFG = window.CONFIG || {};
 var LIVE = String(CFG.liveEndpoint || "").replace(/\/+$/, "");
@@ -1696,6 +1697,26 @@ function needs(){
   });
   var pend = ((D && D.requests) || []).filter(function(q){ return q.status === "Pending"; }).length;
   if(pend) out.push({ tone:"warn", text: pend === 1 ? "A rota request is waiting." : pend + " rota requests are waiting.", go:"requests" });
+  /* NOBODY DRIVING (v1.245.0, Asim, 27 Dec 2026): the coming Sunday's route
+     with no driver, or whose driver was let off with nobody covering; Cover
+     opens the driver list, free drivers first. */
+  (function(){
+    var key = D && D.today, r = key ? rowFor(key) : null;
+    if(!r || !parts(key) || daysTo(key) > 7) return;
+    var l = legs(r);
+    ["North","South"].forEach(function(rt){
+      if(isOff(r.status, rt)) return;
+      var g = l[rt];
+      if(g.cover) return;
+      if(!g.sched && rt === "South") return;
+      var down = g.sched && ((D && D.requests) || []).some(function(q){
+        return q.sunday === key && q.status === "Approved" && q.type !== "Request a swap" && !String(q.replacement || q.coverBy || "").trim() && same(q.driver, g.sched);
+      });
+      if(g.sched && !down) return;
+      out.push({ tone:"stop", text: rt + " needs a driver on " + shortDay(key) + ".", btn:"Cover",
+                 data:'data-do="driver" data-key="'+esc(key)+'" data-slot="'+rt.toLowerCase()+(g.sched ? 'Cover' : '')+'"' });
+    });
+  })();
   Object.keys((D && D.seats) || {}).forEach(function(key){
     Object.keys(D.seats[key]).forEach(function(rt){
       var s = D.seats[key][rt];
@@ -1974,6 +1995,13 @@ function paintSunday(key){
   var l = legs(r), past = key < D.today, seats = (D.seats && D.seats[key]) || {};
   var st = String(r.status || "");
   var mode = st === "Cancelled/declined" ? "all" : st === "North cancelled" ? "North" : st === "South cancelled" ? "South" : "on";
+  /* TODAY (v1.245.0, Asim, 27 Dec 2026): on the Sunday itself this page is
+     the one place for the morning: seats, booked stops with Move and
+     Message, the run with Hand over, End it and Run record. */
+  var today = key === calToday();
+  if(today) $("barTitle").textContent = "Today";
+  if(!past && (!BOOK.data || BOOK.sunday !== key) && BOOK.loading !== key) loadBookings(key);
+  var bkR = function(rt){ return BOOK.data && BOOK.sunday === key ? (BOOK.data.routes || []).filter(function(x){ return x.route === rt; })[0] : null; };
   var h = '<p class="eyebrow">Rota '+statusTag(st)+(r.coordPending ? ' <span class="tag info">To the sheet</span>' : '')+'</p>' +
           '<h1>'+esc(longDay(key))+'</h1>';
   if(!past) pendingFor(key).forEach(function(q){ h += reqCard(q, true); });
@@ -1996,13 +2024,31 @@ function paintSunday(key){
     h += '<div class="row"><span class="k">Bus</span><span class="v">'+(bus ? '<span class="plate">'+esc(bus)+'</span>'+(swapped ? ' <small>'+(run.hired ? 'hired' : 'replacement')+'</small>' : '') : '<span class="none">Not known</span>')+'</span>' + (swapped ? '' : btn("bus", "Change")) + '</div>';
     if(run && run.started && run.driver && (!run.ended || run.parkedOwed))
       h += '<div class="row"><span class="k">Run</span><span class="v">'+esc(run.driver)+' · '+(run.ended ? 'parked mileage to key' : 'on the road')+'</span>' +
-           '<span class="acts"><button class="mini" type="button" data-do="handover" data-key="'+esc(key)+'" data-route="'+rt+'">Hand over</button></span></div>';
+           '<span class="acts"><button class="mini" type="button" data-do="handover" data-key="'+esc(key)+'" data-route="'+rt+'">Hand over</button>' +
+           (run.ended ? '' : '<button class="mini" type="button" data-do="endrun" data-route="'+rt+'">End it</button>') + '</span></div>';
+    if(run && run.started)
+      h += '<div class="row"><span class="k">Record</span><span class="v">'+(run.ended ? 'Run over' : 'Times so far')+'</span>' +
+           '<span class="acts"><button class="mini" type="button" data-go="runs/'+esc(key)+'">Run record</button></span></div>';
     /* The seats the Sunday card shows, and the way on to who holds them
        (Asim, 25 Oct 2026, from v1.131.0). Only where the card has them. */
     var sv = seats[rt];
     if(sv && sv.seats && !off)
       h += '<div class="row"><span class="k">Seats</span><span class="v"><span class="seats'+(sv.booked > sv.seats && !splitCovers(key, rt) ? ' over' : '')+'">'+sv.booked+' of '+sv.seats+' booked</span></span>' +
            '<span class="acts"><button class="mini" type="button" data-go="bookings/'+esc(key)+'">Bookings</button></span></div>';
+    if(!past && !off && sv && sv.seats && sv.booked > sv.seats && !splitCovers(key, rt)) h += overFixesHtml(key, rt);
+    /* The booked stops, each with Move and Message (v1.245.0). */
+    var br = !past && !off ? bkR(rt) : null;
+    if(br && !br.ended){
+      var bs = (br.stops || []).filter(function(x){ return x.seats && !x.passed; });
+      if(bs.length){
+        h += '<p class="k" style="margin:10px 0 2px">Stops booked</p>';
+        bs.forEach(function(x){
+          h += '<div class="row"><span class="v">' + esc(x.time) + ' ' + esc(x.stop) + ' · ' + x.seats + '</span>' + stopActsHtml(key, x.id) + '</div>';
+        });
+        if(key === ((D.message && D.message.sunday) || D.open || D.today))
+          h += '<button class="btn btn-ghost btn-wide" type="button" data-do="msgroute" data-route="'+rt+'" style="margin-top:8px;min-height:44px">Message ' + rt + ' passengers</button>';
+      }
+    }
     h += '</div>';
   });
   /* SWAP BUSES (v1.181.0, Asim, 22 Nov 2026): one button, one confirm. Not
@@ -2650,6 +2696,7 @@ function loadBookings(key){
     BOOK = { sunday:key, data:out };
     var c = current();
     if(c.name === "bookings" && (c.arg || D.today) === key) paintBookings(key);
+    if(c.name === "sunday" && (c.arg || D.today) === key) paintSunday(key);
   }, function(){ BOOK.loading = ""; });
 }
 
@@ -2688,6 +2735,7 @@ function paintBookings(key){
     var t2 = sp ? (sp.trip2 || []).map(function(x){ return x.id; }) : [];
     var onT2 = function(s){ return t2.indexOf(s.id) !== -1; };
     h += '<div class="card"><div class="bk-head"><b>'+esc(rt.route)+'</b>'+head+'</div>';
+    if(b.mayAct && !rt.off && !rt.ended && bus.seats && bus.booked > bus.seats && !splitCovers(key, rt.route)) h += overFixesHtml(key, rt.route);
     if(!booked.length && !every) h += '<p class="bk-none">Nobody booked.</p>';
     var shown = every ? rt.stops : booked;
     if(sp) shown = shown.filter(function(s){ return !onT2(s); }).concat(shown.filter(onT2));
@@ -2703,6 +2751,7 @@ function paintBookings(key){
       }
       h += '<div class="bs'+(s.seats ? '' : ' nobody')+(s.passed ? ' passed' : '')+'"><div class="bs-h"><span class="tm">'+esc(s.time)+'</span>' +
            '<span class="nm">'+sid(s.id)+esc(s.stop)+(s.passed ? ' <span class="tag">'+esc(s.mark || 'Picked up')+'</span>' : s.skipped ? ' <span class="tag">Skipped</span>' : '')+'</span><span class="ct">'+(s.seats || '–')+'</span></div>';
+      if(b.mayAct && s.seats && !s.passed && !rt.ended && !rt.off) h += '<div class="bs-acts">' + stopActsHtml(key, s.id) + '</div>';
       s.bookings.forEach(function(k){
         /* Taken when this number was another place. The seat is still good,
            by number; the passenger booked the old place, and their own page
@@ -3293,7 +3342,7 @@ function paintStops(){
            (x.active ? '' : '<span class="tag">Not active</span>') + '</div>' +
            '<p class="stp-name">' + esc(x.stop) + '</p>' + stopMoveTag(x, R) +
            '<div class="def-foot"><p class="tiny">' + esc([x.postcode, x.where].filter(Boolean).join(" · ")) + '</p>' +
-           (x.waiting ? '<span class="tag info">To the sheet</span>' : '') + stopMoveBits(x, R) +
+           (x.waiting ? '<span class="tag info">To the sheet</span>' : '') +
            '<button class="mini" type="button" data-do="editstop" data-id="' + esc(x.id) + '">Edit</button></div></div>';
     });
   });
@@ -3318,6 +3367,49 @@ function stopMoveBits(x, R){
 function stopMoveTag(x, R){
   var m = stopMoveOf(x.id, R);
   return m ? '<p style="margin:2px 0 6px"><span class="tag info">' + esc(m.to + " bus, " + shortDay(R.sunday) + (m.time ? ", " + m.time : "")) + '</span></p>' : '';
+}
+/* WHERE THE DECISION IS MADE (v1.245.0, Asim, 27 Dec 2026): a stop's own
+   line on Bookings and on the Sunday page carries Move to North/South (or
+   Put back) and Message; a route over its seats shows its fixes under the
+   count. Bus stops keeps only the lasting changes. */
+function stopActsHtml(key, id){
+  var R = D.stopsReg || {};
+  var x = regStop(id);
+  var h = '';
+  if(x && R.sunday === key) h += stopMoveBits(x, R);
+  if(key === ((D.message && D.message.sunday) || D.open || D.today))
+    h += '<button class="mini" type="button" data-do="msgstop" data-id="' + esc(id) + '">Message</button>';
+  return h ? '<span class="acts">' + h + '</span>' : '';
+}
+function overFixesHtml(key, rt){
+  var r = rowFor(key); if(!r) return '';
+  var l = legs(r), h = '';
+  var R = D.stopsReg || {};
+  if(R.sunday === key) h += '<button class="mini" type="button" data-do="stopmove" data-id="">Move a stop</button>';
+  var repl = key === D.today && ["North","South"].some(function(x){ var u = (D.runs || {})[x]; return u && u.started && u.reg && u.reg0 && u.reg !== u.reg0; });
+  if(!repl && l.North.bus && l.South.bus && l.North.bus !== l.South.bus)
+    h += '<button class="mini" type="button" data-do="busswap" data-key="' + esc(key) + '">Swap buses</button>';
+  var sp = key === D.today ? (D.splits || {})[rt] : null;
+  if(sp && !sp.on && sp.stopped && sp.mayChange)
+    h += '<button class="mini" type="button" data-do="splitgo" data-route="' + rt + '">Two trips</button>';
+  return h ? '<div class="acts fixes" style="margin:6px 0 4px;flex-wrap:wrap;gap:6px">' + h + '</div>' : '';
+}
+/* A message to the passengers booked at one stop, or on one route. */
+function msgFor(o){
+  var x = o.stopId ? regStop(o.stopId) : null;
+  openSheet({ eyebrow: "Message", title: x ? x.stop : o.route + " passengers",
+    body: '<div class="field"><label for="msgText">Message</label><textarea id="msgText" maxlength="200" placeholder="e.g. The bus is 10 minutes late"></textarea></div>',
+    go: "Send",
+    onGo: function(){
+      var text = String($("msgText").value || "").replace(/\s+/g, " ").trim();
+      if(!text){ sheetSay("Type the message.", true); return; }
+      var a = { kind: "message", text: text, to: ["booked"] };
+      if(o.stopId) a.stopId = o.stopId; else a.route = o.route;
+      act(a, function(out){
+        var n = (out && out.message && Number(out.message.phones)) || 0;
+        toast("Sent to " + n + (n === 1 ? " phone." : " phones."));
+      });
+    } });
 }
 function moveStop(id){
   var R = D.stopsReg || { stops: [] }; if(!R.sunday) return;
@@ -5309,6 +5401,8 @@ document.addEventListener("click", function(e){
   else if(d === "splitmove") act({ kind:"tripsplit", route: t.getAttribute("data-route"), op:"move", stopId: t.getAttribute("data-id") });
   else if(d === "splitstop" || d === "splitgo") splitAsk(t.getAttribute("data-route"), d === "splitstop");
   else if(d === "stopmove") moveStop(t.getAttribute("data-id"));
+  else if(d === "msgstop") msgFor({ stopId: t.getAttribute("data-id") });
+  else if(d === "msgroute") msgFor({ route: t.getAttribute("data-route") });
   else if(d === "stopback") moveStopBack(t.getAttribute("data-id"));
   else if(d === "addstop") editStop("");
   else if(d === "addbus") editBus("");

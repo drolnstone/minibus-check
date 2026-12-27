@@ -1646,7 +1646,7 @@ if (want("C36")) {
     const third = await screenIs(p);
     await p.shot("C36-rota-way");
     check("C36", "the Sunday card opens the Sunday; Back (\"Rota\") is the Rota list, then (\"Home\") home; a Rota line, and What has been done",
-          rotaItem === 1 && backSays1 === "Rota" && backSays2 === "Home" && /^Rota › Bookings/.test(menu) && /Rota/i.test(cue) && first === "s-sunday" && firstTitle === "Rota" && second === "s-rota" &&
+          rotaItem === 1 && backSays1 === "Rota" && backSays2 === "Home" && /^Rota › Bookings/.test(menu) && /Rota/i.test(cue) && first === "s-sunday" && (firstTitle === "Rota" || firstTitle === "Today") && second === "s-rota" &&
           list > 2 && third === "s-home" && /What has been done/.test(menu) && !/What I have done/.test(menu) && !p.errs.length,
           JSON.stringify({ rotaItem, backSays1, backSays2, cue, first, firstTitle, second, list, third, menu, errors: p.errs }));
   } catch (e) { stopped("C36", e); }
@@ -2562,7 +2562,7 @@ if (want("C59")) {
     await p.wait(300);
     /* The confirm (v1.176.0). */
     const ask = await p.pg.evaluate(() => [document.getElementById("sheetTitle").textContent, document.getElementById("sheetNot").textContent,
-      document.getElementById("sheetGo").textContent, window.__sent.length]);
+      document.getElementById("sheetGo").textContent, window.__sent.filter((x) => x.op === "act").length]);
     await p.shot("C59-hand-over");
     /* Morning only or Full day (v1.186.0). */
     await p.pg.evaluate(() => document.querySelector('#sheetBody [data-pick="morning"]').click());
@@ -2576,7 +2576,7 @@ if (want("C59")) {
                a.kind === "rota" && a.handover === "North" && a.set && a.set.northCover === taker && a.sunday === key && !a.bus &&
                a.span === "morning";
     check("C59", "Hand over: today's run on the Sunday screen goes to the driver picked, as a cover change with the route",
-          ok && !p.errs.length, JSON.stringify({ row, greyed, go, ask, sent, errs: p.errs }).slice(0, 900));
+          ok && !p.errs.length, JSON.stringify({ row, greyed, next, go, go2, ask, sent, errs: p.errs }).slice(0, 900));
   } catch (e) { stopped("C59", e); }
   await p.ctx.close();
 }
@@ -2795,8 +2795,10 @@ if (want("C65")) {
 }
 
 /* C66 — a stop on the other route for one Sunday (v1.182.0, Asim, 22 Nov
-   2026): Move to South on Bus stops, after a South stop, at a time between
-   it and the next; the live server has it at once; Put back undoes it. */
+   2026), from the stop's own line on Bookings since v1.245.0 (Asim, 27 Dec
+   2026: "I should have found it in bookings"). Bus stops has no Move any
+   more. After a South stop, the time worked out, or one typed with Change
+   time between it and the next; Put back on the Sunday page undoes it. */
 if (want("C66")) {
   const w66 = await world();
   const p = await page(w66.env, { name: "Bro Arthur" });
@@ -2804,11 +2806,14 @@ if (want("C66")) {
     await p.signIn(PIN);
     await p.pg.evaluate(() => { location.hash = "stops"; });
     await p.wait(600);
-    const btn = await p.text('#stopsBody [data-do="stopmove"][data-id="N06"]');
-    await p.pg.click('#stopsBody [data-do="stopmove"][data-id="N06"]');
+    const onStops = await p.pg.$$eval('#stopsBody [data-do="stopmove"]', (l) => l.length);
+    await p.pg.evaluate((k) => { location.hash = "bookings/" + k; }, TODAY);
+    await p.wait(1200);
+    const btn = await p.text('#bookingsBody [data-do="stopmove"][data-id="N01"]');
+    const msg = await p.text('#bookingsBody [data-do="msgstop"][data-id="N01"]');
+    await p.pg.click('#bookingsBody [data-do="stopmove"][data-id="N01"]');
     await p.wait(300);
     await p.pg.selectOption("#mvAfter", "S03");
-    await p.wait(100);
     await p.wait(1200);
     const calc = await p.text("#mvCalc");
     await p.pg.click("#mvOwn");
@@ -2823,19 +2828,23 @@ if (want("C66")) {
     await p.go();
     await p.wait(900);
     const south = W.pickupsAndArrivals(await W.getStops(w66.env)).filter((x) => x.route === "South").map((x) => x.id);
-    const tag = await p.text('#stopsBody');
-    await p.shot("C66b-moved");
-    await p.pg.click('#stopsBody [data-do="stopback"][data-id="N06"]');
+    await p.pg.evaluate((k) => { location.hash = "sunday/" + k; }, TODAY);
+    await p.wait(1200);
+    const card = await p.text('#sundayBody');
+    const title = await p.text('#barTitle');
+    await p.shot("C66b-today");
+    await p.pg.click('#sundayBody [data-do="stopback"][data-id="N01"]');
     await p.wait(300);
     await p.go();
     await p.wait(900);
     const north = W.pickupsAndArrivals(await W.getStops(w66.env)).filter((x) => x.route === "North").map((x) => x.id);
     const wide = await p.pg.evaluate(() => document.documentElement.scrollWidth > 392);
-    check("C66", "Bus stops: Move to South after a South stop at a fitting time, Put back undoes it",
-          btn === "Move to South" && /^About \d\d:\d\d\./.test(calc) && range === "From 10:32 to 10:36." && refused.bad && refused.t === "Pick a time from 10:32 to 10:36." &&
-          south.indexOf("N06") === south.indexOf("S03") + 1 && /South bus, /.test(tag) && /Put back/.test(tag) &&
-          north.indexOf("N06") !== -1 && !wide && !p.errs.length,
-          JSON.stringify({ btn, calc, range, refused, south, north, wide, errs: p.errs }));
+    check("C66", "Bookings: Move to South on the stop's line, time worked out or typed; Today page lists it with Put back; Bus stops has no Move",
+          onStops === 0 && btn === "Move to South" && msg === "Message" && /^About \d\d:\d\d\./.test(calc) && range === "From 10:32 to 10:36." &&
+          refused.bad && refused.t === "Pick a time from 10:32 to 10:36." &&
+          south.indexOf("N01") === south.indexOf("S03") + 1 && /Stops moved/.test(card) && /Put back/.test(card) &&
+          (title === "Today" || title === "Rota") && north.indexOf("N01") !== -1 && !wide && !p.errs.length,
+          JSON.stringify({ onStops, btn, msg, calc, range, refused, south, north, title, wide, errs: p.errs }));
   } catch (e) { stopped("C66", e); }
   await p.ctx.close();
 }
@@ -2850,7 +2859,7 @@ if (want("C67")) {
     await p.signIn(PIN);
     await p.pg.evaluate((k) => { location.hash = "sunday/" + k; }, TODAY);
     await p.wait(700);
-    await p.pg.click('#sundayBody [data-do="stopmove"]');
+    await p.pg.click('#sundayBody [data-do="stopmove"][data-id=""]');
     await p.wait(300);
     const title = await p.text("#sheetTitle");
     await p.pg.selectOption("#mvStop", "S05");
@@ -2890,7 +2899,7 @@ if (want("C68")) {
     await p.signIn(PIN);
     await p.pg.evaluate((k) => { location.hash = "sunday/" + k; }, TODAY);
     await p.wait(700);
-    await p.pg.click('#sundayBody [data-do="stopmove"]');
+    await p.pg.click('#sundayBody [data-do="stopmove"][data-id=""]');
     await p.wait(300);
     await p.pg.selectOption("#mvStop", "S02");
     await p.wait(150);
@@ -2925,7 +2934,7 @@ if (want("C69")) {
     await p.pg.evaluate((k) => { location.hash = "sunday/" + k; }, TODAY);
     await p.wait(700);
     await p.pg.evaluate(() => { window.__before = 1; });
-    await p.pg.click('#sundayBody [data-do="stopmove"]');
+    await p.pg.click('#sundayBody [data-do="stopmove"][data-id=""]');
     await p.wait(300);
     await p.pg.evaluate(() => navigator.serviceWorker.dispatchEvent(new Event("controllerchange")));
     await p.wait(5600);

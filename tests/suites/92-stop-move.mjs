@@ -153,6 +153,28 @@ export default async function (root) {
     });
   });
 
+  /* w2.158.0 (Asim, 27 Dec 2026): Message from a stop's own line. */
+  s.test("a message to one stop reaches the phones booked there and nobody else", async (a) => {
+    await atTime(THU, async () => {
+      const { db, env } = await fresh();
+      await db.prepare("INSERT INTO push_subs (endpoint, p256dh, auth, role, ref, pid, made) VALUES (?,?,?,?,?,?,?)")
+        .bind("https://push.test/q", "p", "a", "passenger", "dev2", "p2", Date.now()).run();
+      await db.prepare("INSERT INTO bookings (sunday, route, stop_id, stop, seats, device, pid, phone, status, received, synced) " +
+                       "VALUES (?,?,?,?,?,?,?,?,?,?,1)").bind(KEY, "South", "S03", "S3", 2, "dev2", "p2", "07700900222", "Booked", Date.now()).run();
+      const out = await act(env, { kind: "message", text: "Bus 5 minutes late", to: ["booked"], stopId: "N05" });
+      a.ok(out.ok, JSON.stringify(out));
+      a.has(out.action.words, "Message to passengers at ");
+      const p1 = (await W.cacheGet(env, W.coordBoxKey("https://push.test/p"))) || [];
+      const p2 = (await W.cacheGet(env, W.coordBoxKey("https://push.test/q"))) || [];
+      a.eq(p1.filter((m) => /late/.test(m.body)).length, 1, JSON.stringify(p1));
+      a.eq(p2.filter((m) => /late/.test(m.body)).length, 0, JSON.stringify(p2));
+      const r = await act(env, { kind: "message", text: "South: leaving now", to: ["booked"], route: "South" });
+      a.ok(r.ok, JSON.stringify(r));
+      const q2 = (await W.cacheGet(env, W.coordBoxKey("https://push.test/q"))) || [];
+      a.eq(q2.filter((m) => /leaving/.test(m.body)).length, 1, "South passenger told");
+    });
+  });
+
   /* w2.157.0 (Asim, 27 Dec 2026): no time typed, the server works it out. */
   s.test("no time typed: the time is worked out from the drive and the next booked stop", async (a) => {
     await atTime(THU, async () => {
