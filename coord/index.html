@@ -8,7 +8,7 @@
 <meta name="apple-mobile-web-app-title" content="Coordinator App">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
-<!-- BUILD v1.245.0 · THE COORDINATOR'S APP.
+<!-- BUILD v1.246.0 · THE COORDINATOR'S APP.
 
      What the coordinator used to open the spreadsheet for, on his phone: the
      rota, rota requests, bookings, defects, each bus's dates and records (from
@@ -909,7 +909,7 @@ button,.btn,a{-webkit-tap-highlight-color:transparent}
 
 /* Bump with APP_VERSION in index.html, CACHE in sw.js and the passenger
    page's two. One number for every page in the release. */
-var PAGE_VERSION = "v1.245.0";
+var PAGE_VERSION = "v1.246.0";
 
 var CFG = window.CONFIG || {};
 var LIVE = String(CFG.liveEndpoint || "").replace(/\/+$/, "");
@@ -1725,7 +1725,9 @@ function needs(){
            (until passengers are told at 07:00). Either way the Sunday page,
            where the trips, Swap buses and Move a stop are (v1.243.0). */
         if(splitCovers(key, rt)){
-          if(splitFor(key, rt).mayChange) out.push({ tone:"warn", text: rt + ": Two trips.", go:"sunday/" + key });
+          /* Asim's words (27 Dec 2026): "North: Over by 3 seats. 2 trips." */
+          var ov = s.booked - s.seats;
+          if(splitFor(key, rt).mayChange) out.push({ tone:"warn", text: rt + ": Over by " + ov + (ov === 1 ? " seat" : " seats") + ". 2 trips.", go:"sunday/" + key });
         }
         else out.push({ tone:"stop", text: rt + " is over by " + (s.booked - s.seats) + " on " + shortDay(key) + ".", go:"sunday/" + key });
       }

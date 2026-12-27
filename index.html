@@ -1934,7 +1934,7 @@ var QKEY = "fleet.queue.v1";
    whoever is debugging off after the wrong thing entirely. If these three
    ever disagree again, the highest one is the truth and the others were
    forgotten. */
-var APP_VERSION = "v1.245.0";
+var APP_VERSION = "v1.246.0";
 /* How often an open screen asks the live server again (v1.201.0, Asim
    6 Dec 2026: every app as live as it can be). */
 var POLL_LIVE_MS = 5000;
@@ -9142,11 +9142,15 @@ function rotaPaintStops(){
       /* Marked on the tab as well as inside it. A driver landing on the
          other route saw no badge anywhere and had nothing telling him which
          one was his; now he can see it without tapping. */
+      /* Two trips (v1.246.0, Asim, 27 Dec 2026): the whole morning on the
+         tab, "17 booked · 2 trips", the same count the other apps give. */
+      var spT=tripSplit[rt], two=!!(spT && spT.on && !spT.t1Ended);
+      var tabWords=n===null?'Times only':two?((Number(spT.b1)||0)+(Number(spT.b2)||0))+' booked \u00B7 2 trips':(n? n+' booked':'Nobody booked');
       html+='<button class="stop-tab'+(rt===route?' is-active':'')+
             (rt===onDuty?' is-mine':'')+'" type="button" '+
             'data-stoproute="'+esc(rt)+'">'+esc(rt)+
             (rt===onDuty?'<span class="stop-tabmine">'+esc(yoursWhen())+'</span>':'')+
-            '<small>'+(n===null?'Times only':(n? n+' booked':'Nobody booked'))+
+            '<small>'+tabWords+
             '</small></button>';
     });
     html+='</div>';
@@ -9180,7 +9184,11 @@ function rotaPaintStops(){
     sumSeats = SEATS[route].seats || 0;
   }
 
-  html+='<p class="stop-sum"><b>'+esc(route)+' Liverpool</b> \u00B7 '+list.length+' stops'+
+  /* Two trips (v1.246.0, Asim, 27 Dec 2026): this line is Trip 1's (Trip 2's
+     once Trip 1 is over), and says so, so it is never read as the morning. */
+  var spS=tripSplit[route];
+  var tripTag=(spS && spS.on) ? 'Trip '+(spS.t1Ended?2:1)+' \u00B7 ' : '';
+  html+='<p class="stop-sum"><b>'+esc(route)+' Liverpool</b> \u00B7 '+tripTag+list.length+(list.length===1?' stop':' stops')+
         (showCounts
           ? ' \u00B7 '+(seatsOn(route)
               ? '<b>'+seatsOn(route)+'</b> booked'+
@@ -9465,7 +9473,8 @@ function rotaPaintStops(){
      route's list is Trip 2 itself. */
   var sp3=tripSplit[route];
   if(sp3 && sp3.on && !sp3.t1Ended && (sp3.trip2||[]).length){
-    html+='<div class="stop-row stop-trip2"><span class="stop-time"></span><span class="stop-name"><b>Trip 2</b></span></div>';
+    var t2n=(sp3.trip2||[]).filter(function(x){ return (Number(x.booked)||0)>0; }).length;
+    html+='<div class="stop-row stop-trip2"><span class="stop-time"></span><span class="stop-name"><b>Trip 2</b> \u00B7 '+t2n+(t2n===1?' stop':' stops')+' \u00B7 '+(Number(sp3.b2)||0)+' booked</span></div>';
     (sp3.trip2||[]).forEach(function(x){
       /* Only stops with a seat on Trip 2 (v1.231.0, Asim, 20 Dec 2026): a
          stop given up drops off, as on the line above Start trip. */
@@ -10042,7 +10051,9 @@ function tripBusButtonsHtml(){
   }
   order.forEach(function(v){
     shown++;
-    var startWord = tripTwoReady(route) ? "Start trip 2" : "Start trip";
+    /* "Start trip 1" on a two-trip morning (v1.246.0, Asim, 27 Dec 2026). */
+    var spB = tripSplit[route];
+    var startWord = tripTwoReady(route) ? "Start trip 2" : (spB && spB.on && !spB.t1Started ? "Start trip 1" : "Start trip");
     /* The rota's bus wears the same green as its "Yours today" badge, steady,
        never a blink (Asim, 13 Dec 2026). Only when there is a choice. */
     var isRota = !one && wantReg && String(v.reg||"").toUpperCase()===wantReg.toUpperCase();
