@@ -24,7 +24,7 @@
    which backend served a page without opening anything.
    ========================================================================== */
 
-const SCRIPT_VERSION = "w2.156.0";
+const SCRIPT_VERSION = "w2.157.0";
 
 /* THE SHEET'S OWN VERSION, so both apps can print all three numbers on one
    line and nobody has to open the spreadsheet to find the third.
@@ -12725,6 +12725,12 @@ async function sweepDayPlan(env) {
         if (told && rec) {
           const stops = Object.assign({}, rec.base === "morning" && !rec.toldInit ? rec.times || {} : {}, rec.told || {});
           floor = { stops, dep: rec.dep || "" };
+          /* A STOP MOVED IN (w2.157.0, Asim, 27 Dec 2026): leaving Church
+             may go earlier for it, even after 07:00; the driver is told. */
+          try {
+            const mv = (await stopMovesOn(env, key)).filter((m) => m.to === route);
+            if (mv.some((m) => chain.called.some((c) => c.id === m.id))) floor.dep = "";
+          } catch (e) {}
         }
         const p = dayPlanTimes(key, line, booked, got.legs, set, floor);
         if (!p) continue;
@@ -12775,6 +12781,122 @@ async function sweepDayPlan(env) {
     }
   }
   return n;
+}
+
+/* ---- A MOVED STOP'S TIME, WORKED OUT, from w2.157.0 -------------------------
+   Asim, 27 Dec 2026: "the system should tell the time by itself". Moving a
+   pickup to the other route no longer asks for a time. It is worked out the
+   way the day plan works (Google's drive time half as long again plus a
+   minute, and each stop's stand), on that route's booked stops:
+   - before the run: back from the next booked stop after it, or on from the
+     one before it when it goes last; leaving Church from the first booked
+     stop; Church from leaving Church forward, so a late arrival shows;
+   - once the run has started: on from where the bus is (the live estimate of
+     the stop before it, else now).
+   Google not answering: the straight-line estimate, as the day plan does. */
+async function movedStopPlan(env, key, x, to, after) {
+  const raw = await getStops(env, key, { noSplit: true, noPlan: true });
+  const others = raw.filter((s) => s.id !== x.id);
+  const line0 = stopsOnRoute(others, to);
+  const dep = line0.find((s) => s.depart) || null;
+  const church = line0.find((s) => s.arrival) || null;
+  const own = Object.assign({}, x, { route: to, time: dep && dep.time ? dep.time : x.time });
+  const line = line0.slice();
+  let at = after ? line.findIndex((s) => s.id === after && !s.depart && !s.arrival) : line.findIndex((s) => s.depart);
+  line.splice(at + 1, 0, own);
+  const booked = await bookedStopIds(env, key);
+  booked.add(String(x.id));
+  const set = await etaSettings(env);
+  const chain = dayPlanChain(line, booked);
+  const idx = chain.called.findIndex((s) => s.id === x.id);
+  const prev = idx > 0 ? chain.called[idx - 1] : null;
+  const nextB = chain.called[idx + 1] || null;
+  const tt = (s) => { const m = s && s.time ? londonMoment(key, s.time) : null; return m ? m.getTime() : null; };
+  let rec = null;
+  try { rec = (await dayPlanDay(env, key) || {})[to] || null; } catch (e) {}
+  const planned = (s) => {
+    const h = rec && rec.times && rec.times[s.id];
+    const m = h ? londonMoment(key, h) : null;
+    return m ? m.getTime() : tt(s);
+  };
+  let got = { legs: {}, ok: false };
+  try { got = await dayPlanLegs(env, key, { church, called: chain.called }); } catch (e) {}
+  const legs = got.legs || {};
+  const drive = (a, b) => {
+    let g = legs[liveLegKey(a, b)];
+    if (!(typeof g === "number" && g >= 0)) { const d = driveMinutes(a, b, set); g = d > 0 ? d * 60 : 0; }
+    return (g * DAY_PLAN_DRIVE_X + DAY_PLAN_LEG_PAD_S) * 1000;
+  };
+  const dwell = (s) => dwellAt(set, s) * 1000;
+  let st = null;
+  try { st = await tripState(env, key, to, "latest"); } catch (e) {}
+  const live = !!(st && st.started && !st.ended);
+  let t = null, source = got.ok ? "google" : "estimate";
+  if (live) {
+    const now = Date.now();
+    let from = null, fromAt = now;
+    if (prev && !(st.served && st.served[prev.id])) {
+      let e = null;
+      try { e = await stopEtaMs(env, key, to, pickupsAndArrivals(await getStops(env, key)), st, prev.id, booked, set); } catch (er) {}
+      if (e !== null && isFinite(e)) { from = prev; fromAt = Math.max(now, e) + dwell(prev); }
+    }
+    if (!from) {
+      const last = line.find((s) => String(s.id) === String(st.lastStopId)) || prev || church;
+      from = last;
+    }
+    t = fromAt + (from ? drive(from, own) : 0);
+    source = "live";
+  } else if (nextB) {
+    t = planned(nextB) - drive(own, nextB) - dwell(own);
+    t = Math.floor(t / 60000) * 60000;
+  } else {
+    const p = prev || church;
+    const pAt = prev ? planned(prev) + dwell(prev) : (tt(dep) || Date.now());
+    t = Math.ceil((pAt + (p ? drive(p, own) : 0)) / 60000) * 60000;
+  }
+  if (t === null || !isFinite(t)) return null;
+  /* Never before the stop it goes after, booked or not, so the run reads in
+     order on every screen. */
+  if (!live && after) {
+    const af = line.find((s) => s.id === after);
+    const am = af ? planned(af) : null;
+    if (am !== null && t < am) t = am;
+  }
+  /* Leaving Church for the run with it, and Church from there. */
+  const first = chain.called[0];
+  const firstAt = first.id === x.id ? t : planned(first);
+  let depAt = church ? firstAt - drive(church, first) : null;
+  if (depAt !== null && dep && tt(dep) !== null) depAt = Math.max(tt(dep), Math.floor(depAt / 60000) * 60000);
+  if (live) depAt = st.started;
+  let run = depAt !== null ? depAt : firstAt;
+  let from = church;
+  for (const s of chain.called) {
+    const want = s.id === x.id ? t : planned(s);
+    run = Math.max(run + (from ? drive(from, s) : 0), live ? 0 : want);
+    if (s.id === x.id) run = Math.max(run, t);
+    run += dwell(s);
+    from = s;
+  }
+  const churchAt = church ? run + drive(from, church) : null;
+  const due = church ? tt(church) : null;
+  return {
+    ok: true, stopId: x.id, to, after: after || "", time: hhmmOf(t), source,
+    dep: depAt !== null ? hhmmOf(depAt) : "", live,
+    church: churchAt !== null ? hhmmOf(churchAt) : "", due: church ? church.time : "",
+    late: !!(churchAt !== null && due !== null && churchAt > due + 60000)
+  };
+}
+
+async function coordMoveTime(env, body) {
+  const key = runSunday();
+  const id = String(body.stopId || "").toUpperCase().trim();
+  const raw = await getStopsRaw(env);
+  const x = raw.find((s) => s.id.toUpperCase() === id && !s.depart && !s.arrival) || null;
+  if (!x) return { ok: false, error: (id || "That stop") + " is not a pickup on the live server." };
+  const to = otherRoute(x.route);
+  const after = String(body.after || "").toUpperCase().trim();
+  const p = await movedStopPlan(env, key, x, to, after);
+  return p || { ok: false, error: "No time could be worked out. Type one." };
 }
 
 async function actStopMove(env, me, act) {
@@ -12839,6 +12961,12 @@ async function actStopMove(env, me, act) {
     const behind = line.slice(at + 1).find((s) => !s.depart && (s.arrival || inTrip(s.id))) || null;
     if (trip === 2) {
       time = x.time;
+    } else if (!String(act.time || "").trim()) {
+      /* WORKED OUT (w2.157.0, Asim, 27 Dec 2026): no time typed, the app's. */
+      let p = null;
+      try { p = await movedStopPlan(env, key, x, away, after); } catch (e) { p = null; }
+      if (!p || !p.time) return { ok: false, error: "No time could be worked out. Type one." };
+      time = p.time;
     } else {
       const m = STOP_TIME.exec(String(act.time || "").trim());
       if (!m) return { ok: false, error: "Type the time as 10:35." };
@@ -15623,6 +15751,7 @@ async function handleCoord(env, body) {
   /* The read-only key, made on first ask (w2.149.0). */
   if (op === "readkey") return { body: { ok: true, key: await readKeyGet(env, true) } };
   if (op === "bookings") return { body: await coordBookings(env, me, body.sunday) };
+  if (op === "movetime") return { body: await coordMoveTime(env, body) };
   if (op === "runs") return { body: await coordRuns(env, me, body.sunday) };
   if (op === "report") return { body: await coordReport(env, me, String(body.name || "")) };
   if (op === "pdf") return { body: await coordPdf(env, me, body) };

@@ -8,7 +8,7 @@
 <meta name="apple-mobile-web-app-title" content="Coordinator App">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
-<!-- BUILD v1.243.0 · THE COORDINATOR'S APP.
+<!-- BUILD v1.244.0 · THE COORDINATOR'S APP.
 
      What the coordinator used to open the spreadsheet for, on his phone: the
      rota, rota requests, bookings, defects, each bus's dates and records (from
@@ -908,7 +908,7 @@ button,.btn,a{-webkit-tap-highlight-color:transparent}
 
 /* Bump with APP_VERSION in index.html, CACHE in sw.js and the passenger
    page's two. One number for every page in the release. */
-var PAGE_VERSION = "v1.243.0";
+var PAGE_VERSION = "v1.244.0";
 
 var CFG = window.CONFIG || {};
 var LIVE = String(CFG.liveEndpoint || "").replace(/\/+$/, "");
@@ -3367,24 +3367,49 @@ function moveStop(id){
     line: pick ? "" : shortDay(R.sunday) + " only. Back on " + x.route + " after.",
     body: stopSel + '<div class="field" id="mvTripF"' + (tOpts ? '' : ' hidden') + '><label for="mvTrip">Trip</label><select id="mvTrip">' + tOpts + '</select></div>' +
           '<div class="field"><label for="mvAfter" id="mvAfterL">After, on ' + esc(to) + '</label><select id="mvAfter">' + afterOpts() + '</select></div>' +
-          '<div class="field" id="mvTimeF"><label for="mvTime" id="mvTimeL">Time on the ' + esc(to) + ' run</label><input id="mvTime" type="time" step="60" value="">' +
-          '<p class="tiny" id="mvRange" style="margin:4px 0 0"></p></div>',
+          '<div class="field" id="mvTimeF"><label id="mvTimeL">Time on the ' + esc(to) + ' run</label>' +
+          '<p id="mvCalc" style="margin:2px 0 0;font-size:17px;font-weight:600">Working it out…</p>' +
+          '<p class="tiny bad" id="mvLate" style="margin:4px 0 0;font-weight:700" hidden></p>' +
+          '<button class="btn btn-ghost" type="button" id="mvOwn" style="margin-top:8px;min-height:44px">Change time</button>' +
+          '<div id="mvOwnF" hidden><input id="mvTime" type="time" step="60" value="" placeholder="e.g. 10:14">' +
+          '<p class="tiny" id="mvRange" style="margin:4px 0 0"></p></div></div>',
     go: "Move to " + to,
     onGo: function(){
       var tr = spl() ? tripOf() : 0;
       if(tr === 2){ act({ kind: "stopmove", op: "move", stopId: x.id, after: $("mvAfter").value, trip: 2 }); return; }
-      var tm = String($("mvTime").value || "").trim(), r = range();
-      if(!/^([01]?\d|2[0-3]):[0-5]\d$/.test(tm)){ sheetSay("Type the time as 10:35.", true); return; }
+      var own = !$("mvOwnF").hidden;
+      var tm = own ? String($("mvTime").value || "").trim() : "", r = range();
+      /* WORKED OUT (v1.244.0, Asim, 27 Dec 2026): no time typed, the server's. */
+      if(!own){
+        var a0 = { kind: "stopmove", op: "move", stopId: x.id, after: $("mvAfter").value };
+        if(tr) a0.trip = tr;
+        act(a0); return;
+      }
+      if(!/^([01]?\d|2[0-3]):[0-5]\d$/.test(tm)){ sheetSay("Type the time" + (r[0] ? " from " + r[0] : "") + (r[1] ? (r[0] ? " to " : " up to ") + r[1] : "") + ".", true); return; }
       if(tm.length === 4) tm = "0" + tm;
       if((r[0] && tm < r[0]) || (r[1] && tm > r[1])){ sheetSay("Pick a time" + (r[0] ? " from " + r[0] : "") + (r[1] ? (r[0] ? " to " : " up to ") + r[1] : "") + ".", true); return; }
       var a = { kind: "stopmove", op: "move", stopId: x.id, after: $("mvAfter").value, time: tm };
       if(tr) a.trip = tr;
       act(a);
     } });
+  var calcN = 0;
+  var calc = function(){
+    if(tripOf() === 2) return;
+    var n = ++calcN;
+    $("mvCalc").textContent = "Working it out…"; $("mvLate").hidden = true;
+    api("movetime", { stopId: x.id, after: $("mvAfter").value }, 30000).then(function(o){
+      if(n !== calcN || !$("mvCalc")) return;
+      if(!o || !o.ok){ $("mvCalc").textContent = plain(o && o.error) || "No time worked out."; $("mvOwnF").hidden = false; $("mvOwn").hidden = true; return; }
+      $("mvCalc").textContent = "About " + o.time + "." + (o.dep && !o.live ? " Leave Church " + o.dep + "." : "");
+      if(o.late && o.church){ $("mvLate").textContent = "Church about " + o.church + "."; $("mvLate").hidden = false; }
+    }, function(){ if(n === calcN && $("mvCalc")){ $("mvCalc").textContent = "No time worked out."; $("mvOwnF").hidden = false; $("mvOwn").hidden = true; } });
+  };
   var showRange = function(){
     $("mvTimeF").hidden = tripOf() === 2;
     var r = range(); $("mvRange").textContent = (r[0] ? "From " + r[0] : "") + (r[1] ? (r[0] ? " to " : "Up to ") + r[1] : "") + ".";
+    calc();
   };
+  $("mvOwn").onclick = function(){ $("mvOwnF").hidden = false; $("mvOwn").hidden = true; setTimeout(function(){ $("mvTime").focus(); }, 0); };
   $("mvAfter").onchange = showRange;
   $("mvTrip").onchange = function(){ $("mvAfter").innerHTML = afterOpts(); showRange(); };
   if(pick) $("mvStop").onchange = function(){
