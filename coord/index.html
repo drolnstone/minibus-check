@@ -8,7 +8,7 @@
 <meta name="apple-mobile-web-app-title" content="Coordinator App">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
-<!-- BUILD v1.254.0 · THE COORDINATOR'S APP.
+<!-- BUILD v1.255.0 · THE COORDINATOR'S APP.
 
      What the coordinator used to open the spreadsheet for, on his phone: the
      rota, rota requests, bookings, defects, each bus's dates and records (from
@@ -355,6 +355,17 @@ h3{font-family:"Barlow Condensed",sans-serif;font-weight:700;font-size:15px;lett
   border-radius:var(--r);padding:8px 12px 5px}
 .sun+.sun{margin-top:8px}
 .sun.now{border:2px solid var(--steel)}
+/* THE STACK (v1.255.0, Asim, 27 Dec 2026: "overlap it just like Apple
+   Wallet, with the earliest one on top"). The card in front is whole; each
+   one behind shows its top edge under it, and a tap brings it forward. */
+.stack{position:relative}
+.stack>.sun{position:relative;z-index:2;box-shadow:0 2px 6px rgba(0,0,0,.12)}
+.stack .peek{box-sizing:border-box;position:relative;display:flex;align-items:center;gap:6px;width:calc(100% - 16px);margin:-10px 8px 0;
+  padding:16px 12px 8px;text-align:left;background:var(--card);border:1px solid var(--hair);
+  border-radius:0 0 var(--r) var(--r);z-index:1}
+.stack .peek+.peek{width:calc(100% - 32px);margin:-6px 16px 0;z-index:0}
+.stack .peek:active{background:var(--press)}
+.stack .peek .sun-date{font-size:16px}
 .sun:active{background:var(--press)}
 .sun-head{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:4px}
 /* On the first screen only: the card is the way into the Rota, and says so. */
@@ -911,7 +922,7 @@ button,.btn,a{-webkit-tap-highlight-color:transparent}
 
 /* Bump with APP_VERSION in index.html, CACHE in sw.js and the passenger
    page's two. One number for every page in the release. */
-var PAGE_VERSION = "v1.254.0";
+var PAGE_VERSION = "v1.255.0";
 
 var CFG = window.CONFIG || {};
 var LIVE = String(CFG.liveEndpoint || "").replace(/\/+$/, "");
@@ -1607,6 +1618,45 @@ function sunCard(key, now, cue){
   return h + '</button>';
 }
 
+/* A special service's card (v1.255.0), shaped like the Sunday's. */
+function spCard(sp, front){
+  var h = '<button class="sun'+(sp.date === calToday()?' now':'')+'" type="button" data-go="special">' +
+          '<div class="sun-head"><span class="sun-date">'+esc(front ? longDay(sp.date) : shortDay(sp.date))+'</span>' +
+          '<span class="tag info">'+esc(sp.name)+'</span><span class="sun-cue">Special service \u203A</span></div>';
+  ["North","South"].forEach(function(rt){
+    var name = rt === "South" ? sp.south : sp.north, r = (sp.routes || {})[rt] || {};
+    h += '<div class="leg"><span class="leg-rt">'+rt+'</span>' +
+         '<span class="leg-who">'+esc(name || 'No driver yet')+'</span>' +
+         '<span class="leg-end"><span class="seats">'+(Number(r.booked) || 0)+' booked</span>' +
+           (r.bus ? '<span class="plate">'+esc(r.bus)+'</span>' : '') + '</span>' +
+         (r.bus ? (fuelOf(r.bus) ? fuelBar(fuelOf(r.bus)) : '<small class="leg-fuel">Fuel not recorded</small>') : '') +
+         '</div>';
+  });
+  return h + '</button>';
+}
+/* The card brought to the front by a tap, until the app is opened again. */
+var HOME_FRONT = "";
+function homeStack(sunKey, sunNow){
+  var cards = [];
+  var sh = sunCard(sunKey, false, true);
+  if(sh) cards.push({ key: sunKey, sun: true });
+  ((D && D.specials) || []).forEach(function(sp){ if(sp && sp.date) cards.push({ key: sp.date, sp: sp }); });
+  if(!cards.length) return '<div class="card"><p class="tiny">'+esc(longDay(sunKey))+' is not on the live server\u2019s rota.</p>' +
+       '<button class="mini" type="button" data-go="rota">Rota</button></div>';
+  cards.sort(function(a, b){ return a.key < b.key ? -1 : a.key > b.key ? 1 : (a.sun ? 1 : -1); });
+  var front = cards.filter(function(c){ return (c.sp ? "sp:" + c.sp.id : "sun") === HOME_FRONT; })[0] || cards[0];
+  var full = function(c){ return c.sun ? sunCard(c.key, sunNow, true) : spCard(c.sp, true); };
+  if(cards.length === 1) return full(front);
+  var h = '<div class="stack">' + full(front);
+  cards.forEach(function(c){
+    if(c === front) return;
+    h += '<button class="peek" type="button" data-do="front" data-front="'+esc(c.sp ? "sp:" + c.sp.id : "sun")+'">' +
+         '<span class="sun-date">'+esc(shortDay(c.key))+'</span>' +
+         (c.sp ? '<span class="tag info">'+esc(c.sp.name)+'</span>' : '') + '</button>';
+  });
+  return h + '</div>';
+}
+
 /* ---- home ------------------------------------------------------------------ */
 
 /* Today is a Sunday and every run on it has ended with its parked mileage
@@ -1826,10 +1876,10 @@ function paintHome(){
      every run on it has ended and its parked mileage is in, then the next
      Sunday's in its place. One still owed keeps today's until 16:00
      (v1.239.0; was midnight). */
-  if(sundayOver()) h += sunCard(plusWeeks(D.today, 1), false, true);
-  else if(sundayDone() && D.open && D.open !== D.today) h += sunCard(D.open, false, true);
-  else h += sunCard(D.today, true, true) || '<div class="card"><p class="tiny">'+esc(longDay(D.today))+' is not on the live server’s rota.</p>' +
-       '<button class="mini" type="button" data-go="rota">Rota</button></div>';
+  /* Stacked with any special service's card, earliest in front (v1.255.0). */
+  if(sundayOver()) h += homeStack(plusWeeks(D.today, 1), false);
+  else if(sundayDone() && D.open && D.open !== D.today) h += homeStack(D.open, false);
+  else h += homeStack(D.today, true);
 
   if(th) h += '<div class="todo"><p class="todo-h">To do \u00B7 '+nTodo+'</p>'+th+'</div>';
   h += renewalsHtml();
@@ -5532,6 +5582,7 @@ document.addEventListener("click", function(e){
   else if(d === "bkedit") editBooking(Number(t.getAttribute("data-id")));
   else if(d === "empties"){ var er = t.getAttribute("data-route"); BOOK_ALL[er] = !BOOK_ALL[er]; paintBookings(BOOK.sunday); }
   else if(d === "book") bookFor(key);
+  else if(d === "front"){ HOME_FRONT = t.getAttribute("data-front") || ""; paintHome(); }
   else if(d === "spnew") specialEdit("");
   else if(d === "spedit") specialEdit(t.getAttribute("data-id"));
   else if(d === "spdel") specialDrop(t.getAttribute("data-id"));

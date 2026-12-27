@@ -1,29 +1,19 @@
 MINIBUS
 =======
-  pages v1.254.0 · server w2.172.0 · sheet v1.169.0
+  pages v1.255.0 · server w2.173.0 · sheet v1.169.0
 
-YOU ARE ON   pages v1.253.0 · server w2.171.0 · sheet v1.168.0
+YOU ARE ON   pages v1.254.0 · server w2.172.0 · sheet v1.169.0
 MERGING      takes you to the line above. Nothing to run by hand.
 
-WHAT CHANGES (27 Dec 2026, audit PR 1 to 277)
-  A special service's night (the Crossover, Thu 31 Dec) is a Bus used,
-  not a Sunday morning. No parked mileage; at 00:00 each driver who drove
-  that night gets "Record Bus used", which opens Bus used on that night
-  and bus. Nothing goes if Bus used is already recorded.
-  Driver App on the night: the night's booked numbers, so the pickup and
-  Church pop-ups and the booked-stops list work as on a Sunday; the
-  night's named drivers in the "who drives" line.
-  Coordinator App: the night's runs on the Special service screen (End it,
-  Run record) and "The Crossover North run is still open." on the first
-  screen 30 minutes after its Church time.
-  Passengers: "Book your seat(s) for Crossover" at 12:00 the day before,
-  "Last chance to book" at 12:00 on the day, to phones with no seat;
-  "Your bus tonight at HH:MM" once, after bookings close.
-  A seat booked by a coordinator for the night tells the passenger.
-  A changed Church time or Bus Stops time moves the night's seats too.
-  Run report email for the night at 08:00 the next morning.
+WHAT CHANGES (27 Dec 2026)
+  Coordinator App first screen: a special service has its own card, like
+  the Sunday's (date, the service's name, each route's driver or "No
+  driver yet", booked count, bus and fuel). The cards are stacked like
+  Apple Wallet: the earliest whole in front, the other's top edge under
+  it. Tap the edge to bring that card forward. A tap on the front card
+  opens Special service (or the Rota for the Sunday's), as before.
 
 CHECK AFTER MERGING
-  A. App info in the Coordinator App reads v1.254.0, server w2.172.0,
-     sheet v1.169.0.
-  B. Coordinator App, Special service: the Crossover card as before.
+  A. App info in the Coordinator App reads v1.255.0, server w2.173.0.
+  B. First screen: Thursday 31 December, Crossover, in front; Sun 3 Jan
+     under it.
