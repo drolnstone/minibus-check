@@ -503,5 +503,19 @@ export default async function (root) {
     a.eq(min(now) - min(was), 10, was + " -> " + now);
   });
 
+  s.test("Sunday after 16:00: the Sunday after next opens in Bookings, as it can be booked", async (a) => {
+    await atTime("2026-12-27T16:54:00Z", async () => {
+      const { env } = await fresh();
+      const ok = await J(await coord(env, { op: "bookings", sunday: "2027-01-10" }));
+      a.ok(ok.ok, JSON.stringify(ok).slice(0, 200));
+      const no = await J(await coord(env, { op: "bookings", sunday: "2027-01-17" }));
+      a.ok(!no.ok, "three weeks out still refused");
+    });
+    await atTime("2026-12-27T15:00:00Z", async () => {
+      const { env } = await fresh();
+      a.ok(!(await J(await coord(env, { op: "bookings", sunday: "2027-01-10" }))).ok, "before 16:00, next Sunday only");
+    });
+  });
+
   return s;
 }

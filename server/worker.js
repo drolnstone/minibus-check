@@ -24,7 +24,7 @@
    which backend served a page without opening anything.
    ========================================================================== */
 
-const SCRIPT_VERSION = "w2.173.0";
+const SCRIPT_VERSION = "w2.174.0";
 
 /* THE SHEET'S OWN VERSION, so both apps can print all three numbers on one
    line and nobody has to open the spreadsheet to find the third.
@@ -14864,7 +14864,9 @@ async function coordBookings(env, me, sundayIn) {
   const today = runSunday();
   const key = anyToKey(sundayIn) || today;
   if (!specialFor(key) && !isSundayKey(key)) return { ok: false, error: "That is not a Sunday." };
-  if (!specialFor(key) && (key > keyAddWeeks(today, 1) || key < keyAddWeeks(today, -FIX_WINDOW_WEEKS))) {
+  /* The Sunday after next too from Sunday 16:00 (w2.174.0, Asim, 27 Dec
+     2026: Sun 10 Jan was refused at 16:54; booking it already worked). */
+  if (!specialFor(key) && (key > keyAddWeeks(today, sundayOverNow() ? 2 : 1) || key < keyAddWeeks(today, -FIX_WINDOW_WEEKS))) {
     return { ok: false, error: "Only the last few Sundays and the next one are kept here." };
   }
   const all = await getStops(env, key, { noSplit: true });
