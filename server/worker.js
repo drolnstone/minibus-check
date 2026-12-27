@@ -24,7 +24,7 @@
    which backend served a page without opening anything.
    ========================================================================== */
 
-const SCRIPT_VERSION = "w2.160.0";
+const SCRIPT_VERSION = "w2.161.0";
 
 /* THE SHEET'S OWN VERSION, so both apps can print all three numbers on one
    line and nobody has to open the spreadsheet to find the third.
@@ -8601,7 +8601,13 @@ async function sentList(env) {
       const r = rows[m.id] || { rc: [] };
       const w = m.words ? { w: m.words, p: !!m.wordsP } : (r.w || {});
       const words = w.p && (m.stops || []).length > 1 ? "" : String(w.w || "");
-      return { id: m.id, kind: "sent", mail: !!m.mail, title: m.title, body: to + told, words, seen: rcptWords(m, r.rc), at: m.at,
+      /* NOT SHOWN (w2.161.0, Asim, 27 Dec 2026): a driver line whose phone
+         never asked for its words five minutes on was not shown there. */
+      let seen = rcptWords(m, r.rc);
+      if (!m.mail && who && !n && !words && !seen && Date.now() - (Number(m.at) || 0) >= 5 * 60000) {
+        seen = (m.who || []).map((x) => "Not shown on " + x + "\u2019s phone.").join(" ");
+      }
+      return { id: m.id, kind: "sent", mail: !!m.mail, title: m.title, body: to + told, words, seen, at: m.at,
                urgent: false, unread: false };
     });
 }
