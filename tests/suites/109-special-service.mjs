@@ -53,20 +53,20 @@ export default async function (root) {
     });
   });
 
-  s.test("its own page: every time moved so Church is 21:55; bookings close Thursday 18:00", async (a) => {
+  s.test("its own page: every time moved so Church is 21:25; bookings close Thursday 18:00", async (a) => {
     await atTime(NOW, async () => {
       const { env } = await fresh();
       const out = await J(await get(env, "&date=" + SP));
       a.eq(out.date, SP);
       a.ok(!out.closed);
       a.eq(out.cutoff, "Thursday 18:00");
-      a.eq(out.arrivals.find((x) => x.route === "North").time, "21:55");
-      a.eq(out.arrivals.find((x) => x.route === "South").time, "21:55");
+      a.eq(out.arrivals.find((x) => x.route === "North").time, "21:25");
+      a.eq(out.arrivals.find((x) => x.route === "South").time, "21:25");
       const raw = await W.getStopsRaw(env);
       const min = (t) => +t.slice(0, 2) * 60 + +t.slice(3);
       for (const st of out.stops) {
         const was = raw.find((x) => x.id === st.id);
-        a.eq(min(st.time) - min(was.time), 21 * 60 + 55 - 11 * 60, st.id);
+        a.eq(min(st.time) - min(was.time), 21 * 60 + 25 - 11 * 60, st.id);
       }
     });
   });
@@ -230,6 +230,18 @@ export default async function (root) {
       await J(await book(env, { date: SP, stopId: "N03", seats: 3, home: false }));
       const ck2 = await J(await coord(env, { op: "bookings", sunday: SP }));
       a.eq(ck2.routes.find((x) => x.route === "North").home, 2, "changed to No");
+    });
+  });
+
+  s.test("a saved Crossover still at 21:55 moves to 21:25 once; a time changed by hand stands", async (a) => {
+    await atTime(NOW, async () => {
+      const { env } = await fresh();
+      await W.cachePut(env, "special_services", [{ id: "sp1", name: "Crossover", key: SP, church: "21:55", closeDate: SP, close: "18:00", openAt: 0, stops: [] }]).run();
+      const out = await J(await get(env, "&date=" + SP));
+      a.eq(out.arrivals[0].time, "21:25");
+      await W.cachePut(env, "special_services", [{ id: "sp1", name: "Crossover", key: SP, church: "21:55", closeDate: SP, close: "18:00", openAt: 0, stops: [] }]).run();
+      const again = await J(await get(env, "&date=" + SP));
+      a.eq(again.arrivals[0].time, "21:55", "once only");
     });
   });
 

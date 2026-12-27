@@ -24,7 +24,7 @@
    which backend served a page without opening anything.
    ========================================================================== */
 
-const SCRIPT_VERSION = "w2.167.0";
+const SCRIPT_VERSION = "w2.168.0";
 
 /* THE SHEET'S OWN VERSION, so both apps can print all three numbers on one
    line and nobody has to open the spreadsheet to find the third.
@@ -2663,13 +2663,21 @@ function sundayOverNow(now) {
    soonest that is open and not over. Over at 06:00 the morning after. */
 const SPECIAL_KEY = "special_services";
 const SPECIAL_DEFAULT = [
-  { id: "sp1", name: "Crossover", key: "2026-12-31", church: "21:55", closeDate: "2026-12-31", close: "18:00",
+  { id: "sp1", name: "Crossover", key: "2026-12-31", church: "21:25", closeDate: "2026-12-31", close: "18:00",
     openAt: Date.UTC(2026, 11, 27), north: "", south: "", stops: [] }
 ];
 let SPECIALS = null;
 async function loadSpecials(env) {
   try {
-    const v = await cacheGet(env, SPECIAL_KEY);
+    let v = await cacheGet(env, SPECIAL_KEY);
+    /* THE CROSSOVER AT 21:25 (w2.168.0, Asim, 27 Dec 2026: the service is at
+       21:30, buses at Church five minutes before, as on Sundays). A saved
+       Crossover still at 21:55 is moved once; any other time stands. */
+    if (Array.isArray(v) && !(await cacheGet(env, "fix_w2168_crossover"))) {
+      const x = v.find((y) => y && y.id === "sp1" && y.key === "2026-12-31" && y.church === "21:55");
+      if (x) { x.church = "21:25"; await cachePut(env, SPECIAL_KEY, v).run(); }
+      await cachePut(env, "fix_w2168_crossover", { at: Date.now() }).run();
+    }
     SPECIALS = Array.isArray(v) ? v : SPECIAL_DEFAULT;
   } catch (e) { SPECIALS = SPECIAL_DEFAULT; }
   return SPECIALS;
