@@ -245,5 +245,29 @@ export default async function (root) {
     });
   });
 
+  s.test("the named driver gets that night's list with numbers; nobody else does", async (a) => {
+    await atTime(NOW, async () => {
+      const { db, env } = await fresh();
+      await db.prepare("INSERT INTO drivers (name, role, route, ord, active, pin_hash) VALUES ('Bro Moses','Driver','North',2,1,?)")
+        .bind(await W.pinHashOf(env, "Bro Moses", "4321")).run();
+      const sp = (await J(await coord(env, { op: "load" }))).specials[0];
+      await act(env, { kind: "special", op: "save", sid: sp.id, name: sp.name, date: sp.date, church: sp.church,
+                       closeDate: sp.closeDate, close: sp.close, north: "Bro Moses" });
+      await J(await book(env, { date: SP, stopId: "N03", seats: 2, home: true }));
+      const ask = (who) => W.default.fetch(new Request("https://worker.test/", { method: "POST",
+        body: JSON.stringify({ token: "minibusapp", action: "specialpeople", who }) }), env, {}).then(J);
+      const ro = await J(await W.default.fetch(new Request("https://worker.test/?rota=1&weeks=2"), env, {}));
+      if (ro.ok) a.eq(ro.specials[0].north, "Bro Moses");
+      const r = await ask({ driver: "Bro Moses", pin: "4321", date: SP });
+      a.ok(r.ok, JSON.stringify(r));
+      a.eq(r.route, "North"); a.eq(r.church, "21:25");
+      const n03 = r.stops.find((x) => x.id === "N03");
+      a.eq(n03.seats, 2); a.eq(n03.people[0].phone, "07700900111"); a.eq(n03.people[0].home, true);
+      a.ok(/^\d\d:\d\d$/.test(r.leave), r.leave);
+      a.eq((await ask({ driver: "Bro Moses", pin: "0000", date: SP })).error, "bad pin");
+      a.eq((await ask({ driver: "Bro Asim", pin: PIN, date: SP })).error, "not your run");
+    });
+  });
+
   return s;
 }
