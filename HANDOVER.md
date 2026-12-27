@@ -64,6 +64,8 @@ Three phone web apps for the Sunday minibus of RCCG Dominion Assembly, Liverpool
 
 **Driver app (#32).** Buttons fade while sending; Start and End on an MOT run send once.
 
+**Special services (27 Dec 2026).** A one-off night like a Sunday (the Crossover, Thu 31 Dec), made in the Coordinator App. Its night is a Bus used, not a Sunday morning: no check or departure alerts, no parked mileage; "Record Bus used" at 00:00. See README, "A special service".
+
 **Decided, nothing to do.** Real names stay in old git history (rewriting it was judged risky). Worker editor (TypeScript) warnings are harmless.
 
 ## 5. How Asim likes to work

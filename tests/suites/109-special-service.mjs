@@ -316,47 +316,187 @@ export default async function (root) {
     });
   });
 
-  s.test("everything ends at 00:00: an open run is ended, and its driver is reminded once to key the parked mileage", async (a) => {
+  /* Audit 27 Dec 2026, w2.172.0 (Asim): the night is a Bus used, not a
+     Sunday morning. */
+  const named = async (env, db, who) => {
+    await db.prepare("INSERT INTO drivers (name, role, route, ord, active, pin_hash) VALUES (?,'Driver','North',2,1,?)")
+      .bind(who, await W.pinHashOf(env, who, "4321")).run();
+    const sp = (await J(await coord(env, { op: "load" }))).specials[0];
+    await act(env, { kind: "special", op: "save", sid: sp.id, name: sp.name, date: sp.date, church: sp.church,
+                     closeDate: sp.closeDate, close: sp.close, north: who });
+    await W.cachePut(env, "coord_shelf", { builtAt: Date.now() - 60000, readAt: Date.now() - 60000, requests: [], defects: [],
+      vehicles: { log: {}, jobs: {} } }).run();
+    return await W.keyFor(env, who);
+  };
+  const post = (env, body) => W.default.fetch(new Request("https://worker.test/", { method: "POST",
+    body: JSON.stringify(Object.assign({ token: "minibusapp" }, body)) }), env, {}).then(J);
+
+  s.test("everything ends at 00:00: an open run is ended, and its driver is told once to record Bus used; no parked mileage", async (a) => {
     const REG = "YS70 PWE";
     let env, db, key;
-    await atTime(NOW, async () => {
-      ({ db, env } = await fresh());
-      await db.prepare("INSERT INTO drivers (name, role, route, ord, active, pin_hash) VALUES ('Bro Moses','Driver','North',2,1,?)")
-        .bind(await W.pinHashOf(env, "Bro Moses", "4321")).run();
-      const sp = (await J(await coord(env, { op: "load" }))).specials[0];
-      await act(env, { kind: "special", op: "save", sid: sp.id, name: sp.name, date: sp.date, church: sp.church,
-                       closeDate: sp.closeDate, close: sp.close, north: "Bro Moses" });
-      key = await W.keyFor(env, "Bro Moses");
-    });
-    const post = (body) => W.default.fetch(new Request("https://worker.test/", { method: "POST",
-      body: JSON.stringify(Object.assign({ token: "minibusapp" }, body)) }), env, {}).then(J);
+    await atTime(NOW, async () => { ({ db, env } = await fresh()); key = await named(env, db, "Bro Moses"); });
     await atTime("2026-12-31T19:45:00Z", async () => {
-      await post({ action: "check", key, check: { id: "spc1", reg: REG, level: "ok", driver: "Bro Moses", miles: "57363" } });
-      await post({ action: "trip", key, trip: { trip: "sp-t2", route: "North", driver: "Bro Moses", reg: REG, sunday: SP,
+      await post(env, { action: "check", key, check: { id: "spc1", reg: REG, level: "ok", driver: "Bro Moses", miles: "57363" } });
+      await post(env, { action: "trip", key, trip: { trip: "sp-t2", route: "North", driver: "Bro Moses", reg: REG, sunday: SP,
         events: [{ event: "start", at: Date.now() }] } });
       await db.prepare("INSERT INTO push_subs (endpoint, role, driver, route, made) VALUES ('https://push.example/moses', 'driver', 'Bro Moses', 'North', ?)")
         .bind(Date.now()).run();
+      a.eq((await W.parkedOpen(env)).length, 0, "no parked mileage on the night");
     });
     const lastOf = () => db._one("SELECT last FROM push_subs WHERE endpoint='https://push.example/moses'").last;
     await atTime("2026-12-31T23:59:00Z", async () => {
-      await W.wakeParkAsk(env);
-      a.eq(lastOf(), "", "no reminder before 00:00");
+      await W.wakeUsedAsk(env);
+      a.eq(lastOf(), "", "nothing before 00:00");
     });
     await atTime("2027-01-01T00:00:30Z", async () => {
       await W.closeFinishedRuns(env);
       a.ok((await W.tripState(env, SP, "North", "latest")).ended, "ended at 00:00");
-      const open = (await W.parkedOpen(env)).filter((o) => o.reg === REG);
-      a.eq(open.length, 1, "the parked mileage is owed");
-      a.eq(open[0].driver, "Bro Moses");
+      a.eq((await W.parkedOpen(env)).length, 0, "no parked mileage owed");
       await W.wakeParkAsk(env);
-      a.eq(lastOf(), "parkask|" + SP + "|" + REG + "|00:00", "reminded at 00:00");
+      a.eq(lastOf(), "", "no parked reminder");
+      await W.wakeUsedAsk(env);
+      a.eq(lastOf(), "usedask|" + SP + "|" + REG, "Record Bus used at 00:00");
+      const w = await W.pushWhat(env, "https://push.example/moses");
+      a.eq(w.title, "Record Bus used");
+      a.eq(w.body, REG + ", Crossover Thu 31 Dec.");
+      a.eq(w.url, "./#used/" + SP + "/YS70%20PWE");
     });
     await db.prepare("UPDATE push_subs SET last=''").run();
-    for (const t of ["2027-01-01T00:15:00Z", "2027-01-01T14:00:00Z"]) {
-      await atTime(t, () => W.wakeParkAsk(env));
+    for (const t of ["2027-01-01T00:05:00Z", "2027-01-01T00:30:00Z"]) {
+      await atTime(t, () => W.wakeUsedAsk(env));
       a.eq(lastOf(), "", "once only: " + t);
     }
-    a.eq((await atTime("2027-01-01T10:00:00Z", () => W.parkedOpen(env))).filter((o) => o.reg === REG).length, 1, "still open next morning");
+  });
+
+  s.test("Bus used already recorded for that bus and night: nobody is reminded", async (a) => {
+    const REG = "YS70 PWE";
+    let env, db, key;
+    await atTime(NOW, async () => { ({ db, env } = await fresh()); key = await named(env, db, "Bro Moses"); });
+    await atTime("2026-12-31T19:45:00Z", async () => {
+      await post(env, { action: "trip", key, trip: { trip: "sp-t3", route: "North", driver: "Bro Moses", reg: REG, sunday: SP,
+        events: [{ event: "start", at: Date.now() }] } });
+      await db.prepare("INSERT INTO push_subs (endpoint, role, driver, route, made) VALUES ('https://push.example/moses', 'driver', 'Bro Moses', 'North', ?)")
+        .bind(Date.now()).run();
+    });
+    await atTime("2026-12-31T23:50:00Z", async () => {
+      const out = await post(env, { action: "busused", key, used: { id: "used-sp1", reg: REG, day: SP, miles: 57400,
+        fuel: "3/8 tank", driver: "Bro Moses" } });
+      a.ok(out.ok, JSON.stringify(out));
+    });
+    await atTime("2027-01-01T00:01:00Z", async () => {
+      await W.closeFinishedRuns(env);
+      await W.wakeUsedAsk(env);
+      a.eq(db._one("SELECT last FROM push_subs WHERE endpoint='https://push.example/moses'").last, "", "already recorded");
+    });
+  });
+
+  s.test("passengers: book reminders the day before and on the day at 12:00, only to phones with no seat; Your bus tonight after the close", async (a) => {
+    let env, db;
+    await atTime(NOW, async () => {
+      ({ db, env } = await fresh());
+      await J(await book(env, { date: SP, stopId: "N03", seats: 1 }));
+      const pid = await W.passengerId(env, W.normalisePhone("07700 900111"));
+      await db.prepare("INSERT INTO push_subs (endpoint, role, ref, pid, made) VALUES ('https://push.example/p1','passenger','dev1',?,?)").bind(pid, Date.now()).run();
+      await db.prepare("INSERT INTO push_subs (endpoint, role, ref, pid, made) VALUES ('https://push.example/p2','passenger','dev2','',?)").bind(Date.now()).run();
+    });
+    const last = (e) => db._one("SELECT last FROM push_subs WHERE endpoint='" + e + "'").last;
+    await atTime("2026-12-30T11:59:00Z", () => W.wakeSpecialPassengers(env));
+    a.eq(last("https://push.example/p2"), "", "not before 12:00");
+    await atTime("2026-12-30T12:00:30Z", async () => {
+      await W.wakeSpecialPassengers(env);
+      a.eq(last("https://push.example/p2"), "spbook|" + SP + "|1", "the day before");
+      a.eq(last("https://push.example/p1"), "", "a phone with a seat is not nudged");
+      const w = await W.pushWhat(env, "https://push.example/p2");
+      a.eq(w.title, "Book your seat(s) for Crossover, Thu 31 Dec");
+      a.eq(w.body, "Bookings close at 18:00 on Thu 31 Dec.");
+    });
+    await db.prepare("UPDATE push_subs SET last=''").run();
+    await atTime("2026-12-30T12:30:00Z", () => W.wakeSpecialPassengers(env));
+    a.eq(last("https://push.example/p2"), "", "once");
+    await atTime("2026-12-31T12:05:00Z", async () => {
+      await W.wakeSpecialPassengers(env);
+      a.eq(last("https://push.example/p2"), "spbook|" + SP + "|2");
+      const w = await W.pushWhat(env, "https://push.example/p2");
+      a.eq(w.title, "Last chance to book for Crossover");
+      a.eq(w.body, "Bookings close at 18:00 today.");
+    });
+    await atTime("2026-12-31T17:59:00Z", () => W.wakeSpecialPassengers(env));
+    a.eq(last("https://push.example/p1"), "", "nothing before the close");
+    await atTime("2026-12-31T18:00:30Z", async () => {
+      await W.wakeSpecialPassengers(env);
+      a.eq(last("https://push.example/p1"), "morn|" + SP + "|North", "Your bus tonight");
+      a.eq(last("https://push.example/p2"), "spbook|" + SP + "|2", "no seat, nothing");
+      const w = await W.pushWhat(env, "https://push.example/p1");
+      a.ok(/^Your bus tonight at \d\d:\d\d$/.test(w.title), w.title);
+    });
+    await db.prepare("UPDATE push_subs SET last=''").run();
+    await atTime("2026-12-31T18:10:00Z", () => W.wakeSpecialPassengers(env));
+    a.eq(last("https://push.example/p1"), "", "once");
+  });
+
+  s.test("a seat booked for someone by a coordinator on the night is said as booked, after its Sunday has gone by", async (a) => {
+    await atTime("2026-12-28T10:00:00Z", async () => {
+      const { db, env } = await fresh();
+      const pid = await W.passengerId(env, W.normalisePhone("07700 900333"));
+      await db.prepare("INSERT INTO push_subs (endpoint, role, ref, pid, made) VALUES ('https://push.example/p3','passenger','dev3',?,?)").bind(pid, Date.now()).run();
+      const r = await act(env, { kind: "booking", op: "add", sunday: SP, stopId: "N03", seats: 2, phone: "07700 900333", home: true });
+      a.ok(r.ok, JSON.stringify(r));
+      const w = await W.pushWhat(env, "https://push.example/p3");
+      a.eq(w.title, "2 seats have been booked for you for Thursday 31 Dec", JSON.stringify(w));
+    });
+  });
+
+  s.test("the Coordinator App sees the night's runs; the run report knows the night", async (a) => {
+    let env, db, key;
+    await atTime(NOW, async () => { ({ db, env } = await fresh()); key = await named(env, db, "Bro Moses"); });
+    await atTime("2026-12-31T19:45:00Z", async () => {
+      await post(env, { action: "trip", key, trip: { trip: "sp-t4", route: "North", driver: "Bro Moses", reg: "YS70 PWE", sunday: SP,
+        events: [{ event: "start", at: Date.now() }] } });
+      const load = await J(await coord(env, { op: "load" }));
+      a.eq(load.night && load.night.key, SP);
+      a.eq(load.night.runs.North.driver, "Bro Moses");
+      a.ok(load.night.runs.North.started && !load.night.runs.North.ended);
+      a.eq(load.night.runs.North.arrival, "21:25");
+      const plan = await W.dayPlanFor(env, SP);
+      a.eq(plan.special, "Crossover");
+      a.eq((await W.dayPlanFor(env, "2027-01-03")).special, "");
+    });
+  });
+
+  s.test("a stop moved for the coming Sunday stays off the night's list", async (a) => {
+    await atTime("2026-12-28T10:00:00Z", async () => {
+      const { env } = await fresh();
+      const raw = await W.getStopsRaw(env);
+      const n03 = raw.find((x) => x.id === "N03");
+      await W.cachePut(env, "stop_moves", { "2027-01-03": [{ id: "N03", to: "South", time: "10:20" }] }).run();
+      const sp = W.specialList()[0];
+      const night = await W.nightStops(env, sp);
+      a.eq(night.find((x) => x.id === "N03").route, n03.route, "not moved on the night");
+    });
+  });
+
+  s.test("the night's Church time changed after a seat was taken: the seat takes the new time, once", async (a) => {
+    let env, db;
+    await atTime(NOW, async () => {
+      ({ db, env } = await fresh());
+      await J(await book(env, { date: SP, stopId: "N03", seats: 1 }));
+      await W.fitBookingsToStops(env);
+    });
+    const was = db._one("SELECT sched FROM bookings").sched;
+    await atTime("2026-12-27T13:20:00Z", () => W.fitBookingsToStops(env));
+    a.eq(db._one("SELECT sched FROM bookings").sched, was, "nothing changed, nothing moved");
+    await atTime("2026-12-27T13:30:00Z", async () => {
+      const sp = (await J(await coord(env, { op: "load" }))).specials[0];
+      const r = await act(env, { kind: "special", op: "save", sid: sp.id, name: sp.name, date: sp.date, church: "21:35",
+                                 closeDate: sp.closeDate, close: sp.close });
+      a.ok(r.ok, JSON.stringify(r));
+      await W.loadSpecials(env);
+      await W.fitBookingsToStops(env);
+    });
+    await atTime("2026-12-27T13:45:00Z", async () => { await W.loadSpecials(env); await W.fitBookingsToStops(env); });
+    const now = db._one("SELECT sched FROM bookings").sched;
+    const min = (t) => +t.slice(0, 2) * 60 + +t.slice(3);
+    a.eq(min(now) - min(was), 10, was + " -> " + now);
   });
 
   return s;

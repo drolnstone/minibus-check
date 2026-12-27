@@ -1333,6 +1333,29 @@ counts included.
 **After.** The run ends itself. See below. Bookings for next
 Sunday open. Everything drains onto the spreadsheet.
 
+### A special service (from v1.248.0 · w2.163.0)
+
+One night that runs like a Sunday on another day and time, made in the
+Coordinator App under Special service: name, date, Church time, when
+bookings open and close, a driver per route, and stops for that night only.
+Every Bus Stops time on a route moves by the same amount so the bus is at
+Church at the service's own time. Passengers book it beside the Sunday;
+Sunday Bus opens on whichever date comes first. Each booking says whether
+it wants the bus home.
+
+From 12:00 on its day until 00:00 the night is the run day (runDay in the
+Worker, spRunning in the Driver App): its named drivers drive, its times
+and booked numbers are on the Driver App, and Sunday Bus follows the bus
+live. Bookings, the rota and every Sunday window still read the Sunday.
+Hand over, the day plan and a second trip are Sundays only.
+
+The night is a Bus used, not a Sunday morning (w2.172.0, Asim, 27 Dec
+2026): no check or departure alerts, no parked mileage. A run still open
+is ended at 00:00, and each driver who drove gets "Record Bus used" then.
+Passengers get "Book your seat(s)" at 12:00 the day before and on the day,
+and "Your bus tonight" once after bookings close. The run report email
+goes at 08:00 the next morning.
+
 ### The estimate
 
 **Two settings from v1.75.0**, in `ETA_RULES` in Code.gs (the only copy

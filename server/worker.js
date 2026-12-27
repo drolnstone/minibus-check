@@ -24,7 +24,7 @@
    which backend served a page without opening anything.
    ========================================================================== */
 
-const SCRIPT_VERSION = "w2.171.0";
+const SCRIPT_VERSION = "w2.172.0";
 
 /* THE SHEET'S OWN VERSION, so both apps can print all three numbers on one
    line and nobody has to open the spreadsheet to find the third.
@@ -1612,7 +1612,9 @@ async function dayPlanFor(env, sundayIn) {
   const splits = {};
   const day = (await splitDay(env, key)) || {};
   for (const rt of Object.keys(day)) if (splitOn(day[rt])) splits[rt] = (day[rt].t2 || []).slice();
-  return { ok: true, sunday: key, moves, splits };
+  /* A special service's night (w2.172.0): its name, for the run report. */
+  const sp = specialList().find((x) => x && x.key === key) || null;
+  return { ok: true, sunday: key, moves, splits, special: sp ? String(sp.name || "") : "" };
 }
 
 /* For the run report: each asked-for run's counts, and from when they
@@ -2699,7 +2701,7 @@ function sundayOverNow(now) {
    where, time }], by, at }. Until one is saved, the Crossover below stands.
    Read once per request into SPECIALS, because the date tests that use it
    (busDateAllowed, bookingsClosed) are not async. One open at a time: the
-   soonest that is open and not over. Over at 06:00 the morning after. */
+   soonest that is open and not over. Over at 00:00 the night after (w2.171.0). */
 const SPECIAL_KEY = "special_services";
 const SPECIAL_DEFAULT = [
   { id: "sp1", name: "Crossover", key: "2026-12-31", church: "21:25", closeDate: "2026-12-31", close: "18:00",
@@ -2725,11 +2727,10 @@ function specialList() { return SPECIALS || SPECIAL_DEFAULT; }
 /* Everything ends at 00:00 (w2.171.0, Asim, 27 Dec 2026: "since we don't
    know when the drop-offs will happen and when they will end"). */
 function specialEnd(s) { return londonMoment(shiftDays(s.key, 1), "00:00"); }
-/* The special service whose night this is, or was: its own day, or the day
-   after it, when the parked mileage is still owed. */
-function specialParkDay(at) {
-  const d = londonKey(new Date(at));
-  return specialList().find((s) => s && s.key && (s.key === d || shiftDays(s.key, 1) === d)) || null;
+/* The night's stops and times (w2.172.0, audit 27 Dec 2026): the Bus Stops
+   tab as it stands, with no Sunday's moves, splits or plan laid over it. */
+async function nightStops(env, sp) {
+  return specialTimes(await getStopsRaw(env), sp);
 }
 function specialOver(s, t) { const e = specialEnd(s); return !e || t >= e.getTime(); }
 function specialsOpen(now) {
@@ -5754,10 +5755,11 @@ async function runsByBus(env, day) {
 async function parkedOpen(env, now, wide) {
   const at = Number(now) || Date.now();
   const today = new Date(at);
+  /* Sundays only (w2.172.0, Asim, 27 Dec 2026: a special service's night
+     is a Bus used, not a Sunday morning; see wakeUsedAsk). */
   const sunday = londonParts(today).dow === 0;
-  const sp = sunday ? null : specialParkDay(at);
-  if (!wide && !sunday && !sp) return [];
-  const day = sp ? sp.key : londonKey(today);
+  if (!wide && !sunday) return [];
+  const day = londonKey(today);
   await ensureChecksIn(env);
   await ensureParked(env);
   const q = await env.DB.prepare(
@@ -5770,10 +5772,9 @@ async function parkedOpen(env, now, wide) {
   }
   const dayOf = (reg) => londonKey(new Date(Number(newest[reg].received)));
   const regs = Object.keys(newest).filter((reg) => dayOf(reg) === day ||
-    (wide && at - Number(newest[reg].received) < 7 * 86400000 &&
-     (londonParts(new Date(Number(newest[reg].received))).dow === 0 || specialList().some((x) => x && x.key === dayOf(reg))))).sort();
+    (wide && at - Number(newest[reg].received) < 7 * 86400000 && londonParts(new Date(Number(newest[reg].received))).dow === 0)).sort();
   if (!regs.length) return [];
-  const runs = (sunday || sp) ? await runsByBus(env, day) : {};
+  const runs = sunday ? await runsByBus(env, day) : {};
   const noon = londonMoment(day, PARKED_FROM);
   const out = [];
   for (const reg of regs) {
@@ -5992,16 +5993,10 @@ const PARKED_ASK_TIMES = ["14:00", "14:15", "14:30", "14:45", "15:00"];
 const PARKED_ASK_LATE_MS = 10 * 60000;
 async function wakeParkAsk(env) {
   const now = new Date();
-  /* A special service's night (w2.171.0, Asim): one reminder at 00:00, as
-     everything ends, for the driver to key it on return. */
-  const sp = londonParts(now).dow === 0 ? null : specialParkDay(now.getTime());
-  const nightEnd = sp ? specialEnd(sp) : null;
-  if (londonParts(now).dow !== 0 && !nightEnd) return 0;
-  const day = sp ? sp.key : londonKey(now);
+  if (londonParts(now).dow !== 0) return 0;
+  const day = londonKey(now);
   let slot = "";
-  if (nightEnd) {
-    if (now >= nightEnd && now.getTime() - nightEnd.getTime() < PARKED_ASK_LATE_MS) slot = "00:00";
-  } else for (const t of PARKED_ASK_TIMES) {
+  for (const t of PARKED_ASK_TIMES) {
     const m = londonMoment(day, t);
     if (m && now >= m && now.getTime() - m.getTime() < PARKED_ASK_LATE_MS) slot = t;
   }
@@ -6010,7 +6005,7 @@ async function wakeParkAsk(env) {
   const due = {};
   for (const o of await parkedOpen(env, now.getTime())) {
     if (o.parked || !o.driver) continue;
-    if (!sp && o.ended && now.getTime() - Number(o.ended) < RUN_ENDED_TELL_MS) continue;
+    if (o.ended && now.getTime() - Number(o.ended) < RUN_ENDED_TELL_MS) continue;
     const once = await env.DB.prepare("INSERT OR IGNORE INTO settings (k, v) VALUES (?, ?)")
       .bind("parkask:" + o.checkId + "@" + slot, JSON.stringify({ at: now.getTime(), driver: o.driver })).run();
     if (once && once.meta && typeof once.meta.changes === "number" && once.meta.changes === 0) continue;
@@ -6036,6 +6031,45 @@ async function wakeParkAsk(env) {
   }
   return n;
 }
+/* RECORD BUS USED (w2.172.0, Asim, 27 Dec 2026: a special service's night
+   "won't be treated as a Sunday morning situation. It will only be a
+   bus-used kind of situation, but with booked passengers and stops"). At
+   00:00, as everything ends, each driver who drove a run that night is
+   reminded once to record Bus used for the bus, unless a Bus used for that
+   bus on that day is already on the Vehicle Log. */
+async function wakeUsedAsk(env) {
+  const now = Date.now();
+  const sp = specialList().find((x) => {
+    const e = x && x.key ? specialEnd(x) : null;
+    return e && now >= e.getTime() && now - e.getTime() < PARKED_ASK_LATE_MS;
+  });
+  if (!sp) return 0;
+  const stops = pickupsAndArrivals(await nightStops(env, sp));
+  let log = {};
+  try { log = (await coordVehiclesView(env)).log || {}; } catch (e) { log = {}; }
+  const usedOn = (reg) => Object.keys(log).some((r) => String(r).trim().toUpperCase() === reg &&
+    (log[r] || []).some((x) => x.what === "Bus used" && !x.correctedBy && x.status !== "Withdrawn" && x.done === sp.key));
+  let n = 0;
+  for (const route of routeNames(stops)) {
+    let t = null;
+    try { t = await tripState(env, sp.key, route, "latest"); } catch (e) { continue; }
+    if (!t || !t.started || !t.driver) continue;
+    const reg = String(t.reg || "").trim().toUpperCase();
+    if (!reg || usedOn(reg)) continue;
+    const once = await env.DB.prepare("INSERT OR IGNORE INTO settings (k, v) VALUES (?, ?)")
+      .bind("usedask:" + sp.key + "|" + reg, JSON.stringify({ at: now, driver: t.driver })).run();
+    if (once && once.meta && typeof once.meta.changes === "number" && once.meta.changes === 0) continue;
+    const subs = await driverWakeSubs(env, t.driver);
+    let r = 0;
+    try { r = await wake(env, subs, "usedask|" + sp.key + "|" + reg); } catch (e) { r = 0; }
+    n += r;
+    await trail(env, { once: "d|usedask|" + sp.key + "|" + reg, title: reg + ": Record Bus used",
+                       body: String(sp.name || "") + ", " + shortDay(sp.key) + ". To " + t.driver + ": " + trailPhones(r) + ".",
+                       not: [t.driver] });
+  }
+  return n;
+}
+
 const andList = (xs) => xs.length < 2 ? String(xs[0] || "") : xs.slice(0, -1).join(", ") + " and " + xs[xs.length - 1];
 
 /* What a driver's phone reads about his parked mileage, from the record,
@@ -6456,7 +6490,10 @@ async function fitBookingsToStops(env) {
   const stops = pickupsAndArrivals(await getStopsRaw(env)).filter((s) => !s.arrival);
   if (!stops.length) return 0;
 
-  const sig = stops.map((s) => [s.id, s.route, s.time, s.stop].join("|")).join("~");
+  /* And each open special service's Church time and own stops (w2.172.0),
+     so a changed night moves its seats too. */
+  const sig = stops.map((s) => [s.id, s.route, s.time, s.stop].join("|")).join("~") + "#" +
+    JSON.stringify(specialsOpen().map((x) => [x.key, x.church, (x.stops || []).map((t) => [t.id, t.after, t.time])]));
   const seen = await cacheGet(env, "stops_seen");
   if (!seen || seen.sig !== sig) {
     await cachePut(env, "stops_seen", { sig: sig, since: Date.now() }).run();
@@ -6470,7 +6507,9 @@ async function fitBookingsToStops(env) {
   const quiet = false;
   const thisSunday = sundayKeyOf(new Date());
   let n = 0;
-  for (const key of [thisSunday, keyAddWeeks(thisSunday, 1)]) {
+  const keys = [thisSunday, keyAddWeeks(thisSunday, 1)];
+  for (const x of specialsOpen()) if (keys.indexOf(x.key) === -1) keys.push(x.key);
+  for (const key of keys) {
     if (bookingsClosed(key)) continue;
     const kStops = pickupsAndArrivals(await getStops(env, key, { noSplit: true })).filter((s) => !s.arrival);
     const q = await env.DB.prepare(
@@ -6557,9 +6596,11 @@ async function sweeps(env) {
   try { await wakeHandAsks(env); } catch (e) {}
   try { await wakeMorningCover(env); } catch (e) {}
   try { await wakeParkAsk(env); } catch (e) {}
+  try { await wakeUsedAsk(env); } catch (e) {}
   try { await wakeNotLeft(env); } catch (e) {}
   try { await wakeMorning(env); } catch (e) {}
   try { await wakeBookingReminders(env); } catch (e) {}
+  try { await wakeSpecialPassengers(env); } catch (e) {}
   try { await sweepLinks(env); } catch (e) {}
   try { await forgetOldNumbers(env); } catch (e) {}
 }
@@ -7526,6 +7567,92 @@ async function wakeBookingReminders(env) {
                      body: "Book your seat: " + trailPhones(nBook, "passenger") + "." +
                            (hit.booked ? " You are booked: " + trailPhones(nBooked, "passenger") + "." : "") });
   return n;
+}
+
+/* A SPECIAL SERVICE'S PASSENGERS (w2.172.0, audit 27 Dec 2026, Asim: yes).
+   Book your seat: every passenger phone with no seat on it, the day before
+   bookings close and on the day, each from 12:00 to 14:00 (the Sunday
+   nudges go at 18:00, so the two never meet). Your bus tonight: every phone
+   with a seat, once, in the 90 minutes after bookings close (12:00 at the
+   earliest, when its night becomes the run day). */
+const SP_NUDGE_FROM = 12 * 60, SP_NUDGE_TO = 14 * 60;
+const SP_TONIGHT_MS = 90 * 60000;
+async function wakeSpecialPassengers(env) {
+  const now = Date.now();
+  const p = londonParts(new Date(now));
+  const mins = p.hh * 60 + p.mi;
+  const today = londonKey(new Date(now));
+  let n = 0;
+  for (const sp of specialsOpen()) {
+    const close = specialCloseAt(sp);
+    if (!close) continue;
+    if (now < close.getTime()) {
+      const closeDay = sp.closeDate || sp.key;
+      const which = today === closeDay ? 2 : today === shiftDays(closeDay, -1) ? 1 : 0;
+      if (!which || mins < SP_NUDGE_FROM || mins > SP_NUDGE_TO) continue;
+      const rules = await bookingRules(env);
+      if (!rules.on) continue;
+      const tag = "spbook|" + sp.key + "|" + which;
+      const once = await env.DB.prepare("INSERT OR IGNORE INTO settings (k, v) VALUES (?, ?)")
+        .bind("spnudge|" + sp.key + "|" + which, JSON.stringify({ at: now })).run();
+      if (once && once.meta && typeof once.meta.changes === "number" && once.meta.changes === 0) continue;
+      const booked = {};
+      for (const b of await liveBookings(env, sp.key)) {
+        if (!(Number(b.seats) > 0)) continue;
+        if (b.device && !b.pid) booked["d:" + b.device] = 1;
+        if (b.pid) booked["p:" + b.pid] = 1;
+      }
+      let r = 0;
+      for (const sub of await subsWhere(env, "role <> 'driver'", [])) {
+        if ((sub.ref && booked["d:" + sub.ref]) || (sub.pid && booked["p:" + sub.pid])) continue;
+        r += await wake(env, [sub], tag);
+      }
+      n += r;
+      await trail(env, { once: "p|" + tag, title: "Booking reminders",
+                         body: String(sp.name || "") + ", " + shortDay(sp.key) + ". Book your seat: " + trailPhones(r, "passenger") + "." });
+      continue;
+    }
+    const from = Math.max(close.getTime(), londonMoment(sp.key, "12:00").getTime());
+    if (now < from || now - from >= SP_TONIGHT_MS || today !== sp.key) continue;
+    const once = await env.DB.prepare("INSERT OR IGNORE INTO settings (k, v) VALUES (?, ?)")
+      .bind("sptonight|" + sp.key, JSON.stringify({ at: now })).run();
+    if (once && once.meta && typeof once.meta.changes === "number" && once.meta.changes === 0) continue;
+    const stops = pickupsAndArrivals(await nightStops(env, sp));
+    const words = [];
+    for (const route of routeNames(stops)) {
+      let r = 0;
+      for (const s of stops.filter((x) => x.route === route && !x.arrival)) {
+        r += await wake(env, await subsAtStop(env, sp.key, s.id), "morn|" + sp.key + "|" + route, { route, stop: s.stop });
+      }
+      n += r;
+      words.push(route + ": " + trailPhones(r, "passenger") + ".");
+    }
+    if (words.length) await trail(env, { once: "p|morn|" + sp.key, title: "Your bus tonight", body: words.join(" ") });
+  }
+  return n;
+}
+
+/* What a phone woken for a special service's booking reminder reads: the
+   seat if it has one by now, else the reminder. */
+async function specialNudgeWords(env, sub, key, which) {
+  const sp = specialList().find((x) => x && x.key === key) || null;
+  if (!sp) return null;
+  const name = String(sp.name || "");
+  const rows = await liveBookings(env, key);
+  const mine = rows.find((b) => Number(b.seats) > 0 &&
+    ((sub.ref && !b.pid && b.device === sub.ref) || (sub.pid && b.pid === sub.pid))) || null;
+  if (mine) {
+    const st = (await nightStops(env, sp)).find((x) => String(x.id) === String(mine.stopId)) || null;
+    return { ok: true, tag: "book", url: "./", title: "You are booked for " + name,
+             body: ((st && st.stop) || mine.stop || "") + (st && st.time ? ", " + st.time : "") + "." };
+  }
+  const closeDay = sp.closeDate || sp.key, clock = String(sp.close || "18:00");
+  if (Number(which) === 2) {
+    return { ok: true, tag: "book", url: "./", title: "Last chance to book for " + name,
+             body: "Bookings close at " + clock + " today." };
+  }
+  return { ok: true, tag: "book", url: "./", title: "Book your seat(s) for " + name + ", " + shortDay(sp.key),
+           body: "Bookings close at " + clock + " on " + shortDay(closeDay) + "." };
 }
 
 /* THE FIRST MESSAGE OF THE DAY, at the same time the drivers are told.
@@ -8759,6 +8886,7 @@ function sentTitle(tag, driver, where) {
     if (k === "chkl") return rt + ": Vehicle check not started";
     if (k === "ended") return rt + ": Trip ended";
     if (k === "parkask") return rt + ": Parked mileage not received";
+    if (k === "usedask") return rt + ": Record Bus used";
     if (k === "church") return rt + ": Are you at Church?";
     if (k === "hidden") return rt + ": Open the Driver App";
     if (k === "parkok") return rt + ": Parked mileage received";
@@ -8773,9 +8901,13 @@ function sentTitle(tag, driver, where) {
   if (k === "past") return pre("The bus has gone past");
   if (k === "empty") return pre("Nobody there");
   if (k === "fix") return pre("Corrected after an Undo");
-  if (k === "morn") return pre("Your bus today");
+  if (k === "morn") return pre(isSundayKey(p[1] || "") || !p[1] ? "Your bus today" : "Your bus tonight");
   if (k === "plan") return pre("New time today");
   if (k === "book") return "Book your seat(s) for Sunday";
+  if (k === "spbook") {
+    const sp = specialList().find((x) => x && x.key === p[1]) || null;
+    return (p[2] === "2" ? "Last chance to book for " : "Book your seat(s) for ") + ((sp && sp.name) || shortDay(p[1] || ""));
+  }
   if (k === "booked") return "You are booked for Sunday";
   /* Audit 30 Nov 2026 (Asim): the seats and the Sunday, not "Passenger alert". */
   if (k === "cbooked") {
@@ -9224,6 +9356,14 @@ async function pushWhat(env, endpoint, opts) {
     /* Only when that is what this phone was last woken for: these words
        must not stand in for a check, set-off or stopped-bus push. */
     const woke = String(sub.last || "").split("|")[0];
+    /* Record Bus used after a special service's night (w2.172.0). */
+    if (woke === "usedask") {
+      const bits = String(sub.last).split("|");
+      const sp = specialList().find((x) => x && x.key === bits[1]) || null;
+      return { ok: true, tag: "usedask", url: "./#used/" + bits[1] + "/" + encodeURIComponent(bits[2] || ""),
+               title: "Record Bus used",
+               body: (bits[2] || "") + ", " + (sp && sp.name ? sp.name + " " : "") + shortDay(bits[1]) + "." };
+    }
     try {
       const pk = await parkedWordsFor(env, sub.driver, woke);
       if (pk) return pk;
@@ -9429,12 +9569,19 @@ async function pushWhat(env, endpoint, opts) {
 
   /* Booked for them by a coordinator (w2.117.0, Asim, 29 Nov 2026): that
      seat, on its Sunday, said as booked for them. Once per booking. */
+  if (String(sub.last || "").split("|")[0] === "spbook") {
+    try {
+      const bits = String(sub.last).split("|");
+      const w = await specialNudgeWords(env, sub, bits[1], bits[2]);
+      if (w) return w;
+    } catch (e) { /* the ordinary answer, below */ }
+  }
   if (String(sub.last || "").split("|")[0] === "cbooked") {
     try {
       const bits = String(sub.last).split("|");
       const row = await env.DB.prepare("SELECT * FROM bookings WHERE id=?").bind(Number(bits[2]) || 0).first();
       if (row && Number(row.seats) > 0 && String(row.status || "").toLowerCase() !== "cancelled" &&
-          row.pid && row.pid === sub.pid && String(row.sunday) >= runSunday()) {
+          row.pid && row.pid === sub.pid && (String(row.sunday) >= runSunday() || specialFor(String(row.sunday)))) {
         const st = (await getStops(env, row.sunday)).find((x) => String(x.id) === String(row.stop_id)) || null;
         const n = Number(row.seats) || 0;
         /* ON THE SECOND TRIP (w2.149.0, audit 20 Dec 2026): a late caller
@@ -9592,7 +9739,7 @@ async function pushWhat(env, endpoint, opts) {
      o'clock. */
   if (p.scheduled) {
     return { ok: true, tag: "bus", url: "./",
-             title: "Your bus today at " + p.scheduled,
+             title: (isSundayKey(String(p.date || runDay())) ? "Your bus today at " : "Your bus tonight at ") + p.scheduled,
              body: stop + ". Be at your stop a few minutes early." };
   }
 
@@ -10059,7 +10206,7 @@ async function handlePin(env, body) {
    at each, who is booked with Call passenger, and Bus home. Until it is over. */
 function specialsForDrivers(now) {
   const t = (now || new Date()).getTime();
-  /* Kept a day past its end (w2.171.0), for the parked mileage owed after. */
+  /* Kept a day past its end (w2.171.0), for Record Bus used the night after (w2.172.0). */
   return specialList().filter((s) => s && s.key && !specialOver(s, t - 86400000))
     .map((s) => ({ date: s.key, name: s.name, church: s.church, north: s.north || "", south: s.south || "" }));
 }
@@ -10082,7 +10229,7 @@ async function handleSpecialPeople(env, body) {
   if (!sp) return json({ ok: false, error: "not on the live server" });
   const route = sameName(sp.north, row.name) ? "North" : sameName(sp.south, row.name) ? "South" : "";
   if (!route) return json({ ok: false, error: "not your run" });
-  const all = specialTimes(await getStops(env, runSunday(), { noSplit: true, noPlan: true }), sp);
+  const all = await nightStops(env, sp);
   const dep = all.find((x) => x.route === route && x.depart) || null;
   const church = all.find((x) => x.route === route && x.arrival) || null;
   const rows = await liveBookings(env, sp.key);
@@ -14651,6 +14798,22 @@ async function coordLoad(env, me) {
                        handed: t.handed || null };
     } catch (e) {}
   }
+  /* A special service's night (w2.172.0, audit 27 Dec 2026): its runs,
+     from 12:00 on its day until 00:00, for the first screen. */
+  try {
+    const sp = specialRunning();
+    if (sp) {
+      const night = pickupsAndArrivals(await nightStops(env, sp));
+      const nr = {};
+      for (const rt of routeNames(night)) {
+        const t = await tripState(env, sp.key, rt);
+        const arr = night.find((x) => x.route === rt && x.arrival) || null;
+        nr[rt] = { trip: t.trip, driver: t.driver, reg: t.reg, started: t.started, ended: t.ended,
+                   lastStop: t.lastStop, arrival: arr ? arr.time : "" };
+      }
+      out.night = { key: sp.key, name: String(sp.name || ""), runs: nr };
+    }
+  } catch (e) {}
   /* From w2.76.0: an ended run whose parked mileage is still to key can be
      handed over too. */
   try {
@@ -16163,7 +16326,7 @@ async function specialsForCoord(env) {
     v.booked = await specialSeats(env, sp.key);
     /* Each night stop's time as passengers see it, worked out when none was typed. */
     try {
-      const night = specialTimes(await getStops(env, runSunday(), { noSplit: true, noPlan: true }), sp);
+      const night = await nightStops(env, sp);
       v.stops = v.stops.map((x) => Object.assign({}, x, { time: (night.find((y) => y.id === x.id) || {}).time || x.time || "" }));
     } catch (e) {}
     out.push(v);
@@ -16180,7 +16343,7 @@ async function actSpecial(env, me, act) {
   if (sid && !had) return { ok: false, error: "That special service is not on the live server." };
   const put = (words, keyFor) => ({ ok: true, local: "saved", sunday: keyFor || "", stmts: [cachePut(env, SPECIAL_KEY, list)],
                                     body: { op: op, sid: sid }, words: words, reply: { specials: null } });
-  const stopsOf = async (sp) => specialTimes(await getStops(env, runSunday(), { noSplit: true, noPlan: true }), sp);
+  const stopsOf = (sp) => nightStops(env, sp);
 
   if (op === "save") {
     const name = String(act.name || "").replace(/\s+/g, " ").trim().slice(0, 40);
