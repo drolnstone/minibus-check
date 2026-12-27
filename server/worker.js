@@ -24,7 +24,7 @@
    which backend served a page without opening anything.
    ========================================================================== */
 
-const SCRIPT_VERSION = "w2.162.0";
+const SCRIPT_VERSION = "w2.163.0";
 
 /* THE SHEET'S OWN VERSION, so both apps can print all three numbers on one
    line and nobody has to open the spreadsheet to find the third.
@@ -1727,6 +1727,9 @@ async function getStops(env, key, opt) {
   if (!(opt && opt.noPlan)) { try { list = await applyDayPlansFor(env, k, list); } catch (e) {} }
   /* A second trip for overflow (w2.106.0), unless asked for without it. */
   if (!(opt && opt.noSplit)) { try { list = await applySplitsFor(env, k, list); } catch (e) {} }
+  /* A special service's own times (w2.163.0). */
+  const sp = specialFor(k);
+  if (sp) list = specialTimes(list, sp);
   return list;
 }
 
@@ -1979,6 +1982,11 @@ function shiftDays(key, n) {
 }
 
 function bookingsClosed(key) {
+  const sp = specialFor(key);
+  if (sp) {
+    const at = londonMoment(key, sp.close);
+    return at ? Date.now() > at.getTime() : false;
+  }
   let cutKey = key;
   if (BOOKING_CUTOFF_DAY !== 0) cutKey = shiftDays(key, -(7 - BOOKING_CUTOFF_DAY));
   const cutoff = londonMoment(cutKey, p2(BOOKING_CUTOFF_HOUR) + ":" + p2(BOOKING_CUTOFF_MIN));
@@ -2640,8 +2648,58 @@ function sundayOverNow(now) {
   return p.dow === 0 && p.hh * 60 + p.mi >= SUNDAY_OVER_AT;
 }
 
+/* A SPECIAL SERVICE (w2.163.0, Asim, 27 Dec 2026): one night that runs
+   like a Sunday at another day and time, booked ahead beside the Sunday.
+   The Sunday routes and stops, every time moved so the bus is at Church at
+   the service's own Church time. Bookings close at its own time on the day.
+   Kept here until the Coordinator App can make one; null once it is over
+   (06:00 the morning after). */
+const SPECIAL_SERVICES = [
+  { key: "2026-12-31", name: "Crossover", church: "21:55", close: "18:00" }
+];
+function specialService(now) {
+  const t = (now || new Date()).getTime();
+  for (const s of SPECIAL_SERVICES) {
+    const end = londonMoment(shiftDays(s.key, 1), "06:00");
+    if (end && t < end.getTime()) return s;
+  }
+  return null;
+}
+function specialFor(key, now) {
+  const s = specialService(now);
+  return s && s.key === key ? s : null;
+}
+/* Minutes after midnight, or NaN. */
+function hhmmMin(t) {
+  const m = /^(\d{1,2}):(\d{2})$/.exec(String(t || "").trim());
+  return m ? Number(m[1]) * 60 + Number(m[2]) : NaN;
+}
+/* Every time on each route moved by the same amount, so that route's
+   Church time lands on the service's. Stops are untouched otherwise. */
+function specialTimes(list, sp) {
+  const want = hhmmMin(sp.church);
+  if (isNaN(want)) return list;
+  const shift = {};
+  for (const s of list) {
+    if (s.arrival && shift[s.route] === undefined && !isNaN(hhmmMin(s.time))) shift[s.route] = want - hhmmMin(s.time);
+  }
+  return list.map((s) => {
+    const by = shift[s.route], m = hhmmMin(s.time);
+    if (by === undefined || isNaN(m)) return s;
+    const x = ((m + by) % 1440 + 1440) % 1440;
+    return Object.assign({}, s, { time: p2(Math.floor(x / 60)) + ":" + p2(x % 60) });
+  });
+}
+/* What the pages are told about it: the date, its name, when bookings close. */
+function specialPublic(now) {
+  const s = specialService(now);
+  return s ? { date: s.key, name: s.name, church: s.church, close: s.close,
+               closed: bookingsClosed(s.key) } : null;
+}
+
 function busDateAllowed(key) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(String(key || ""))) return false;
+  if (specialFor(key)) return true;
   const thisSunday = sundayKeyOf(new Date());
   return key === thisSunday || key === keyAddWeeks(thisSunday, 1) ||
          (sundayOverNow() && key === keyAddWeeks(thisSunday, 2));
@@ -2708,7 +2766,7 @@ async function busPayload(env, keyIn, ref, pid) {
     date: key,
     closed: bookingsClosed(key),
     rolled,
-    cutoff: cutoffWords(),
+    cutoff: specialFor(key) ? DAY_LONG[keyParts(key).dow] + " " + specialFor(key).close : cutoffWords(),
     stops: publicStops(stops.filter((s) => !s.arrival)),
     arrivals: publicStops(stops.filter((s) => s.arrival)),
     /* Routes that are off today. The page greys their stops and refuses to
@@ -2724,7 +2782,11 @@ async function busPayload(env, keyIn, ref, pid) {
     mine: mine ? { stopId: mine.stopId, seats: mine.seats } : null,
     stopGone,
     seats,
-    trip2
+    trip2,
+    /* A special service bookable beside the Sunday (w2.163.0): the page
+       offers both in its date line. */
+    special: specialPublic(),
+    sunday: specialFor(key) ? await busCurrentSunday(env, pickupsAndArrivals(await getStops(env))) : key
   };
 }
 
@@ -3734,7 +3796,11 @@ async function handleBooking(env, b) {
      the kerb. But somebody who is no longer coming is worth hearing at any
      hour, because the alternative is a driver waiting at a stop for nobody. */
   let late = false;
-  if (bookingsClosed(key)) {
+  const special = specialFor(key);
+  if (bookingsClosed(key) && special) {
+    if (seats > 0) return json({ ok: false, error: "Bookings for " + special.name + " have closed." });
+    late = true;
+  } else if (bookingsClosed(key)) {
     if (seats > 0) {
       return json({ ok: false, error: "Bookings for that Sunday have closed. Reopen the page for the next one." });
     }
@@ -3930,7 +3996,7 @@ async function handleIdentify(env, body) {
   const pid = await passengerId(env, phone);
   const all = await getStops(env);
   const stops = pickupsAndArrivals(all);
-  const key = await busCurrentSunday(env, stops);
+  const key = specialFor(String((body && body.date) || "")) ? String(body.date) : await busCurrentSunday(env, stops);
 
   /* Adopting a booking made before this person had given a number. */
   const rows = await liveBookings(env, key);
@@ -14266,6 +14332,7 @@ async function coordLoad(env, me) {
   const today = runSunday();
   out.today = today;
   out.londonToday = londonKey(new Date());
+  out.special = specialPublic();
 
   /* Without a second trip laid over it (w2.106.0): out.splits says that. */
   const all = await getStops(env, today, { noSplit: true });
@@ -14414,8 +14481,8 @@ async function coordLoad(env, me) {
 async function coordBookings(env, me, sundayIn) {
   const today = runSunday();
   const key = anyToKey(sundayIn) || today;
-  if (!isSundayKey(key)) return { ok: false, error: "That is not a Sunday." };
-  if (key > keyAddWeeks(today, 1) || key < keyAddWeeks(today, -FIX_WINDOW_WEEKS)) {
+  if (!specialFor(key) && !isSundayKey(key)) return { ok: false, error: "That is not a Sunday." };
+  if (!specialFor(key) && (key > keyAddWeeks(today, 1) || key < keyAddWeeks(today, -FIX_WINDOW_WEEKS))) {
     return { ok: false, error: "Only the last few Sundays and the next one are kept here." };
   }
   const all = await getStops(env, key, { noSplit: true });
@@ -15474,6 +15541,11 @@ async function actBooking(env, me, act, actionId) {
     if (key < runSunday()) return { ok: false, error: "That Sunday has been and gone." };
     if (!busDateAllowed(key)) return { ok: false, error: "Only this Sunday and next can be booked." };
     let stop = stops.find((s) => s.id === String(act.stopId || "").trim() && !s.arrival) || null;
+    /* A special service's own time at that stop (w2.163.0). */
+    if (stop && specialFor(key)) {
+      const sx = (await getStops(env, key)).find((s) => s.id === stop.id);
+      if (sx) stop = Object.assign({}, stop, { time: sx.time });
+    }
     if (!stop) return { ok: false, error: "Choose a stop." };
     const seats = Math.floor(Number(act.seats));
     if (!(seats >= 1 && seats <= 12)) return { ok: false, error: "Between 1 and 12 seats." };
@@ -15541,6 +15613,11 @@ async function actBooking(env, me, act, actionId) {
     const key = anyToKey(act.sunday);
     if (!busDateAllowed(key)) return { ok: false, error: "Only this Sunday and next can be booked." };
     let stop = stops.find((s) => s.id === String(act.stopId || "").trim() && !s.arrival) || null;
+    /* A special service's own time at that stop (w2.163.0). */
+    if (stop && specialFor(key)) {
+      const sx = (await getStops(env, key)).find((s) => s.id === stop.id);
+      if (sx) stop = Object.assign({}, stop, { time: sx.time });
+    }
     if (!stop) return { ok: false, error: "Choose a stop." };
     const seats = Math.floor(Number(act.seats));
     if (!(seats >= 1 && seats <= 12)) return { ok: false, error: "Between 1 and 12 seats." };
@@ -16039,7 +16116,7 @@ export default {
         if (p.get("vapid")) return json({ ok: true, key: (await vapidKeys(env)).pub });
         if (p.get("rota")) return json(await cachedRota(env, p.get("from"), p.get("weeks")));
         if (p.get("last")) return json(await cachedLast(env));
-        if (p.get("bus")) return json(await busPayload(env, "", p.get("ref"), p.get("pid")));
+        if (p.get("bus")) return json(await busPayload(env, specialFor(String(p.get("date") || "")) ? String(p.get("date")) : "", p.get("ref"), p.get("pid")));
         if (p.get("board")) return json(await boardPayload(env, p.get("route"), p.get("phone"), p.get("driver"),
           p.get("lat") ? { lat: p.get("lat"), lng: p.get("lng"), acc: p.get("acc"), age: p.get("fixAge") } : null, ctx,
           p.get("key") || ""));
