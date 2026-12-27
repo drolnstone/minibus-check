@@ -185,5 +185,29 @@ export default async function (root) {
     });
   });
 
+  s.test("a driver named is told once, with the day and leaving Church; one taken off is told too", async (a) => {
+    await atTime(NOW, async () => {
+      const { db, env } = await fresh();
+      await db.prepare("INSERT INTO drivers (name, role, route, ord, active) VALUES ('Bro Moses','Driver','North',2,1)").run();
+      await db.prepare("INSERT INTO drivers (name, role, route, ord, active) VALUES ('Bro Tunde','Driver','South',3,1)").run();
+      const sp = (await J(await coord(env, { op: "load" }))).specials[0];
+      const base = { kind: "special", op: "save", sid: sp.id, name: sp.name, date: sp.date, church: sp.church, closeDate: sp.closeDate, close: sp.close };
+      const ok = await act(env, Object.assign({}, base, { north: "Bro Moses" }));
+      a.ok(ok.ok, JSON.stringify(ok));
+      const mails = () => db._rows("SELECT body FROM coord_actions WHERE kind='mail' ORDER BY rowid").map((r) => JSON.parse(r.body));
+      const m1 = mails();
+      a.eq(m1.length, 1, JSON.stringify(m1));
+      a.eq(m1[0].title, "You are driving: Crossover");
+      a.ok(/^Thu 31 Dec, North\. Leave Church \d\d:\d\d\.$/.test(m1[0].body), m1[0].body);
+      a.eq(m1[0].names.join(), "Bro Moses");
+      await act(env, Object.assign({}, base, { north: "Bro Moses" }));
+      a.eq(mails().length, 1, "the same name again tells nobody");
+      await act(env, Object.assign({}, base, { north: "Bro Tunde" }));
+      const m3 = mails().slice(1);
+      a.eq(m3.map((m) => m.title + "|" + m.names.join()).sort().join(";"),
+           "You are driving: Crossover|Bro Tunde;You are not driving: Crossover|Bro Moses");
+    });
+  });
+
   return s;
 }
