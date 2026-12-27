@@ -512,7 +512,7 @@ if (want("P19")) {
   await me.pg.waitForTimeout(1200);
   const asked = me.asked.some((q) => q.indexOf("date=" + SP.date) !== -1);
   const chosen = await me.pg.$eval("#whenPick", (s) => s.value).catch(() => "");
-  const kept = await me.pg.evaluate(() => localStorage.getItem("mb_view"));
+  const kept = await me.pg.evaluate(() => sessionStorage.getItem("mb_view"));
   await me.shot("P19-crossover-chosen");
   check("P19", "a special service: the date line offers it beside the Sunday, and choosing it loads that date",
         opts.length === 2 && /^Crossover · Thu 31 Dec$/.test(opts[1]) && asked && chosen === SP.date && kept === SP.date && !me.errs.length,
