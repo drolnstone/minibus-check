@@ -24,7 +24,7 @@
    which backend served a page without opening anything.
    ========================================================================== */
 
-const SCRIPT_VERSION = "w2.163.0";
+const SCRIPT_VERSION = "w2.164.0";
 
 /* THE SHEET'S OWN VERSION, so both apps can print all three numbers on one
    line and nobody has to open the spreadsheet to find the third.
@@ -3859,6 +3859,7 @@ async function handleBooking(env, b) {
          knows a number can take its seat off, and this is how its owner
          hears of it. */
       try { await tellSeatGone(env, existing, key, ref); } catch (e) {}
+      try { await tellRunDriverGone(env, key, existing, ""); } catch (e) {}
     }
     const after = await liveBookings(env, key);
     return json({ ok: true, cancelled: true, late, mine: null, counts: bookingCounts(after) });
@@ -3917,6 +3918,34 @@ async function bookingFlood(env) {
 
 /* "Seat cancelled" into each phone signed in with the booking's number,
    but the one that cancelled it. */
+/* A SEAT GIVEN UP MID-RUN (w2.164.0, Asim, 27 Dec 2026): Westminster Road
+   cancelled while North was on the road and the driver only saw it drop off
+   his list. The driver on that run now gets one line, "<stop>: cancelled",
+   for a stop the bus has not yet reached. A Trip 2 stop is left to the split
+   sweep, which already says "Trip 2: <stop> cancelled". */
+async function tellRunDriverGone(env, key, b, byName) {
+  const route = baseRoute(String((b && b.route) || ""));
+  const stopId = String((b && b.stopId) || "");
+  if (!route || !stopId) return 0;
+  const t = await tripState(env, key, route);
+  if (!t || !t.started || t.ended || !t.driver) return 0;
+  if ((t.served && t.served[stopId]) || (t.skipped && t.skipped[stopId])) return 0;
+  const sp = await splitDay(env, key);
+  const rec = sp && sp[route];
+  if (rec && rec.on !== false && (rec.t2 || []).indexOf(stopId) !== -1) return 0;
+  const left = Number(bookingCounts(await liveBookings(env, key))[stopId]) || 0;
+  let stop = String((b && b.stop) || "");
+  try { const x = (await getStops(env, key)).find((y) => y.id === stopId); if (x && x.stop) stop = x.stop; } catch (e) {}
+  if (!stop) stop = stopId;
+  const msg = left
+    ? { title: stop + ": " + seatWord(Number(b.seats) || 0) + " cancelled", body: left + " still booked." }
+    : { title: stop + ": cancelled", body: "Nobody booked there now." };
+  try {
+    await tellDriversEach(env, { name: byName || "" }, [Object.assign({ name: t.driver }, msg)], "gone", true, true);
+  } catch (e) { return 0; }
+  return 1;
+}
+
 async function tellSeatGone(env, b, key, ref, by) {
   return tellBookingPhones(env, b && b.pid, "gone-" + ((b && b.row) || ""),
                            "Seat cancelled" + (by ? " by " + by : ""),
@@ -15519,6 +15548,7 @@ async function actBooking(env, me, act, actionId) {
              body: { op: "cancel", bookingId: bid, sunday: row.sunday, stopId: row.stop_id, seats: Number(row.seats) || 0 },
              after: async () => {
                try { await tellSeatGone(env, { pid: row.pid, row: bid, stop: row.stop }, String(row.sunday), "", me.name); } catch (e) {}
+               try { await tellRunDriverGone(env, String(row.sunday), { route: row.route, stopId: row.stop_id, stop: row.stop, seats: row.seats }, me.name); } catch (e) {}
                return 0;
              },
              words: shortDay(row.sunday) + ". Cancelled " + seatWord(Number(row.seats) || 0) +

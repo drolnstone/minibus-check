@@ -687,5 +687,31 @@ export default async function (root) {
     a.ok(ok.ok && Array.isArray(ok.alerts), JSON.stringify(ok).slice(0, 200));
   });
 
+  /* Asim, 27 Dec 2026: Westminster Road cancelled while North was on the
+     road; the driver now gets "<stop>: cancelled" (w2.164.0). */
+  s.test("a seat given up mid-run: the running driver gets \"<stop>: cancelled\", not for a stop already passed", async (a) => {
+    const { db, env, pid } = await fresh([{ route: "South", stopId: "S03", seats: 1 }]);
+    await seedBookings(db, KEY, [{ route: "South", stopId: "S02", seats: 2, pid, device: "dev" }]);
+    await db.prepare("INSERT INTO push_subs (endpoint, p256dh, auth, role, ref, pid, driver, made) VALUES (?,?,?,?,?,?,?,?)")
+      .bind("https://push.test/t", "p", "a", "driver", "", "", "Bro Trevor", Date.now()).run();
+    const box = async () => ((await W.cacheGet(env, W.coordBoxKey("https://push.test/t"))) || []).map((x) => x.title + " | " + (x.words || x.body || ""));
+    const names = await W.getStops(env, KEY, { noSplit: true });
+    const nm = (id) => names.find((x) => x.id === id).stop;
+    await atTime(T("09:30"), () => W.handleBooking(env, { date: KEY, ref: "dev", phone: PH, stopId: "S02", seats: 0 }));
+    a.eq((await box()).length, 0, "before Start trip nobody is on the road");
+    await db.prepare("UPDATE bookings SET status='Booked' WHERE stop_id='S02'").run();
+    await atTime(T("09:50"), () => W.handleTrip(env, { trip: "ts", route: "South", driver: "Bro Trevor", reg: "NH56 FWP", sunday: KEY, phone: "p2",
+      events: [{ event: "start", at: at("09:50") }] }));
+    await atTime(T("10:00"), () => W.handleBooking(env, { date: KEY, ref: "dev", phone: PH, stopId: "S02", seats: 0 }));
+    const got = await box();
+    a.eq(got.length, 1, JSON.stringify(got));
+    a.ok(got[0].indexOf(nm("S02") + ": cancelled") === 0, got[0]);
+    await atTime(T("10:05"), () => W.handleTrip(env, { trip: "ts", route: "South", driver: "Bro Trevor", reg: "NH56 FWP", sunday: KEY, phone: "p2",
+      events: [{ event: "picked", stopId: "S03", at: at("10:05") }] }));
+    const bid = (db._rows("SELECT id FROM bookings WHERE stop_id='S03'")[0] || {}).id;
+    await atTime(T("10:10"), () => act(env, { kind: "booking", op: "cancel", bookingId: bid }));
+    a.eq((await box()).length, 1, "a stop already passed is not told");
+  });
+
   return s;
 }
