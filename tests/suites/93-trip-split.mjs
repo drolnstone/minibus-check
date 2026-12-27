@@ -40,6 +40,9 @@ export default async function (root) {
         .bind(d[0], d[1], d[2], await W.pinHashOf(env, d[0], PIN)).run();
     }
     await W.cachePut(env, "auth_rules", { roles: ["coordinator"], sameHandBothWays: true }).run();
+    /* These are about the second trip itself: the app's own 06:01 fix
+       (w2.159.0, suite 108) is taken as already looked at. */
+    await db.prepare("INSERT INTO settings (k, v) VALUES (?, ?)").bind("autofix|" + KEY, "{}").run();
     const pid = await W.passengerId(env, PH);
     await db.prepare("INSERT INTO push_subs (endpoint, p256dh, auth, role, ref, pid, made) VALUES (?,?,?,?,?,?,?)")
       .bind("https://push.test/p", "p", "a", "passenger", "dev", pid, Date.now()).run();

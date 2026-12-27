@@ -24,7 +24,7 @@
    which backend served a page without opening anything.
    ========================================================================== */
 
-const SCRIPT_VERSION = "w2.158.0";
+const SCRIPT_VERSION = "w2.159.0";
 
 /* THE SHEET'S OWN VERSION, so both apps can print all three numbers on one
    line and nobody has to open the spreadsheet to find the third.
@@ -8655,6 +8655,12 @@ async function trail(env, t) {
     if (r.missed.length) {
       await trailKeep(env, TRAIL_RETRY_KEY, { msg, names: r.missed, line: t.line || "", at: Date.now() });
     }
+    /* NOBODY SIGNED IN (w2.159.0, Asim, 27 Dec 2026): an alert that opens a
+       screen, when no coordinator has a phone with alerts on, is emailed
+       with its one-tap button. */
+    if (msg.go && !r.sent && !r.missed.length) {
+      await trailKeep(env, TRAIL_MAIL_KEY, { id: msg.id, title: msg.title, body: msg.body, go: msg.go, names: [], at: Date.now() });
+    }
     /* Not on a line when no coordinator has alerts on at all. */
     if (t.line && (r.sent || r.missed.length)) await sentCoord(env, t.line, r.sent);
     return r.sent;
@@ -8743,7 +8749,7 @@ async function retryTrails(env) {
     sent += r.sent;
     if (x.line && r.sent) await sentCoord(env, x.line, r.sent);
     if (r.missed.length) {
-      await trailKeep(env, TRAIL_MAIL_KEY, { id: x.msg.id, title: x.msg.title, body: x.msg.body,
+      await trailKeep(env, TRAIL_MAIL_KEY, { id: x.msg.id, title: x.msg.title, body: x.msg.body, go: x.msg.go || "",
                                              names: r.missed, at: now });
     }
   }
@@ -8757,7 +8763,7 @@ async function takeTrailMail(env) {
   if (!list.length) return [];
   await env.DB.prepare("DELETE FROM settings WHERE k=?").bind(TRAIL_MAIL_KEY).run();
   return list.filter((x) => x && Date.now() - (Number(x.at) || 0) < COORD_ALERT_MAX_AGE_MS)
-    .map((x) => ({ id: String(x.id || ""), title: String(x.title || ""), body: String(x.body || ""),
+    .map((x) => ({ id: String(x.id || ""), title: String(x.title || ""), body: String(x.body || ""), go: String(x.go || ""),
                    names: (x.names || []).map(String) }));
 }
 
@@ -11963,16 +11969,97 @@ async function splitRemind(env, key, route, rec, raw, rotaRow) {
 }
 
 /* Every minute on a Sunday from 09:31. */
+/* ---- OVER THE SEATS AT 06:01, THE APP'S OWN FIX, from w2.159.0 -------------
+   Asim, 27 Dec 2026 ("as automated as possible; someone else taking over
+   should have this job as easy as possible"). When bookings close and one
+   route is over its bus's seats, before any second trip is made, the app
+   tries, in order of least change:
+   1. Swap buses, when the bigger bus then holds the full route and the
+      other bus still holds its own. Nobody's time changes.
+   2. Move one whole stop to the other route, where both buses then hold
+      their bookings and the other run still reaches Church on time
+      (straight-line estimate to choose; the move itself works its time out
+      with Google). Fewest passengers moved first, then the earliest Church.
+   3. Otherwise two trips, as before.
+   Done once a Sunday, as "The app"; coordinators told once with the usual
+   Change by alert, and each can undo it on Today (Swap buses, Put back). */
+const AUTO_ME = { name: "The app", auto: true };
+async function overseatsAutoFix(env, key, rotaRow) {
+  const claim = await env.DB.prepare("INSERT OR IGNORE INTO settings (k, v) VALUES (?, ?)")
+    .bind("autofix|" + key, JSON.stringify({ at: Date.now() })).run();
+  if (claim && claim.meta && typeof claim.meta.changes === "number" && claim.meta.changes === 0) return null;
+  if (!rotaRow || routeCancelled(rotaRow, "North") || routeCancelled(rotaRow, "South")) return null;
+  const raw = await getStops(env, key, { noSplit: true });
+  const stops = pickupsAndArrivals(raw);
+  const buses = await getBuses(env);
+  const rows = await liveBookings(env, key);
+  const sN = await seatsFor(env, key, "North", stops, buses, rotaRow, rows);
+  const sS = await seatsFor(env, key, "South", stops, buses, rotaRow, rows);
+  const overN = sN.seats && sN.booked > sN.seats, overS = sS.seats && sS.booked > sS.seats;
+  if (overN === overS) return null;
+  const so = overN ? sN : sS, sx = overN ? sS : sN;
+  const over = so.route, other = sx.route;
+  /* 1. Swap buses. */
+  if (so.reg && sx.reg && so.reg !== sx.reg && sx.seats >= so.booked && so.seats >= sx.booked) {
+    const set = over === "North" ? { northBus: sx.reg, southBus: so.reg } : { northBus: so.reg, southBus: sx.reg };
+    const r = await coordAct(env, AUTO_ME, { id: "auto-swap-" + key, kind: "rota", sunday: key, set });
+    if (r && r.ok) {
+      await trail(env, { once: "p|autofix|" + key, plain: true, kind: "split", go: "sunday/" + key,
+                         title: over + ": buses swapped",
+                         body: over + " " + so.booked + " booked, " + sx.reg + " " + sx.seats + " seats. " + other + " " + sx.booked + " booked, " + so.reg + " " + so.seats + " seats." });
+      return { fix: "swap", over };
+    }
+  }
+  /* 2. One whole stop to the other route. */
+  const counts = bookingCounts(rows);
+  const cand = stops.filter((y) => baseRoute(y.route) === over && !y.depart && !y.arrival && !y.movedFrom &&
+                                   (Number(counts[y.id]) || 0) > 0)
+    .filter((y) => { const n = Number(counts[y.id]) || 0; return so.booked - n <= so.seats && sx.booked + n <= sx.seats; });
+  if (cand.length && sx.seats) {
+    const homeRaw = await getStopsRaw(env);
+    const otherBooked = stops.filter((y) => baseRoute(y.route) === other && !y.depart && !y.arrival && (Number(counts[y.id]) || 0) > 0);
+    let best = null;
+    for (const y of cand) {
+      const x = homeRaw.find((z) => z.id === y.id);
+      if (!x) continue;
+      for (const after of [""].concat(otherBooked.map((z) => z.id))) {
+        let p = null;
+        try { p = await movedStopPlan(env, key, x, other, after, { quick: true }); } catch (e) { p = null; }
+        if (!p || p.late) continue;
+        const n = Number(counts[y.id]) || 0;
+        if (!best || n < best.n || (n === best.n && p.churchMs < best.p.churchMs)) best = { x, after, n, p };
+      }
+    }
+    if (best) {
+      const r = await coordAct(env, AUTO_ME, { id: "auto-move-" + key, kind: "stopmove", op: "move", stopId: best.x.id, after: best.after });
+      if (r && r.ok) {
+        const af = best.after ? (homeRaw.find((z) => z.id === best.after) || {}).stop : "";
+        await trail(env, { once: "p|autofix|" + key, plain: true, kind: "split", go: "sunday/" + key,
+                           title: over + ": " + best.x.stop + " to " + other,
+                           body: best.n + " booked. " + (af ? "After " + af : "First pickup") + ". " + over + " " + (so.booked - best.n) + " of " + so.seats + ", " + other + " " + (sx.booked + best.n) + " of " + sx.seats + "." });
+        return { fix: "move", over, stopId: best.x.id };
+      }
+    }
+  }
+  return null;
+}
+
 async function sweepTripSplit(env) {
   const now = Date.now();
   const key = londonKey(new Date(now));
   if (londonParts(new Date(now)).dow !== 0 || key !== runSunday()) return 0;
   const cut = cutoffMs(key);
   if (!cut || now < cut + SPLIT_AFTER_MIN * 60000) return 0;
-  const raw = await getStops(env, key, { noSplit: true });
   let rotaRow = null;
   try { rotaRow = await getRotaRow(env, key); } catch (e) {}
   const day = (await splitDay(env, key)) || {};
+  /* The app's own fix first (w2.159.0), once, before any second trip. */
+  if (!Object.keys(day).length && now <= cut + SPLIT_LATEST_MIN * 60000) {
+    let fixed = null;
+    try { fixed = await overseatsAutoFix(env, key, rotaRow); } catch (e) { fixed = null; }
+    if (fixed && fixed.fix === "swap") { try { rotaRow = await getRotaRow(env, key); } catch (e) {} }
+  }
+  const raw = await getStops(env, key, { noSplit: true });
   let n = 0;
   for (const route of routeNames(pickupsAndArrivals(raw))) {
     let rec = day[route] || null;
@@ -12794,7 +12881,7 @@ async function sweepDayPlan(env) {
    - once the run has started: on from where the bus is (the live estimate of
      the stop before it, else now).
    Google not answering: the straight-line estimate, as the day plan does. */
-async function movedStopPlan(env, key, x, to, after) {
+async function movedStopPlan(env, key, x, to, after, opt) {
   const raw = await getStops(env, key, { noSplit: true, noPlan: true });
   const others = raw.filter((s) => s.id !== x.id);
   const line0 = stopsOnRoute(others, to);
@@ -12820,7 +12907,7 @@ async function movedStopPlan(env, key, x, to, after) {
     return m ? m.getTime() : tt(s);
   };
   let got = { legs: {}, ok: false };
-  try { got = await dayPlanLegs(env, key, { church, called: chain.called }); } catch (e) {}
+  if (!(opt && opt.quick)) { try { got = await dayPlanLegs(env, key, { church, called: chain.called }); } catch (e) {} }
   const legs = got.legs || {};
   const drive = (a, b) => {
     let g = legs[liveLegKey(a, b)];
@@ -12882,7 +12969,7 @@ async function movedStopPlan(env, key, x, to, after) {
   return {
     ok: true, stopId: x.id, to, after: after || "", time: hhmmOf(t), source,
     dep: depAt !== null ? hhmmOf(depAt) : "", live,
-    church: churchAt !== null ? hhmmOf(churchAt) : "", due: church ? church.time : "",
+    church: churchAt !== null ? hhmmOf(churchAt) : "", due: church ? church.time : "", churchMs: churchAt,
     late: !!(churchAt !== null && due !== null && churchAt > due + 60000)
   };
 }
