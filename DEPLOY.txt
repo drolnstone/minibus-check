@@ -1,21 +1,25 @@
 MINIBUS
 =======
-  pages v1.275.0 · server w2.196.0 · sheet v1.171.0
+  pages v1.276.0 · server w2.197.0 · sheet v1.172.0
 
-YOU ARE ON   pages v1.274.0 · server w2.195.0 · sheet v1.171.0
+YOU ARE ON   pages v1.275.0 · server w2.196.0 · sheet v1.171.0
 MERGING      takes you to the line above. Nothing to run by hand.
 
-WHAT CHANGES (28 Dec 2026, independent audit PR 1-301)
-  1. Driver App, special night: who is going home (the drop-off list) stays
-     until 06:00 the morning after, Bus used saved or not. Bus used is the
-     main button only from the service's end (00:00 on the Crossover).
-  2. Start trip on a route called off (Sunday or special) is refused: the
-     Driver App shows "South is called off." in its place, and the server
-     refuses a start that gets through. Its passengers are not told again.
-  3. "Remember your bus immediately after service" is not sent to a stop the
-     driver marked Nobody there (unless it was picked up after all).
+WHAT CHANGES (28 Dec 2026, independent audit PR 1-302)
+  1. A special's drop-off passenger whose stop was marked Nobody there is
+     still sent "Remember your bus immediately after service" (they may have
+     got a lift to Church and still be going home on the bus).
+  2. Sundays: a stop moved to the other route and marked Nobody there on that
+     route's run is not sent "Remember your bus".
+  3. Driver App: Cover and Start are hidden on a route called off for every
+     driver, not only the one rostered on it.
+  4. The sheet watches a special's "Your bus tonight" the way it watches the
+     Sunday 07:00 message: if it has not gone 10 minutes after it is due,
+     the coordinators are told once ("18:00 message not sent").
+  5. A seat a coordinator adds after bookings close is told to that route's
+     driver: "Scarisbrick Dr: 1 seat added / North. 3 booked." (Sunday from
+     07:00, once his own 07:00 line has gone). Not to the coordinator who
+     added it. A "cancelled" line to the driver now opens Stops.
 
 CHECK AFTER MERGING
-  A. App info: pages v1.275.0 · server w2.196.0.
-  B. Thu 31 Dec night: after Trip ended the Crossover button leads; from
-     00:00 Bus used leads and the Crossover list is still there.
+  A. App info: pages v1.276.0 · server w2.197.0 · sheet v1.172.0.

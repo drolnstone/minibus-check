@@ -1953,7 +1953,7 @@ var QKEY = "fleet.queue.v1";
    whoever is debugging off after the wrong thing entirely. If these three
    ever disagree again, the highest one is the truth and the others were
    forgotten. */
-var APP_VERSION = "v1.275.0";
+var APP_VERSION = "v1.276.0";
 /* How often an open screen asks the live server again (v1.201.0, Asim
    6 Dec 2026: every app as live as it can be). */
 var POLL_LIVE_MS = 5000;
@@ -6632,7 +6632,11 @@ function tripOpenBy(route){
    act, drawn as its own thing and confirmed before it happens. */
 /* A route called off for the run on this phone (v1.275.0): a special's
    own North off / South off, or the Sunday's, as the duty card has it. */
+var tripOffRoutes = [], tripOffDay = "";
 function tripRouteOff(route){
+  /* From the board, for any driver (v1.276.0, audit PR 1-302): a driver
+     not on the rota was offered Cover on a route called off. */
+  if(tripOffDay && tripOffDay===runDayKey() && tripOffRoutes.indexOf(route)!==-1) return true;
   var sp=spRunning();
   if(sp){
     var s=String(sp.status||"").toLowerCase();
@@ -8280,6 +8284,8 @@ function rotaCountsFetch(route,cb){
       /* Which bus every other route already has out. North starts first, so
          by the time South is getting in this is usually filled. */
       if(out.others) tripOthers = out.others;
+      /* Routes called off on the run day, for every driver (v1.276.0). */
+      if(Array.isArray(out.off)){ tripOffRoutes = out.off; tripOffDay = String(out.offDay||""); }
       if(out.motRuns && typeof out.motRuns==="object") tripMotRuns = out.motRuns;
 
       var tp=out.trip;

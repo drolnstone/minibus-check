@@ -47,7 +47,7 @@
    script the copy I last pasted? Both apps print it beside their own.
 
    Reported by "Is everything working?" and stamped on every reply. */
-var SCRIPT_VERSION = "v1.171.0";
+var SCRIPT_VERSION = "v1.172.0";
 
 var TOKEN = "minibusapp";                   // must match config.js
 
@@ -5979,6 +5979,7 @@ function liveSync() {
   try { overbookAfter(back); } catch (err) {}
   try { safetyFlush(); } catch (err) {}
   try { morningWatch(); } catch (err) {}
+  try { nightWatch(); } catch (err) {}
   try { watchServer(); } catch (err) {}
   try { alertsNudge(); } catch (err) {}
   try { jobsReminder(); } catch (err) {}
@@ -6466,6 +6467,44 @@ function morningWatch() {
     title: "07:00 message not sent", body: body },
     function (to) { sendMail({ to: to, subject: "07:00 message not sent", body: body }); });
   props.setProperty("morningAlarm", key);
+}
+
+/* A SPECIAL'S "YOUR BUS TONIGHT", WATCHED THE SAME WAY (v1.172.0, audit PR
+   1-302, Asim: "Do all"). Sunday's 07:00 message has had this watch since
+   v1.119.0; a special's message at close (18:00 on the Crossover) had none,
+   so one send that failed while the server was otherwise running would have
+   gone unseen. The live server says when it is due and whether it went
+   (morning.night); from ten minutes after it is due, for two hours, the
+   coordinators are told once if it has not, or if the server has stopped
+   answering. */
+var NIGHT_WATCH_AFTER_MS = 10 * 60000, NIGHT_WATCH_FOR_MS = 2 * 3600000;
+
+function nightWatch() {
+  var props = PropertiesService.getScriptProperties();
+  var w = null;
+  try { w = JSON.parse(props.getProperty("workerMorning") || "null"); } catch (e) {}
+  var n = w && w.m && w.m.night;
+  if (!n || !n.key || !n.due) return;
+  var since = Date.now() - Number(n.due);
+  if (since < NIGHT_WATCH_AFTER_MS || since > NIGHT_WATCH_FOR_MS) return;
+  if (props.getProperty("nightAlarm") === n.key) return;
+  var fresh = Date.now() - Number(w.seen || 0) < 15 * 60000;
+  if (fresh && n.sent) return;
+  var to = safetyTo();
+  if (!to) return;
+  var tz = "Europe/London";
+  var at = Utilities.formatDate(new Date(Number(n.due)), tz, "HH:mm");
+  var day = Utilities.formatDate(new Date(Number(n.due)), tz, "EEE d MMM");
+  var what = (n.name ? n.name + ", " : "") + day;
+  var said = "\u201cYour bus " + (n.word === "today" ? "today" : "tonight") + "\u201d";
+  var body = fresh
+    ? said + " had not gone to passengers by " + Utilities.formatDate(new Date(), tz, "HH:mm") + ", " + what + "."
+    : said + " not confirmed: the live server last answered at " +
+      Utilities.formatDate(new Date(Number(w.seen || 0)), tz, "HH:mm") + ", " + what + ".";
+  tellCoordinatorsOnce({ id: "night|" + n.key, kind: "morning", urgent: true,
+    title: at + " message not sent", body: body },
+    function (to) { sendMail({ to: to, subject: at + " message not sent", body: body }); });
+  props.setProperty("nightAlarm", n.key);
 }
 
 /* Whether to look at the seat counts after a drain, and doing it. */
