@@ -1953,7 +1953,7 @@ var QKEY = "fleet.queue.v1";
    whoever is debugging off after the wrong thing entirely. If these three
    ever disagree again, the highest one is the truth and the others were
    forgotten. */
-var APP_VERSION = "v1.273.0";
+var APP_VERSION = "v1.274.0";
 /* How often an open screen asks the live server again (v1.201.0, Asim
    6 Dec 2026: every app as live as it can be). */
 var POLL_LIVE_MS = 5000;
@@ -10830,6 +10830,8 @@ function spJourneyDue(){
   return (SPECIALS_D||[]).filter(function(x){
     if(!x || x.kind!=="journey" || x.status==="Cancelled/declined") return false;
     if(!(sameName(x.north, st.driver) || sameName(x.south, st.driver))) return false;
+    /* Bus 2 with nobody on it did not go (v1.274.0, audit of PRs 298-299). */
+    if(!sameName(x.north, st.driver) && x.bus2Booked===false) return false;
     var end=Number(x.end)||spDepartAt(x)+18*3600000;
     return t>=spDepartAt(x) && t<end+6*3600000 && !spUsedSaved(x.date);
   })[0] || null;

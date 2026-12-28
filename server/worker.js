@@ -24,7 +24,7 @@
    which backend served a page without opening anything.
    ========================================================================== */
 
-const SCRIPT_VERSION = "w2.193.0";
+const SCRIPT_VERSION = "w2.194.0";
 
 /* THE SHEET'S OWN VERSION, so both apps can print all three numbers on one
    line and nobody has to open the spreadsheet to find the third.
@@ -6326,35 +6326,28 @@ async function wakeParkAsk(env) {
    00:00, as everything ends, each driver who drove a run that night is
    reminded once to record Bus used for the bus, unless a Bus used for that
    bus on that day is already on the Vehicle Log. */
-/* WHEN BUS USED IS ASKED (w2.192.0, audit of PRs 292-297, Asim: build all).
-   A journey: at Back at Church. A service whose own end is set and with a
-   drop-off booked: an hour after it ends, so the driver is not asked while
-   the drop-off is on the road. Otherwise at its end (00:00 when none is set). */
-async function usedAskAt(env, sp) {
-  const e = specialEnd(sp);
-  if (!e || isJourney(sp) || !/^\d{2}:\d{2}$/.test(String(sp.ends || ""))) return e;
-  let drop = false;
-  try {
-    const homes = await specialHomes(env, sp.key);
-    drop = (await liveBookings(env, sp.key)).some((b) => Number(b.seats) > 0 && homes[String(b.row)] === true);
-  } catch (e2) {}
-  return drop ? new Date(e.getTime() + 3600000) : e;
-}
+/* WHEN BUS USED IS ASKED (w2.194.0, Asim, 28 Dec 2026: "on the clock and
+   30 minutes after. Anything outside that is not necessary"). At its end
+   (Service ends, 00:00 when none is set; a journey's Back at Church), and
+   once more 30 minutes later while Bus used is still not on the Vehicle Log. */
+const USED_ASK_AGAIN_MS = 30 * 60000;
 async function wakeUsedAsk(env) {
   const now = Date.now();
   let n = 0;
   for (const sp of specialList()) {
     if (!sp || !sp.key) continue;
     const e = specialEnd(sp);
-    /* Cheap first: nothing within the last hour and ten minutes. */
-    if (!e || now < e.getTime() || now - e.getTime() >= 3600000 + PARKED_ASK_LATE_MS) continue;
-    const at = await usedAskAt(env, sp);
-    if (!at || now < at.getTime() || now - at.getTime() >= PARKED_ASK_LATE_MS) continue;
-    n += await usedAskOne(env, sp, now);
+    if (!e) continue;
+    for (const [lag, mark] of [[0, ""], [USED_ASK_AGAIN_MS, "@30"]]) {
+      const at = e.getTime() + lag;
+      if (now < at || now - at >= PARKED_ASK_LATE_MS) continue;
+      n += await usedAskOne(env, sp, now, mark);
+    }
   }
   return n;
 }
-async function usedAskOne(env, sp, now) {
+async function usedAskOne(env, sp, now, mark) {
+  mark = mark || "";
   const stops = pickupsAndArrivals(await nightStops(env, sp));
   let log = {};
   try { log = (await coordVehiclesView(env)).log || {}; } catch (e) { log = {}; }
@@ -6389,25 +6382,86 @@ async function usedAskOne(env, sp, now) {
     const reg = String(leg.reg || "").trim().toUpperCase();
     if (!reg || usedOn(reg)) continue;
     const once = await env.DB.prepare("INSERT OR IGNORE INTO settings (k, v) VALUES (?, ?)")
-      .bind("usedask:" + sp.key + "|" + reg, JSON.stringify({ at: now, driver: leg.driver })).run();
+      .bind("usedask:" + sp.key + "|" + reg + mark, JSON.stringify({ at: now, driver: leg.driver })).run();
     if (once && once.meta && typeof once.meta.changes === "number" && once.meta.changes === 0) continue;
     const subs = await driverWakeSubs(env, leg.driver);
     let r = 0;
-    try { r = await wake(env, subs, "usedask|" + sp.key + "|" + reg); } catch (e) { r = 0; }
+    try { r = await wake(env, subs, "usedask|" + sp.key + "|" + reg + (mark ? "|30" : "")); } catch (e) { r = 0; }
     n += r;
     /* No Driver App alerts: an email, as other driver alerts (w2.177.0,
        audit of PRs 278-281, Asim: yes). */
     let mailed = false;
     if (!r) {
       try {
-        const msg = coordAlertOf({ id: "usedask-" + sp.key + "-" + reg.replace(/[^A-Z0-9]/g, ""), kind: "change",
+        const msg = coordAlertOf({ id: "usedask-" + sp.key + "-" + reg.replace(/[^A-Z0-9]/g, "") + (mark ? "-30" : ""), kind: "change",
                                    title: "Record Bus used", body: reg + ", " + String(sp.name || "") + " " + shortDay(sp.key) + "." });
         if (msg) { await contactMail(env, { name: "Minibus" }, msg, [leg.driver]); mailed = true; }
       } catch (e) {}
     }
-    await trail(env, { once: "d|usedask|" + sp.key + "|" + reg, title: reg + ": Record Bus used",
+    await trail(env, { once: "d|usedask|" + sp.key + "|" + reg + mark, title: reg + ": Record Bus used",
                        body: String(sp.name || "") + ", " + shortDay(sp.key) + ". To " + leg.driver + ": " + (mailed ? "by email" : trailPhones(r)) + ".",
                        not: [leg.driver] });
+  }
+  return n;
+}
+
+/* REMEMBER YOUR BUS (w2.194.0, Asim, 28 Dec 2026: "Remember your bus
+   immediately after service. I think that should apply to everything").
+   At the service's end, every phone with a seat going home is told once:
+   a Sunday at 13:00 (standard Sundays finish at roughly 1 p.m.), everyone
+   booked on a route whose bus went out; a special service at its end
+   (Service ends, else 00:00), only those who asked for the drop-off. Not a
+   journey: its end is the bus back at Church. */
+const SUNDAY_SERVICE_ENDS = "13:00";
+async function wakeAfterService(env) {
+  const now = Date.now();
+  const today = londonKey(new Date(now));
+  const jobs = [];
+  if (isSundayKey(today)) {
+    const at = londonMoment(today, SUNDAY_SERVICE_ENDS);
+    if (at && now >= at.getTime() && now - at.getTime() < PARKED_ASK_LATE_MS) jobs.push({ key: today, sp: null });
+  }
+  for (const sp of specialList()) {
+    if (!sp || !sp.key || isJourney(sp) || String(sp.status || "") === "Cancelled/declined") continue;
+    const e = specialEnd(sp);
+    if (e && now >= e.getTime() && now - e.getTime() < PARKED_ASK_LATE_MS) jobs.push({ key: sp.key, sp });
+  }
+  let n = 0;
+  for (const job of jobs) {
+    const key = job.key, sp = job.sp;
+    const stops = sp ? pickupsAndArrivals(await nightStops(env, sp)) : pickupsAndArrivals(await getStops(env, key, { noSplit: true }));
+    let row = null;
+    try { row = await getRotaRow(env, key); } catch (e) {}
+    const homes = sp ? await specialHomes(env, key) : null;
+    const rows = await liveBookings(env, key);
+    const routeOf = {};
+    for (const s of stops) routeOf[s.id] = baseRoute(s.route);
+    for (const rt of routeNames(stops)) {
+      if (routeCancelled(row, rt)) continue;
+      /* Only a bus that went out takes anybody home. */
+      let t = null;
+      try { t = await tripState(env, key, rt, "latest"); } catch (e) {}
+      if (!t || !t.started) continue;
+      const mark = "afterask|" + key + "|" + rt;
+      const once = await env.DB.prepare("INSERT OR IGNORE INTO settings (k, v) VALUES (?, ?)")
+        .bind(mark, JSON.stringify({ at: now })).run();
+      if (once && once.meta && typeof once.meta.changes === "number" && once.meta.changes === 0) continue;
+      const subs = [], seen = {};
+      for (const b of rows) {
+        if (!(Number(b.seats) > 0)) continue;
+        if ((baseRoute(b.route) || routeOf[b.stopId]) !== rt && routeOf[b.stopId] !== rt) continue;
+        if (homes && homes[String(b.row)] !== true) continue;
+        const found = b.pid ? await subsWhere(env, "role='passenger' AND pid=?", [b.pid])
+                    : b.device ? await subsWhere(env, "role='passenger' AND ref=?", [b.device]) : [];
+        for (const x of found) if (!seen[x.id]) { seen[x.id] = 1; subs.push(x); }
+      }
+      if (!subs.length) continue;
+      let r = 0;
+      try { r = await wake(env, subs, "after|" + key + "|" + rt, { route: rt }); } catch (e) { r = 0; }
+      n += r;
+      await trail(env, { once: "p|after|" + key + "|" + rt, title: rt + ": Remember your bus",
+                         body: (sp ? String(sp.name || "") + ", " : "") + shortDay(key) + ". To " + trailPhones(r, "passenger") + "." });
+    }
   }
   return n;
 }
@@ -6941,6 +6995,7 @@ async function sweeps(env) {
   try { await wakeMorningCover(env); } catch (e) {}
   try { await wakeParkAsk(env); } catch (e) {}
   try { await wakeUsedAsk(env); } catch (e) {}
+  try { await wakeAfterService(env); } catch (e) {}
   try { await wakeNotLeft(env); } catch (e) {}
   try { await wakeMorning(env); } catch (e) {}
   try { await wakeBookingReminders(env); } catch (e) {}
@@ -8705,6 +8760,9 @@ async function wakeSpecialDuty(env) {
     for (const rt of routes) {
       const who = String((rt === "North" ? sp.north : rt === "South" ? sp.south : rotaDriverFor(row, rt)) || "").trim();
       if (!who) continue;
+      /* A journey's Bus 2 with nobody on it does not go (w2.194.0, audit of
+         PRs 298-299, Asim: okay): its driver is not told. */
+      if (isJourney(sp) && rt === "South" && !(await routeBooked(env, sp.key, rt, all))) continue;
       const mark = "spduty|" + sp.key + "|" + rt;
       const once = await env.DB.prepare("INSERT OR IGNORE INTO settings (k, v) VALUES (?, ?)")
         .bind(mark, JSON.stringify({ at: now, who: who })).run();
@@ -9516,6 +9574,7 @@ function sentTitle(tag, driver, where) {
   if (k === "empty") return pre("Nobody there");
   if (k === "fix") return pre("Corrected after an Undo");
   if (k === "morn") return pre(isSundayKey(p[1] || "") || !p[1] ? "Your bus today" : "Your bus " + spDayWord(p[1]));
+  if (k === "after") return pre("Remember your bus immediately after service");
   if (k === "plan") return pre("New time today");
   if (k === "book") return "Book your seat(s) for Sunday";
   if (k === "spbook") {
@@ -10244,6 +10303,15 @@ async function pushWhat(env, endpoint, opts) {
     }
   }
 
+  /* Remember your bus (w2.194.0): at the end of the service. */
+  {
+    const bits = String(sub.last || "").split("|");
+    if (bits[0] === "after" && bits[2]) {
+      return { ok: true, tag: "bus", url: "./", title: "Remember your bus immediately after service",
+               body: "The " + bits[2] + " bus home." };
+    }
+  }
+
   /* A journey's morning words (w2.191.0): no live run, so from the booking. */
   {
     const bits = String(sub.last || "").split("|");
@@ -10875,6 +10943,12 @@ async function specialsForDriversBuses(env, list) {
     try { row = await getRotaRow(env, x.date); } catch (e) {}
     for (const rt of ["North", "South"]) {
       try { x[rt === "North" ? "northBus" : "southBus"] = (await busFor(env, x.date, rt, buses, row)).reg || ""; } catch (e) {}
+    }
+    /* A journey's Bus 2 (w2.194.0): anybody on it, so its driver is asked
+       for Bus used only when it went. */
+    if (x.kind === "journey") {
+      const sp = specialList().find((y) => y && y.key === x.date) || null;
+      try { x.bus2Booked = !!(sp && await routeBooked(env, x.date, "South", journeyStops(sp))); } catch (e) {}
     }
   }
   return list;
@@ -16683,7 +16757,7 @@ async function actBooking(env, me, act, actionId) {
                try {
                  await tellBookingPhones(env, row.pid, "changed-" + bid, "Booking changed by " + me.name,
                    shortDay(key) + ": " + seatWord(wasSeats) + " at " + row.stop + ", now " + seatWord(seats) +
-                   (stop.id !== wasId ? " at " + stop.stop : "") + ".", "");
+                   (stop.id !== wasId && stop.stop !== row.stop ? " at " + stop.stop : "") + ".", "");
                } catch (e) {}
                return 0;
              },

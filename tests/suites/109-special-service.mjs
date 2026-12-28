@@ -366,10 +366,14 @@ export default async function (root) {
       a.eq(w.url, "./#used/" + SP + "/YS70%20PWE");
     });
     await db.prepare("UPDATE push_subs SET last=''").run();
-    for (const t of ["2027-01-01T00:05:00Z", "2027-01-01T00:30:00Z"]) {
-      await atTime(t, () => W.wakeUsedAsk(env));
-      a.eq(lastOf(), "", "once only: " + t);
-    }
+    await atTime("2027-01-01T00:05:00Z", () => W.wakeUsedAsk(env));
+    a.eq(lastOf(), "", "once only at 00:00");
+    /* And once more 30 minutes later while not saved (w2.194.0, Asim). */
+    await atTime("2027-01-01T00:30:30Z", () => W.wakeUsedAsk(env));
+    a.eq(lastOf(), "usedask|" + SP + "|" + REG + "|30", "again at 00:30");
+    await db.prepare("UPDATE push_subs SET last=''").run();
+    await atTime("2027-01-01T00:35:00Z", () => W.wakeUsedAsk(env));
+    a.eq(lastOf(), "", "nothing more");
   });
 
   s.test("Record Bus used to a driver with no Driver App alerts goes by email (w2.177.0)", async (a) => {
