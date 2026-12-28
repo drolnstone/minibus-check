@@ -655,5 +655,25 @@ export default async function (root) {
     });
   });
 
+  /* w2.179.0 (Asim, 28 Dec 2026): Stops and bookings shows the earliest day,
+     so the Driver App may ask the board for a special before the Sunday. */
+  s.test("the board shows a special's counts and stops when asked, the run stays the Sunday's", async (a) => {
+    await atTime(NOW, async () => {
+      const { env } = await fresh();
+      await J(await book(env, { date: SP, stopId: "N03", seats: 2 }));
+      const ask = async (q) => J(await W.default.fetch(new Request("https://worker.test/?board=1&route=North" + q), env, {}));
+      const sun = await ask("");
+      a.ok(sun.date !== SP, "no date: the Sunday " + sun.date);
+      a.ok(!(sun.counts || {}).N03, "the Sunday has no N03 booking");
+      const sp = await ask("&date=" + SP);
+      a.eq(sp.date, SP);
+      a.eq((sp.counts || {}).N03, 2);
+      a.eq((sp.stops || []).find((x) => x.route === "North" && x.arrival).time, "21:25");
+      a.ok(sp.seats && sp.seats.North, JSON.stringify(sp.seats));
+      a.eq((await J(await get(env))).runDay, sun.date, "the run day is unchanged");
+      a.eq((await ask("&date=2027-01-08")).date, sun.date, "not a special: the Sunday");
+    });
+  });
+
   return s;
 }

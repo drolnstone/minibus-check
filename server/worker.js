@@ -24,7 +24,7 @@
    which backend served a page without opening anything.
    ========================================================================== */
 
-const SCRIPT_VERSION = "w2.178.0";
+const SCRIPT_VERSION = "w2.179.0";
 
 /* THE SHEET'S OWN VERSION, so both apps can print all three numbers on one
    line and nobody has to open the spreadsheet to find the third.
@@ -3714,16 +3714,24 @@ async function checksToday(env) {
    thing the phone can safely tell from a fact. An empty object would be
    indistinguishable from "nobody booked anywhere" and would wipe good
    numbers off a driver's screen. */
-async function boardPayload(env, route, phone, driver, fix, ctx, keyIn) {
+async function boardPayload(env, route, phone, driver, fix, ctx, keyIn, dateIn) {
   const r = String(route || "").trim() || "North";
   const out = { ok: true };
   const key = runDay();
+  /* THE DAY SHOWN (w2.179.0, Asim, 28 Dec 2026): Stops and bookings shows the
+     earliest day that comes, so the Driver App may ask for a special service
+     before the coming Sunday. Only its counts, stops and seats; the run and
+     everything about it stay on the run day. */
+  const want = String(dateIn || "");
+  const view = (want && want !== key && specialFor(want) && want >= londonKey(new Date())) ? want : key;
 
-  const all = await getStops(env);
+  const all = await getStops(env, view);
   const stops = pickupsAndArrivals(all);
-  const rows = await liveBookings(env, key);
+  /* The run's own stops, for the live parts below. */
+  const runAll = view === key ? all : await getStops(env);
+  const rows = await liveBookings(env, view);
 
-  try { out.date = key; out.counts = bookingCounts(rows); }
+  try { out.date = view; out.counts = bookingCounts(rows); }
   catch (e) { out.countsError = String(e); }
 
   /* The timetable as the server runs it today, a stop moved for the day
@@ -3747,10 +3755,10 @@ async function boardPayload(env, route, phone, driver, fix, ctx, keyIn) {
 
   try {
     const buses = await getBuses(env);
-    const rotaRow = await getRotaRow(env, key);
+    const rotaRow = await getRotaRow(env, view);
     const seats = {};
     for (const rt of routeNames(stops)) {
-      seats[rt] = await seatsFor(env, key, rt, stops, buses, rotaRow, rows);
+      seats[rt] = await seatsFor(env, view, rt, stops, buses, rotaRow, rows);
     }
     out.seats = seats;
     out.buses = buses.map((b) => ({ reg: b.reg, seats: b.seats, dates: b.dates || {} }));
@@ -3814,14 +3822,14 @@ async function boardPayload(env, route, phone, driver, fix, ctx, keyIn) {
          fix before this one is still on record. */
       try {
         const prev = await liveGet(env, t.trip);
-        await dwellFix(env, t.trip, stopsOnRoute(all, r), fix, prev ? Number(prev.fix_at) || 0 : 0, now);
+        await dwellFix(env, t.trip, stopsOnRoute(runAll, r), fix, prev ? Number(prev.fix_at) || 0 : 0, now);
       } catch (e) {}
       if (await liveFix(env, t.trip, fix, now)) {
         const go = (async () => {
           try {
             const set = await etaSettings(env);
             const booked = await bookedStopIds(env, key, r);
-            await liveRoute(env, key, r, all, t, booked, set, Date.now());
+            await liveRoute(env, key, r, runAll, t, booked, set, Date.now());
           } catch (e) {}
         })();
         if (ctx && typeof ctx.waitUntil === "function") ctx.waitUntil(go); else await go;
@@ -3844,11 +3852,11 @@ async function boardPayload(env, route, phone, driver, fix, ctx, keyIn) {
     const st = out.trip;
     if (st && st.started && !st.ended && st.offset !== null && st.offset !== undefined) {
       const set = await etaSettings(env);
-      const ordered = stopsOnRoute(all, r);
+      const ordered = stopsOnRoute(runAll, r);
       const counts = out.counts || {};
       const booked = new Set(Object.keys(counts).filter((id) => Number(counts[id]) > 0));
       const etas = {};
-      const live = await liveEtaMap(env, key, r, all, st, booked, set);
+      const live = await liveEtaMap(env, key, r, runAll, st, booked, set);
       for (const stop of ordered) {
         /* From w2.44.0 the church arrival too, so a late run does not show
            11:00 under a pickup at 11:04. */
@@ -3857,7 +3865,7 @@ async function boardPayload(env, route, phone, driver, fix, ctx, keyIn) {
         const sched = londonMoment(key, stop.time);
         if (!sched) continue;
         etas[stop.id] = Math.round(
-          (await stopEtaMs(env, key, r, all, st, stop.id, booked, set, live)) / 60000) * 60000;
+          (await stopEtaMs(env, key, r, runAll, st, stop.id, booked, set, live)) / 60000) * 60000;
       }
       /* From w2.44.0: never later than the stop after it. A stop nobody
          booked was timed as if the bus pulls in there, but the stop after
@@ -16816,7 +16824,7 @@ export default {
         }
         if (p.get("board")) return json(await boardPayload(env, p.get("route"), p.get("phone"), p.get("driver"),
           p.get("lat") ? { lat: p.get("lat"), lng: p.get("lng"), acc: p.get("acc"), age: p.get("fixAge") } : null, ctx,
-          p.get("key") || ""));
+          p.get("key") || "", p.get("date") || ""));
         if (p.get("trip")) {
           return p.get("route")
             ? json(await tripDriverPayload(env, p.get("route")))
