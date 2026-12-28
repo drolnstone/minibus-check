@@ -24,7 +24,7 @@
    which backend served a page without opening anything.
    ========================================================================== */
 
-const SCRIPT_VERSION = "w2.196.0";
+const SCRIPT_VERSION = "w2.197.0";
 
 /* THE SHEET'S OWN VERSION, so both apps can print all three numbers on one
    line and nobody has to open the spreadsheet to find the third.
@@ -3953,6 +3953,12 @@ async function boardPayload(env, route, phone, driver, fix, ctx, keyIn, dateIn) 
   try { out.trip = await tripDriverPayload(env, r); }
   catch (e) { out.tripError = String(e); }
 
+  /* Routes called off on the run day (w2.197.0, audit PR 1-302): the Driver
+     App shows Cover and Start on neither, for any driver, not only the one
+     whose own duty card says so. */
+  try { out.off = cancelledRoutes(await getRotaRow(env, key), pickupsAndArrivals(runAll)); out.offDay = key; }
+  catch (e) {}
+
   /* A second trip for overflow on this route today (w2.106.0). */
   try {
     const sv = await splitView(env, key, r, await getStops(env, key, { noSplit: true }));
@@ -4288,6 +4294,57 @@ async function tellRunDriverGone(env, key, b, byName) {
     : { title: stop + ": cancelled", body: "Nobody booked there now." };
   try {
     await tellDriversEach(env, { name: byName || "" }, [Object.assign({ name: t.driver }, msg)], "gone", true, true);
+  } catch (e) { return 0; }
+  return 1;
+}
+
+/* A SEAT ADDED AFTER CLOSE (w2.197.0, audit PR 1-302, Asim: "Do all"). A
+   coordinator's seat after bookings close was told to the passenger and not
+   to the driver, whose "You are driving tonight" (a special, at close) or
+   "You are driving today" (Sunday, 07:00) had already said how many were
+   booked. Now that route's driver gets one line: the run's driver while the
+   bus is out, else the one named for the night or on the Sunday's rota. Not
+   before his line has gone (it counts the seat), not to the coordinator who
+   added it, not for a stop already done or on Trip 2 (the split sweep says
+   those). */
+async function tellRunDriverAdded(env, key, b, byName) {
+  const route = baseRoute(String((b && b.route) || ""));
+  const stopId = String((b && b.stopId) || "");
+  if (!route || !stopId || !bookingsClosed(key)) return 0;
+  const sp = specialFor(key);
+  if (sp && isJourney(sp)) return 0;
+  if (!sp) {
+    const seven = londonMoment(key, "07:00");
+    if (!seven || Date.now() < seven.getTime()) return 0;
+  }
+  let who = "";
+  const t = await tripState(env, key, route);
+  if (t && t.started && t.ended) return 0;
+  if (t && t.started && t.driver) {
+    if ((t.served && t.served[stopId]) || (t.skipped && t.skipped[stopId] && t.skipped[stopId].gone)) return 0;
+    who = String(t.driver);
+  } else {
+    let row = null;
+    try { row = await getRotaRow(env, key); } catch (e) {}
+    if (routeCancelled(row, route)) return 0;
+    who = sp ? String((route === "South" ? sp.south : sp.north) || "") : rotaDriverFor(row, route);
+  }
+  who = who.trim();
+  if (!who || sameName(who, byName)) return 0;
+  const split = await splitDay(env, key);
+  const rec = split && split[route];
+  if (rec && rec.on !== false && (rec.t2 || []).indexOf(stopId) !== -1) return 0;
+  const counts = bookingCounts(await liveBookings(env, key));
+  let stop = String((b && b.stop) || ""), total = 0;
+  try {
+    const all = await getStops(env, key);
+    const x = all.find((y) => y.id === stopId); if (x && x.stop) stop = x.stop;
+    for (const y of pickupsAndArrivals(all)) if (baseRoute(y.route) === route) total += Number(counts[y.id]) || 0;
+  } catch (e) {}
+  if (!stop) stop = stopId;
+  const msg = { title: stop + ": " + seatWord(Number(b.seats) || 0) + " added", body: route + ". " + total + " booked." };
+  try {
+    await tellDriversEach(env, { name: byName || "" }, [Object.assign({ name: who }, msg)], "added", true, true);
   } catch (e) { return 0; }
   return 1;
 }
@@ -6458,8 +6515,11 @@ async function wakeAfterService(env) {
       if (once && once.meta && typeof once.meta.changes === "number" && once.meta.changes === 0) continue;
       const subs = [], seen = {}, empty = {};
       try {
-        const q = await env.DB.prepare("SELECT event, stop_id FROM trip_events WHERE sunday=? AND route=? AND status<>'Undone'")
-          .bind(key, rt).all();
+        /* Every run of the day, not only this route's (w2.197.0, audit PR
+           1-302): a stop moved to the other route for one Sunday is marked
+           on that route's run. Stop ids are one per stop on both routes. */
+        const q = await env.DB.prepare("SELECT event, stop_id FROM trip_events WHERE sunday=? AND status<>'Undone'")
+          .bind(key).all();
         const got = {};
         for (const e of (q.results || [])) {
           const ev = String(e.event || "").toLowerCase();
@@ -6475,8 +6535,11 @@ async function wakeAfterService(env) {
            PR 300: it was told both buses). */
         if ((baseRoute(b.route) || routeOf[b.stopId]) !== rt) continue;
         if (homes && homes[String(b.row)] !== true) continue;
-        /* Not a stop marked Nobody there (w2.196.0, audit PR 1-301, Asim: yes). */
-        if (empty[b.stopId]) continue;
+        /* Not a stop marked Nobody there (w2.196.0, audit PR 1-301, Asim: yes).
+           A special's drop-off is booked on its own and is still told
+           (w2.197.0, audit PR 1-302, Asim: "Do all"): a passenger who got a
+           lift to Church may still be going home on the bus. */
+        if (empty[b.stopId] && !homes) continue;
         const found = b.pid ? await subsWhere(env, "role='passenger' AND pid=?", [b.pid])
                     : b.device ? await subsWhere(env, "role='passenger' AND ref=?", [b.device]) : [];
         for (const x of found) if (!seen[x.id]) { seen[x.id] = 1; subs.push(x); }
@@ -6756,7 +6819,21 @@ async function handleDrain(env, body) {
 async function morningSeen(env) {
   try {
     const m = await cacheGet(env, "morning_done");
-    return { key: String((m && m.key) || ""), off: !(await passengerRules(env)).morningMessage };
+    const out = { key: String((m && m.key) || ""), off: !(await passengerRules(env)).morningMessage };
+    /* A special's "Your bus tonight", for the sheet to watch as it watches
+       07:00 (w2.197.0, audit PR 1-302): when it is due and whether it went. */
+    try {
+      const today = londonKey(new Date());
+      const sp = specialList().find((x) => x && x.key === today && String(x.status || "") !== "Cancelled/declined") || null;
+      if (sp) {
+        const close = specialCloseAt(sp);
+        const jFrom = isJourney(sp) ? londonMoment(sp.key, minHHMM(Math.max(0, hhmmMin(sp.church) - 120))).getTime() : 0;
+        const due = close ? Math.max(close.getTime(), jFrom || specialStart(sp).getTime()) : 0;
+        const sent = !!(await env.DB.prepare("SELECT k FROM settings WHERE k=?").bind("sptonight|" + sp.key).first());
+        if (due) out.night = { key: sp.key, name: String(sp.name || ""), word: spDayWord(sp.key), due: due, sent: sent };
+      }
+    } catch (e) {}
+    return out;
   } catch (e) { return null; }
 }
 
@@ -16457,7 +16534,7 @@ async function planTellDrivers(env, me, names) {
    Church) opens Stops and bookings. */
 function tellDriverGo(tag, title) {
   if (tag === "plan") return title === PLAN_TELL.title ? "rota" : "stops";
-  if (["split", "trip2", "move", "moveback", "sptonight"].indexOf(tag) !== -1) return "stops";
+  if (["split", "trip2", "move", "moveback", "sptonight", "added", "gone"].indexOf(tag) !== -1) return "stops";
   return "rota";   /* wedduty, sheet (duty changed, now driving, request decided), Bus changed */
 }
 
@@ -16895,6 +16972,8 @@ async function actBooking(env, me, act, actionId) {
                                     { route: stop.route, stop: stop.stop, seats: seats });
       } catch (e) { /* the seat is booked; this was only the alert */ }
     }
+    /* The driver too, once his day's line has gone (w2.197.0, audit PR 1-302). */
+    try { await tellRunDriverAdded(env, key, { route: stop.route, stopId: stop.id, stop: stop.stop, seats: seats }, me.name); } catch (e) {}
     const after = await liveBookings(env, key);
     const buses = await getBuses(env);
     const f = await seatsFor(env, key, stop.route, stops, buses, rotaRow, after);
