@@ -66,6 +66,9 @@ export default async function (root) {
     return { env, db };
   }
   const tick = (env) => W.default.scheduled({}, env, { waitUntil() {} });
+  /* Pst Kehinde's phone, to see a coordinator alert land. */
+  const db0push = async (env) => env.DB.prepare("INSERT INTO push_subs (endpoint, role, driver, made, app) VALUES (?, 'driver', ?, ?, 'coord')")
+    .bind("https://push.example/d/Pst Kehinde", "Pst Kehinde", Date.now()).run();
 
   s.test("Church time changed after close: passenger and driver told once, with the new times", async (a) => {
     const { env } = await night();
@@ -121,6 +124,101 @@ export default async function (root) {
     a.eq(db._rows("SELECT id FROM coord_actions WHERE kind='special' AND words LIKE '%21:40%'").length, 0, "no record of the refused one");
     const again = await atTime("2026-12-31T10:02:00Z", () => save(env, { church: "21:40" }));
     a.ok(again.ok, "tried again: saved");
+  });
+
+  /* ---- What the grid found (tests/grid/grid.mjs), each fixed. ---- */
+  const tripAt = (env, who, rt, day, ev, iso) => atTime(iso, async () => post(env, { action: "trip", key: await W.keyFor(env, who),
+    trip: { trip: "t-" + rt, route: rt, driver: who, reg: rt === "North" ? "YS70 PWE" : "NH56 FWP", sunday: day, events: [{ at: Date.now(), event: ev }] } }));
+
+  s.test("Grid: a seat on a special event can be cancelled by a coordinator", async (a) => {
+    const { env, db } = await night();
+    const b = db._one("SELECT id FROM bookings WHERE sunday=? AND lower(status)<>'cancelled'", SP);
+    const r = await atTime("2026-12-31T19:00:00Z", () => act(env, { kind: "booking", op: "cancel", bookingId: b.id }));
+    a.ok(r.ok, JSON.stringify(r));
+  });
+
+  s.test("Grid: a special route cannot be called off once its run is over; a seat cannot be added", async (a) => {
+    const { env } = await night();
+    await tripAt(env, "Bro Moses", "North", SP, "start", "2026-12-31T20:17:00Z");
+    await tripAt(env, "Bro Moses", "North", SP, "end", "2026-12-31T21:20:00Z");
+    const r = await atTime("2026-12-31T21:40:00Z", () => act(env, { kind: "special", op: "status", sid: sp0.id, mode: "North" }));
+    a.eq(r.error, "The North run is over.");
+    const r2 = await atTime("2026-12-31T21:41:00Z", () => act(env, { kind: "booking", op: "add", sunday: SP, stopId: "N01", seats: 1, phone: "07700 900115" }));
+    a.eq(r2.error, "The North run is over.");
+  });
+
+  s.test("Grid: a Sunday route cannot be called off once its run is over", async (a) => {
+    const { env } = await night();
+    await tripAt(env, "Bro Moses", "North", SUN, "start", "2027-01-03T09:50:00Z");
+    await tripAt(env, "Bro Moses", "North", SUN, "end", "2027-01-03T10:55:00Z");
+    const r = await atTime("2027-01-03T14:30:00Z", () => act(env, { kind: "rota", sunday: SUN, set: { status: "North cancelled" } }));
+    a.eq(r.error, "The North run is over.");
+    const r2 = await atTime("2027-01-03T14:30:00Z", () => act(env, { kind: "rota", sunday: SUN, set: { status: "South cancelled" } }));
+    a.ok(r2.ok, "South never ran: still allowed");
+  });
+
+  s.test("Grid: a journey cannot be changed once it has departed", async (a) => {
+    const { env } = await night();
+    const JD = "2027-01-09";
+    await atTime("2027-01-02T12:00:00Z", () => act(env, { kind: "special", op: "save", name: "Festival of Life", date: JD, church: "07:00",
+      ends: "22:00", closeDate: "2027-01-07", close: "18:00", spKind: "journey", north: "Bro Moses", south: "Bro Tunde" }));
+    await W.loadSpecials(env);
+    const jy = (await atTime("2027-01-09T06:00:00Z", () => coord(env, { op: "load" }))).specials.find((x) => x.date === JD);
+    const r = await atTime("2027-01-09T08:00:00Z", () => act(env, { kind: "special", op: "status", sid: jy.id, mode: "North" }));
+    a.eq(r.error, "Festival of Life has departed.");
+    const r2 = await atTime("2027-01-09T06:30:00Z", () => act(env, { kind: "special", op: "status", sid: jy.id, mode: "North" }));
+    a.ok(r2.ok, "before it leaves: allowed");
+  });
+
+  s.test("Grid: Your bus today is not sent again after another alert reaches the phone", async (a) => {
+    const { env, db } = await night();
+    await atTime("2027-01-02T12:00:00Z", () => post(env, { action: "booking", booking: { ref: "dev1", phone: "07700 900111", date: SUN, stopId: "N03", seats: 1 } }));
+    await atTime("2027-01-03T07:00:30Z", () => tick(env));
+    const n0 = (await box(env, "https://push.example/p1")).length;
+    const last0 = db._one("SELECT last FROM push_subs WHERE endpoint=?", "https://push.example/p1").last;
+    a.ok(/^morn\|/.test(last0), last0);
+    await db.prepare("UPDATE push_subs SET last='plan|x' WHERE endpoint=?").bind("https://push.example/p1").run();
+    await atTime("2027-01-03T07:01:30Z", () => tick(env));
+    a.eq(db._one("SELECT last FROM push_subs WHERE endpoint=?", "https://push.example/p1").last, "plan|x", "not woken again");
+    a.eq((await box(env, "https://push.example/p1")).length, n0);
+  });
+
+  s.test("Grid: a cover request reaches the coordinators within ten minutes when the sheet has not told them", async (a) => {
+    const { env } = await night();
+    await db0push(env);
+    const r = await atTime("2027-01-01T10:00:00Z", async () => J(await W.handleRotaRequest(env, { id: "rq-g1", date: SUN, driver: "Bro Moses", type: "Request cover", reason: "Away", coverBy: "Bro Tunde" })));
+    a.ok(r.ok, JSON.stringify(r));
+    await atTime("2027-01-01T10:05:00Z", () => tick(env));
+    a.eq((await box(env, "https://push.example/d/Pst Kehinde")).filter((x) => /Rota request/.test(x.title)).length, 0, "not before ten minutes");
+    await atTime("2027-01-01T10:10:30Z", () => tick(env));
+    const got = (await box(env, "https://push.example/d/Pst Kehinde")).filter((x) => /Rota request/.test(x.title));
+    a.eq(got.length, 1, JSON.stringify(got));
+    a.eq(got[0].title, "Rota request from Bro Moses");
+    a.eq(got[0].body, "Request cover for Sunday 3 January.");
+    await atTime("2027-01-01T10:20:30Z", () => tick(env));
+    a.eq((await box(env, "https://push.example/d/Pst Kehinde")).filter((x) => /Rota request/.test(x.title)).length, 1, "once");
+  });
+
+  s.test("Grid: a cover request the sheet has already told is not sent again", async (a) => {
+    const { env } = await night();
+    await db0push(env);
+    await atTime("2027-01-01T10:00:00Z", async () => {
+      await W.handleRotaRequest(env, { id: "rq-g2", date: SUN, driver: "Bro Moses", type: "Request cover", reason: "Away", coverBy: "Bro Tunde" });
+      await W.handleCoordAlert(env, { alert: { id: "req|rq-g2", kind: "request", title: "Rota request from Bro Moses", body: "Cover for Sunday 3 January.", not: ["Bro Moses"] } });
+    });
+    const n0 = (await box(env, "https://push.example/d/Pst Kehinde")).length;
+    await atTime("2027-01-01T10:15:30Z", () => tick(env));
+    a.eq((await box(env, "https://push.example/d/Pst Kehinde")).length, n0);
+  });
+
+  s.test("Grid: after 12:00 a Trip 2 still out can be messaged", async (a) => {
+    const { env } = await night();
+    await atTime("2027-01-02T12:00:00Z", () => post(env, { action: "booking", booking: { ref: "dev1", phone: "07700 900111", date: SUN, stopId: "N03", seats: 1 } }));
+    await tripAt(env, "Bro Moses", "North", SUN, "start", "2027-01-03T11:40:00Z");
+    const r = await atTime("2027-01-03T12:20:00Z", () => act(env, { kind: "message", text: "Five minutes.", to: ["booked"], route: "North" }));
+    a.ok(r.ok, JSON.stringify(r));
+    a.eq(r.action.sunday, SUN);
+    a.eq(r.message.phones, 1);
   });
 
   const fs = await import("node:fs");

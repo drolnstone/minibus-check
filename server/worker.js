@@ -24,7 +24,7 @@
    which backend served a page without opening anything.
    ========================================================================== */
 
-const SCRIPT_VERSION = "w2.199.0";
+const SCRIPT_VERSION = "w2.200.0";
 
 /* THE SHEET'S OWN VERSION, so both apps can print all three numbers on one
    line and nobody has to open the spreadsheet to find the third.
@@ -5032,6 +5032,41 @@ async function ensureRequests(env) {
   requestsReady = true;
 }
 
+/* A ROTA REQUEST THE SHEET HAS NOT TOLD (w2.199.0, grid test, audit PR
+   1-304, Asim: "anytime, anywhere"). The coordinators hear of a driver's
+   cover or swap from the sheet, once it has filed the request. With Google
+   down they never would. Ten minutes on, a request whose alert has not gone
+   is sent from here, under the sheet's own id, so a sheet that wakes later
+   finds it sent and does not send it again. */
+const REQ_WATCH_MS = 10 * 60000;
+async function wakeRequestWatch(env) {
+  await ensureRequests(env);
+  const t = Date.now();
+  const q = await env.DB.prepare("SELECT id, sunday, driver, type FROM requests WHERE received<=? AND received>=?")
+    .bind(t - REQ_WATCH_MS, t - 24 * 3600000).all();
+  const rows = q.results || [];
+  if (!rows.length) return 0;
+  let n = 0;
+  for (const r of rows) {
+    const id = "req|" + String(r.id);
+    const seen = (await cacheGet(env, COORD_SEEN_KEY)) || [];
+    if (seen.indexOf(id) !== -1) continue;
+    if (!(await trailClaim(env, "reqwatch|" + r.id))) continue;
+    const msg = coordAlertOf({ id, kind: "request", urgent: true, title: "Rota request from " + r.driver,
+                               body: (r.type || "Cover") + " for " + longDay(r.sunday) + ".", not: [r.driver] });
+    if (!msg) continue;
+    seen.push(id);
+    while (seen.length > 200) seen.shift();
+    await cachePut(env, COORD_SEEN_KEY, seen).run();
+    try { await coordLogAdd(env, msg); } catch (e) {}
+    let missed = [];
+    try { missed = await coordUnalerted(env, msg.not); } catch (e) {}
+    await deliverCoordAlert(env, msg);
+    if (missed.length) { try { await contactMail(env, { name: String(r.driver) }, msg, missed); } catch (e) {} }
+    n++;
+  }
+  return n;
+}
 async function handleRotaRequest(env, rq) {
   const r = rq || {};
   const date = anyToKey(r.date);
@@ -7133,6 +7168,7 @@ async function sweeps(env) {
   try { await wakeMorning(env); } catch (e) {}
   try { await wakeBookingReminders(env); } catch (e) {}
   try { await wakeSpecialPassengers(env); } catch (e) {}
+  try { await wakeRequestWatch(env); } catch (e) {}
   try { await sweepLinks(env); } catch (e) {}
   try { await forgetOldNumbers(env); } catch (e) {}
 }
@@ -7159,7 +7195,7 @@ async function forgetOldNumbers(env) {
     await env.DB.prepare("DELETE FROM settings WHERE (k LIKE 'pinknown:%' AND CAST(json_extract(v, '$.at') AS INTEGER) < ?) " +
                          "OR (k LIKE 'keyrefused:%' AND CAST(json_extract(v, '$.at') AS INTEGER) < ?) " +
                          /* Receipts and words for What went out (w2.150.0), once their line is gone. */
-                         "OR ((k LIKE 'rc|%' OR k LIKE 'rw|%' OR k LIKE 'ca|%') AND CAST(json_extract(v, '$.at') AS INTEGER) < ?) " +
+                         "OR ((k LIKE 'rc|%' OR k LIKE 'rw|%' OR k LIKE 'ca|%' OR k LIKE 'wk|%') AND CAST(json_extract(v, '$.at') AS INTEGER) < ?) " +
                          /* A phone's last shown alert (w2.155.0), after 90 days. */
                          "OR (k LIKE 'sh|%' AND CAST(json_extract(v, '$.at') AS INTEGER) < ?)")
       .bind(Date.now() - PIN_KNOWN_DAYS * 86400000, Date.now() - KEY_REFUSED_DAYS * 86400000,
@@ -7496,13 +7532,25 @@ async function wakeOnce(env, k, subs, tag, where) {
   return r;
 }
 
-async function wake(env, subs, tag, where) {
+/* kept (w2.199.0, grid test): once a phone for good, not only while it is
+   the phone's last tag. A sweep that runs every minute with the same tag
+   ("Your bus today", "No bus") sent it again the minute after any other
+   alert reached that phone. */
+async function wake(env, subs, tag, where, kept) {
   if (!subs || !subs.length) return 0;
   const keys = await vapidKeys(env);
   let sent = 0;
   const heard = [];
   for (const s of subs) {
     if (tag && s.last === tag) continue;
+    if (tag && kept) {
+      /* kept = the tag that undoes this one ("No bus" for "Your bus today",
+         and back): sent again only when that one reached the phone since. */
+      const at = async (t) => { const r = await env.DB.prepare("SELECT v FROM settings WHERE k=?").bind("wk|" + t + "|" + s.id).first();
+                                try { return r ? Number(JSON.parse(r.v).at) || 1 : 0; } catch (e) { return 1; } };
+      const mine = await at(tag);
+      if (mine && !(typeof kept === "string" && (await at(kept)) > mine)) continue;
+    }
     if (tag) {
       /* Claimed in the same statement that checks it. The clock and a drain
          falling back to the sweeps can be running at the same moment, and a
@@ -7512,7 +7560,12 @@ async function wake(env, subs, tag, where) {
         .bind(tag, s.id, tag).run();
       if (r && r.meta && typeof r.meta.changes === "number" && r.meta.changes === 0) continue;
     }
-    if (await pushOne(env, s, keys)) { sent++; heard.push(s); }
+    if (await pushOne(env, s, keys)) {
+      sent++; heard.push(s);
+      if (tag && kept) {
+        try { await env.DB.prepare("INSERT OR REPLACE INTO settings (k, v) VALUES (?, ?)").bind("wk|" + tag + "|" + s.id, JSON.stringify({ at: Date.now() })).run(); } catch (e) {}
+      }
+    }
     else if (tag) {
       /* Not delivered (w2.120.0, audit 30 Nov 2026): the tag is given back,
          so the next sweep can try that phone again. */
@@ -7714,7 +7767,7 @@ async function wakeCancelled(env) {
       for (const sub of await subsAtStop(env, key, s.id)) {
         if (seen[sub.id]) continue;
         seen[sub.id] = 1;
-        r += await wake(env, [sub], "off|" + key + "|" + route, { route, stop: s.stop });
+        r += await wake(env, [sub], "off|" + key + "|" + route, { route, stop: s.stop }, "morn|" + key + "|" + route);
       }
     }
     n += r;
@@ -8401,6 +8454,18 @@ async function specialNudgeWords(env, sub, key, which) {
 const MORNING_FROM_MIN = 7 * 60;
 const MORNING_TO_MIN = 9 * 60 + 30;
 
+/* Whether "Your bus today" is still owed to this phone this morning: in its
+   window, and never sent, or a "No bus" reached it since (w2.199.0). */
+async function morningOwed(env, key, route, sub) {
+  const p = londonParts(new Date());
+  const mins = p.hh * 60 + p.mi;
+  if (p.dow !== 0 || mins < MORNING_FROM_MIN || mins > MORNING_TO_MIN) return false;
+  try { if (!(await passengerRules(env)).morningMessage) return false; } catch (e) { return false; }
+  const at = async (t) => { const r = await env.DB.prepare("SELECT v FROM settings WHERE k=?").bind("wk|" + t + "|" + sub.id).first();
+                            try { return r ? Number(JSON.parse(r.v).at) || 1 : 0; } catch (e) { return 1; } };
+  const morn = await at("morn|" + key + "|" + baseRoute(route));
+  return !morn || (await at("off|" + key + "|" + baseRoute(route))) > morn;
+}
 async function wakeMorning(env) {
   const rules = await passengerRules(env);
   if (!rules.morningMessage) return 0;
@@ -8428,7 +8493,7 @@ async function wakeMorning(env) {
     let r = 0;
     for (const s of stops.filter((x) => x.route === route && !x.arrival)) {
       r += await wake(env, await subsAtStop(env, key, s.id), "morn|" + key + "|" + route,
-                      { route, stop: s.stop });
+                      { route, stop: s.stop }, "off|" + key + "|" + route);
     }
     n += r;
     words.push(route + ": " + trailPhones(r, "passenger") + ".");
@@ -14231,8 +14296,11 @@ async function sweepDayPlan(env) {
       said[id] = now2;
       changed = true;
       try {
-        n += await wake(env, await subsAtStop(env, key, id), "plan|" + key + "|" + id + "|" + now2,
-                        { route, stop: s.stop });
+        /* Not to a phone the morning line is about to reach in this same
+           minute with the new time in it (a route put back on, w2.199.0). */
+        const subs = [];
+        for (const sub of await subsAtStop(env, key, id)) if (!(await morningOwed(env, key, route, sub))) subs.push(sub);
+        n += await wake(env, subs, "plan|" + key + "|" + id + "|" + now2, { route, stop: s.stop });
       } catch (e) {}
     }
     const dsig = (rec.dep || "") + "|" + (rec.called || []).map((id) => id + "@" + ((rec.times || {})[id] || "")).join(",");
@@ -15443,6 +15511,22 @@ const MESSAGE_MAX = 200;
 function messageSunday() {
   return seatSunday();
 }
+/* WHILE TODAY'S BUS IS STILL OUT (w2.199.0, grid test). After 12:00 the
+   Sunday a message is about moved to next week, so a Trip 2 still on the
+   road, or a run late back, could not be messaged ("Sent to 0 phones"). */
+async function messageKeyNow(env) {
+  const key = messageSunday(), today = londonKey(new Date());
+  if (key === today || !isSundayKey(today)) return key;
+  for (const rt of ["North", "South"]) {
+    try {
+      const ph = await splitPhase(env, today, rt);
+      if (ph.t1 && !ph.t1Ended) return today;
+      if (ph.t2 && !ph.t2Ended) return today;
+      if (ph.t1 && (await splitActive(env, today, rt)) && !ph.t2Ended) return today;
+    } catch (e) {}
+  }
+  return key;
+}
 
 async function actMessage(env, me, act, id) {
   const text = String((act && act.text) || "").replace(/\s+/g, " ").trim();
@@ -15451,7 +15535,7 @@ async function actMessage(env, me, act, id) {
   const want = Array.isArray(act && act.to) ? act.to.map(String) : [];
   const to = MESSAGE_TO.filter((g) => want.indexOf(g) !== -1);
   if (!to.length) return { ok: false, error: "Pick who it goes to." };
-  let key = messageSunday();
+  let key = await messageKeyNow(env);
   /* ONE STOP OR ONE ROUTE (w2.158.0, Asim, 27 Dec 2026): from the stop's own
      line, to the passengers booked there (or on that route) only. */
   const stopId = String((act && act.stopId) || "").toUpperCase().trim();
@@ -15459,18 +15543,24 @@ async function actMessage(env, me, act, id) {
   if (stopId || route) {
     /* A special service's passengers, from its own page (w2.175.0). */
     const day = String((act && act.date) || "").trim();
+    /* Until six hours after it ends (w2.199.0, grid test): the drop-off is
+       after the service, and its page still offers the button. */
+    let spMsg = null;
     if (day) {
-      if (!specialFor(day)) return { ok: false, error: "That special service is not on the live server." };
+      spMsg = specialFor(day) || specialList().find((x) => x && x.key === day && specialEnd(x) &&
+                                                     Date.now() < specialEnd(x).getTime() + 6 * 3600000) || null;
+      if (!spMsg) return { ok: false, error: "That special service is not on the live server." };
       key = day;
     }
+    const dayStops = spMsg ? await nightStops(env, spMsg) : await getStops(env, key);
     let label = route + " passengers";
     if (stopId) {
-      const x = (await getStops(env, key)).find((y) => y.id === stopId) || null;
+      const x = dayStops.find((y) => y.id === stopId) || null;
       if (!x) return { ok: false, error: stopId + " is not a stop on the live server." };
       label = "passengers at " + x.stop;
     }
     const only = { ids: stopId ? [stopId]
-      : pickupsAndArrivals(await getStops(env, key)).filter((y) => baseRoute(y.route) === route).map((y) => y.id) };
+      : pickupsAndArrivals(dayStops).filter((y) => baseRoute(y.route) === route).map((y) => y.id) };
     const reply1 = { message: { phones: 0, people: [] } };
     return { ok: true, local: "Sent.", sunday: key, body: { to: ["booked"], text: text, stopId, route },
              words: "Message to " + label + ": " + text, reply: reply1,
@@ -15681,7 +15771,7 @@ async function coordLoad(env, me) {
   try { out.contact = Object.assign(contactView(), { can: await contactCandidates(env) }); }
   catch (e) { out.contact = null; }
   /* The message centre, from w2.56.0: the Sunday its booked groups mean. */
-  out.message = { sunday: messageSunday(), max: MESSAGE_MAX };
+  out.message = { sunday: await messageKeyNow(env), max: MESSAGE_MAX };
   /* From w2.30.0: each bus's Vehicle Log and jobs to arrange, and the last
      mileage a walkaround read, for the Record form. */
   try { out.vehicles = await coordVehiclesView(env); } catch (e) { out.vehicles = { log: {}, jobs: {} }; }
@@ -16307,6 +16397,20 @@ async function actRota(env, me, act) {
   if (Object.prototype.hasOwnProperty.call(s, "status")) {
     const v = String(s.status || "").trim();
     if (v !== "running" && ROTA_OFF.indexOf(v) === -1) return { ok: false, error: "unknown status" };
+    /* NOT ONCE ITS RUN IS OVER (w2.199.0, grid test, audit PR 1-304). Called
+       off after the bus is back, the passengers it carried were told "No bus
+       today", twice, and missed next Sunday's booking nudge. */
+    if (v !== "running" && key === londonKey(new Date())) {
+      for (const rt of v === "Cancelled/declined" ? ["North", "South"] : [v.split(" ")[0]]) {
+        /* Its Trip 2 too, on a day with two trips. */
+        let over = false;
+        try {
+          const ph = await splitPhase(env, key, rt);
+          over = (await splitActive(env, key, rt)) ? !!ph.t2Ended : !!ph.t1Ended;
+        } catch (e) { over = false; }
+        if (over) return { ok: false, error: "The " + rt + " run is over." };
+      }
+    }
     set.status = v;
   }
   const note = String(act.note || "").replace(/\s+/g, " ").trim().slice(0, 300);
@@ -16840,7 +16944,11 @@ async function actBooking(env, me, act, actionId) {
     const bid = Number(act.bookingId);
     const row = bid > 0 ? await env.DB.prepare("SELECT * FROM bookings WHERE id=?").bind(bid).first() : null;
     if (!row) return { ok: false, error: "That booking is not on the live server." };
-    if (String(row.sunday) < runSunday()) return { ok: false, error: "That Sunday has been and gone." };
+    /* A special's own day, not the coming Sunday (w2.199.0, grid test): a
+       seat on the Crossover could not be cancelled at all, any day before it. */
+    if (String(row.sunday) < (specialFor(String(row.sunday)) ? londonKey(new Date()) : runSunday())) {
+      return { ok: false, error: specialFor(String(row.sunday)) ? "That day has been and gone." : "That Sunday has been and gone." };
+    }
     const st = String(row.status || "").toLowerCase();
     if (st === "cancelled") return { ok: false, error: "That booking is already cancelled." };
     const note = "Cancelled by " + me.name + " in the Coordinator App at " + londonHHMM(new Date()) + ".";
@@ -16979,7 +17087,8 @@ async function actBooking(env, me, act, actionId) {
     if (routeCancelled(rotaRow, stop.route)) {
       return { ok: false, error: "The " + stop.route + " bus is not running that Sunday." };
     }
-    if (key === runSunday()) {
+    /* A special's own run too (w2.199.0, grid test). */
+    if (key === runSunday() || specialFor(key)) {
       let t = null;
       try { t = await tripState(env, key, stop.route); } catch (e) {}
       if (t && t.ended) return { ok: false, error: "The " + stop.route + " run is over." };
@@ -17406,6 +17515,12 @@ async function actSpecial(env, me, act) {
   const sid = String(act.sid || "");
   const had = sid ? list.find((x) => x.id === sid) || null : null;
   if (sid && !had) return { ok: false, error: "That special service is not on the live server." };
+  /* A JOURNEY THAT HAS LEFT (w2.199.0, grid test): it has no run to say so,
+     and its passengers were told "No bus" or a new time after the bus had gone. */
+  if (had && isJourney(had) && ["save", "bus", "status"].indexOf(op) !== -1) {
+    const dep = londonMoment(had.key, had.church);
+    if (dep && t >= dep.getTime()) return { ok: false, error: had.name + " has departed." };
+  }
   const put = (words, keyFor) => ({ ok: true, local: "saved", sunday: keyFor || "", stmts: [specialPutIf(env, list, raw0)], specialJson: JSON.stringify(list),
                                     body: { op: op, sid: sid }, words: words, reply: { specials: null } });
   const stopsOf = (sp) => nightStops(env, sp);
@@ -17547,12 +17662,14 @@ async function actSpecial(env, me, act) {
     if (want === was) return { ok: false, error: "No change." };
     const offOf = (st) => ["North", "South"].filter((rt) => routeCancelled({ status: st }, rt));
     const before = offOf(was), after = offOf(want);
-    let started = null;
+    let started = null, ended = null;
     for (const rt of after) {
       if (before.indexOf(rt) !== -1) continue;
-      try { const t = await tripState(env, had.key, rt); if (t && t.started && !t.ended) started = rt; } catch (e) {}
+      try { const t = await tripState(env, had.key, rt); if (t && t.started && !t.ended) started = rt; if (t && t.started && t.ended) ended = rt; } catch (e) {}
     }
     if (started) return { ok: false, error: "The " + started + " run has started. End it first." };
+    /* Nor once it is over (w2.199.0, grid test): its passengers had ridden. */
+    if (ended) return { ok: false, error: "The " + ended + " run is over." };
     had.status = want;
     had.statusAt = t;
     const words = had.name + ", " + shortDay(had.key) + ": " +
