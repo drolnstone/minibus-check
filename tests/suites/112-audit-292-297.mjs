@@ -156,20 +156,6 @@ export default async function (root) {
     a.ok(trailHas(db, /spduty\|2027-01-09\|North/), "told when its day starts (06:00)");
   });
 
-  s.test("6: Record Bus used an hour after Service ends when a drop-off is booked", async (a) => {
-    await atTime(NOW, async () => {
-      const { env } = await fresh();
-      await act(env, { kind: "special", op: "save", name: "Thanksgiving", date: "2027-01-09", church: "10:00", ends: "13:00",
-                       closeDate: "2027-01-08", close: "20:00" });
-      await W.loadSpecials(env);
-      const sp = spOf("2027-01-09");
-      a.eq((await W.usedAskAt(env, sp)).toISOString(), "2027-01-09T13:00:00.000Z", "no drop-off: at its end");
-      await W.default.fetch(new Request("https://worker.test/", { method: "POST", body: JSON.stringify({ token: "minibusapp",
-        action: "booking", booking: { ref: "d1", phone: "07700 900201", date: "2027-01-09", stopId: "N03", seats: 1, home: true } }) }), env, {});
-      a.eq((await W.usedAskAt(env, sp)).toISOString(), "2027-01-09T14:00:00.000Z", "drop-off: an hour after");
-    });
-  });
-
   s.test("7: no 'full' line while seats are left; 8: Church Bus moves on once a journey departs", async (a) => {
     let env, db;
     await atTime(NOW, async () => {
