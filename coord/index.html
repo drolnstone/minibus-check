@@ -8,7 +8,7 @@
 <meta name="apple-mobile-web-app-title" content="Coordinator App">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
-<!-- BUILD v1.269.0 · THE COORDINATOR'S APP.
+<!-- BUILD v1.270.0 · THE COORDINATOR'S APP.
 
      What the coordinator used to open the spreadsheet for, on his phone: the
      rota, rota requests, bookings, defects, each bus's dates and records (from
@@ -922,7 +922,7 @@ button,.btn,a{-webkit-tap-highlight-color:transparent}
 
 /* Bump with APP_VERSION in index.html, CACHE in sw.js and the passenger
    page's two. One number for every page in the release. */
-var PAGE_VERSION = "v1.269.0";
+var PAGE_VERSION = "v1.270.0";
 
 var CFG = window.CONFIG || {};
 var LIVE = String(CFG.liveEndpoint || "").replace(/\/+$/, "");
@@ -2788,7 +2788,7 @@ function paintBookings(key){
         (bus.seats ? '<span class="seats'+(bus.booked > bus.seats && !splitCovers(key, rt.route) ? ' over' : '')+'">'+bus.booked+' of '+bus.seats+' booked</span>' : '') +
         (rt.ended ? ' <span class="tag">Run over</span>' : '') +
         /* Bus home too? (v1.250.0): seats wanting the bus home, a special service only. */
-        (typeof rt.home === "number" ? ' <span class="seats">'+rt.home+' home</span>' : '');
+        (typeof rt.home === "number" ? ' <span class="seats">'+rt.home+' drop-off</span>' : '');
     var booked = rt.stops.filter(function(s){ return s.bookings.length; });
     var empty = rt.stops.length - booked.length, every = !!BOOK_ALL[rt.route];
     /* Two trips today (v1.243.0, Asim, 27 Dec 2026): the stops under Trip 1
@@ -2823,7 +2823,7 @@ function paintBookings(key){
         h += '<div class="bk"><span class="who"><span class="n">'+esc(seatWords(k.seats))+'</span>' +
              (k.phone ? '<a href="tel:'+esc(k.phone)+'">'+esc(phoneWords(k.phone))+'</a>' : '<span>no number</span>') +
              (k.coord ? '<span class="tag info">'+esc(bookedBy(k.note))+'</span>' : '') +
-             (k.home === true ? '<span class="tag">Bus home</span>' : '') +
+             (k.home === true ? '<span class="tag">Drop-off</span>' : '') +
              (moved ? '<small class="moved">Booked when '+esc(s.id)+' was '+esc(k.stop)+'</small>' : '') + '</span>' +
              (b.mayAct ? bkActs(k, !s.passed && !rt.ended && !rt.off) : '') + '</div>';
       });
@@ -3020,7 +3020,7 @@ function paintSpecialDay(id){
   if(sp.open && (!BOOK.data || BOOK.sunday !== key) && BOOK.loading !== key) loadBookings(key);
   var bk = BOOK.data && BOOK.sunday === key ? BOOK.data : null;
   var h = '<p class="eyebrow">'+esc(sp.name)+'</p><h1>'+esc(longDay(key))+'</h1>' +
-          '<p class="k" style="margin:-6px 0 12px">At Church '+esc(sp.church)+' \u00B7 ' + (sp.check ? 'Vehicle check needed \u00B7 ' : '') +
+          '<p class="k" style="margin:-6px 0 12px">At Church '+esc(sp.church)+' \u00B7 ' + (sp.ends ? 'Ends '+esc(sp.ends)+' \u00B7 ' : '') + (sp.check ? 'Vehicle check needed \u00B7 ' : '') +
           (sp.over ? 'Bookings closed ' : sp.open ? (sp.closed ? 'Bookings closed ' : 'Bookings close ') : 'Bookings open '+esc(whenWords(sp.openAt))+', close ')+esc(shortDay(sp.closeDate)+' '+sp.close)+'</p>' +
           dayBookingsBtn(key, sp.open);
   var nt = D.night && D.night.key === key ? D.night : null;
@@ -3039,7 +3039,7 @@ function paintSpecialDay(id){
     h += '<div class="row"><span class="k">Bus</span><span class="v">'+(reg ? '<span class="plate">'+esc(reg)+'</span>' : '<span class="none">Not known</span>')+'</span>' +
          (sp.over || off || (run && run.started) ? '' : '<span class="acts"><button class="mini" type="button" data-do="spbus" data-id="'+esc(sp.id)+'" data-route="'+rt+'" data-reg="'+esc(reg)+'">Change</button></span>') + '</div>';
     h += '<div class="row"><span class="k">Seats</span><span class="v"><span class="seats'+(bus.seats && booked > bus.seats ? ' over' : '')+'">'+booked+(bus.seats ? ' of '+bus.seats : '')+' booked</span>' +
-         (br && br.home > 0 ? ' <span class="seats">\u00B7 '+br.home+' home</span>' : '')+'</span></div>';
+         (br && br.home > 0 ? ' <span class="seats">\u00B7 '+br.home+' drop-off</span>' : '')+'</span></div>';
     if(run && run.started && !run.ended)
       h += '<div class="row"><span class="k">Run</span><span class="v">'+esc(run.driver || '')+' · on the road</span>' +
            '<span class="acts"><button class="mini" type="button" data-do="endrun" data-route="'+esc(rt)+'">End it</button></span></div>';
@@ -3086,6 +3086,8 @@ function specialEdit(id){
     body: '<div class="field"><label for="spName">Name</label><input id="spName" maxlength="40" autocomplete="off" placeholder="e.g. Crossover" value="'+esc(sp ? sp.name : '')+'"></div>' +
           '<div class="field"><label for="spDate">Date</label><input id="spDate" type="date" value="'+esc(sp ? sp.date : '')+'"></div>' +
           '<div class="field"><label for="spChurch">At Church</label><input id="spChurch" type="time" placeholder="e.g. 21:55" value="'+esc(sp ? sp.church : '')+'"></div>' +
+          /* v1.270.0 (Asim, 28 Dec 2026): a Tarry night ends 01:00. */
+          '<div class="field"><label for="spEnds">Service ends</label><input id="spEnds" type="time" placeholder="e.g. 01:00" value="'+esc(sp && sp.ends ? sp.ends : '')+'"></div>' +
           '<div class="field"><label for="spOpen">Bookings open</label><select id="spOpen"><option value="now">Now</option><option value="at"'+(later ? ' selected' : '')+'>At a set time</option></select></div>' +
           '<div id="spOpenAt" style="'+(later ? '' : 'display:none')+'"><div class="field"><label for="spOpenDate">Open on</label><input id="spOpenDate" type="date" value="'+esc(oKey)+'"></div>' +
           '<div class="field"><label for="spOpenTime">Open at</label><input id="spOpenTime" type="time" placeholder="e.g. 09:00" value="'+esc(od ? hhmm(sp.openAt) : '')+'"></div></div>' +
@@ -3099,7 +3101,7 @@ function specialEdit(id){
     onGo: function(){
       var a = { kind:"special", op:"save", sid: sp ? sp.id : "", name: $("spName").value, date: $("spDate").value,
                 church: $("spChurch").value, closeDate: $("spCloseDate").value || $("spDate").value, close: $("spClose").value,
-                north: $("spNorth").value, south: $("spSouth").value, check: $("spCheck").checked };
+                north: $("spNorth").value, south: $("spSouth").value, check: $("spCheck").checked, ends: $("spEnds").value };
       if($("spOpen").value === "at"){ a.openDate = $("spOpenDate").value; a.openTime = $("spOpenTime").value; }
       act(a);
     } });

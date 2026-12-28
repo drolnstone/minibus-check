@@ -712,5 +712,35 @@ export default async function (root) {
     });
   });
 
+  /* Asim, 28 Dec 2026 (w2.190.0): each event's own times. */
+  s.test("Service ends: a Tarry night to 01:00 runs past midnight; a morning event starts early; kept when not sent", async (a) => {
+    await atTime(NOW, async () => {
+      const { env } = await fresh();
+      const sp = (await J(await coord(env, { op: "load" }))).specials[0];
+      const save = (x) => act(env, Object.assign({ kind: "special", op: "save", sid: sp.id, name: sp.name, date: sp.date, church: sp.church,
+                                                  closeDate: sp.closeDate, close: sp.close }, x));
+      await save({ ends: "01:00" });
+      await W.loadSpecials(env);
+      const one = W.specialList()[0];
+      a.eq(one.ends, "01:00");
+      a.eq(W.specialEnd(one).toISOString(), "2027-01-01T01:00:00.000Z", "next day");
+      a.ok(!W.specialOver(one, Date.parse("2027-01-01T00:30:00Z")), "00:30 not over");
+      a.ok(W.specialOver(one, Date.parse("2027-01-01T01:00:00Z")), "01:00 over");
+      a.eq(W.spDayWord(SP), "tonight");
+      await save({});
+      await W.loadSpecials(env);
+      a.eq(W.specialList()[0].ends, "01:00", "a save without the box keeps it");
+      await save({ ends: "" });
+      await W.loadSpecials(env);
+      a.eq(W.specialEnd(W.specialList()[0]).toISOString(), "2027-01-01T00:00:00.000Z", "cleared: 00:00 as before");
+      const bad = await save({ ends: "25:00" });
+      a.ok(!bad.ok, JSON.stringify(bad));
+      const morning = { key: "2027-01-02", church: "10:30", ends: "13:00" };
+      a.eq(W.specialStart(morning).toISOString(), "2027-01-02T06:30:00.000Z", "four hours before Church");
+      a.eq(W.specialEnd(morning).toISOString(), "2027-01-02T13:00:00.000Z", "same day");
+      a.eq(W.specialStart({ key: SP, church: "21:25" }).toISOString(), "2026-12-31T12:00:00.000Z", "a night: 12:00 as before");
+    });
+  });
+
   return s;
 }

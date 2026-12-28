@@ -1953,7 +1953,7 @@ var QKEY = "fleet.queue.v1";
    whoever is debugging off after the wrong thing entirely. If these three
    ever disagree again, the highest one is the truth and the others were
    forgotten. */
-var APP_VERSION = "v1.269.0";
+var APP_VERSION = "v1.270.0";
 /* How often an open screen asks the live server again (v1.201.0, Asim
    6 Dec 2026: every app as live as it can be). */
 var POLL_LIVE_MS = 5000;
@@ -10726,8 +10726,12 @@ var spList = null;
 function spRunning(){
   var now=new Date(tripNow()), today=rotaKey(now), h=now.getHours();
   var y=new Date(now.getTime()); y.setDate(y.getDate()-1); var yest=rotaKey(y);
+  /* Its own day from the server (v1.270.0): a morning event, or one past midnight. */
+  var t=now.getTime();
   return (SPECIALS_D||[]).filter(function(x){
-    return x && x.date===today && h>=12;
+    if(!x) return false;
+    if(x.from && x.end) return t>=x.from && t<x.end;
+    return x.date===today && h>=12;
   })[0] || null;
 }
 /* A special service's night is a Bus used, not a Sunday morning (v1.254.0,
@@ -10750,7 +10754,12 @@ function mySpecial(){
   var y = new Date(now.getTime()); y.setDate(y.getDate()-1); var yest = rotaKey(y);
   /* The night before, until Bus used is saved or 06:00 (v1.268.0, Asim, 28 Dec
      2026): the bus home goes after midnight, with who is going home. */
-  var held = function(x){ return x.date === yest && now.getHours() < 6 && !spUsedSaved(yest); };
+  var t = now.getTime();
+  var held = function(x){
+    /* Its own end from the server (v1.270.0): until it ends, then six hours or Bus used. */
+    if(x.end) return t < x.end || (t < x.end + 6*3600000 && !spUsedSaved(x.date));
+    return x.date === yest && now.getHours() < 6 && !spUsedSaved(yest);
+  };
   return (SPECIALS_D||[]).filter(function(x){ return x && (x.date >= today || held(x)) && (sameName(x.north, st.driver) || sameName(x.south, st.driver)); })
     .sort(function(a,b){ return a.date<b.date ? -1 : a.date>b.date ? 1 : 0; })[0] || null;
 }
@@ -10816,7 +10825,7 @@ function spPaint(sp){
       x.people.forEach(function(p){
         if(!p.phone) return;
         h += '<button class="btn btn-ghost pick-call" type="button" data-spcall="'+esc(pickPhoneHref(p.phone))+'">Call passenger<small>'+
-             esc(p.phone)+(p.seats>1 ? ' \u00B7 '+p.seats+' seats' : '')+(p.home ? ' \u00B7 Bus home' : '')+'</small></button>';
+             esc(p.phone)+(p.seats>1 ? ' \u00B7 '+p.seats+' seats' : '')+(p.home ? ' \u00B7 Drop-off' : '')+'</small></button>';
       });
     });
     h += '<p class="pick-n" style="margin-top:14px"><b>'+esc(spList.church||"")+'  Church</b></p>';
