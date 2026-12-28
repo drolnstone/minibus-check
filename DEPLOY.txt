@@ -1,17 +1,21 @@
 MINIBUS
 =======
-  pages v1.274.0 · server w2.195.0 · sheet v1.171.0
+  pages v1.275.0 · server w2.196.0 · sheet v1.171.0
 
-YOU ARE ON   pages v1.274.0 · server w2.194.0 · sheet v1.171.0
+YOU ARE ON   pages v1.274.0 · server w2.195.0 · sheet v1.171.0
 MERGING      takes you to the line above. Nothing to run by hand.
 
-WHAT CHANGES (28 Dec 2026, audit of PR 300)
-  1. "Remember your bus immediately after service" on a Sunday: a stop
-     moved to the other route's bus for that Sunday is told only of its
-     own bus home, once (it was told both buses).
-  2. A journey booking moved to the other bus tells the passenger and the
-     coordinator which bus: "3 seats at Church, now 4 seats, Bus 2."
+WHAT CHANGES (28 Dec 2026, independent audit PR 1-301)
+  1. Driver App, special night: who is going home (the drop-off list) stays
+     until 06:00 the morning after, Bus used saved or not. Bus used is the
+     main button only from the service's end (00:00 on the Crossover).
+  2. Start trip on a route called off (Sunday or special) is refused: the
+     Driver App shows "South is called off." in its place, and the server
+     refuses a start that gets through. Its passengers are not told again.
+  3. "Remember your bus immediately after service" is not sent to a stop the
+     driver marked Nobody there (unless it was picked up after all).
 
 CHECK AFTER MERGING
-  A. App info: server w2.195.0 (pages stay v1.274.0).
-  B. Thu 31 Dec 00:00 and Sun 3 Jan 13:00 as before (PR 300).
+  A. App info: pages v1.275.0 · server w2.196.0.
+  B. Thu 31 Dec night: after Trip ended the Crossover button leads; from
+     00:00 Bus used leads and the Crossover list is still there.

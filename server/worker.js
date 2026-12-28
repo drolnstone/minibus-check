@@ -24,7 +24,7 @@
    which backend served a page without opening anything.
    ========================================================================== */
 
-const SCRIPT_VERSION = "w2.195.0";
+const SCRIPT_VERSION = "w2.196.0";
 
 /* THE SHEET'S OWN VERSION, so both apps can print all three numbers on one
    line and nobody has to open the spreadsheet to find the third.
@@ -4508,6 +4508,16 @@ async function handleTrip(env, payload) {
   if (startsHere && isJourney(specialList().find((x) => x && x.key === key) || null)) {
     return json({ ok: false, error: "A journey has no run." });
   }
+  /* NOT ON A ROUTE CALLED OFF (w2.196.0, audit PR 1-301, Asim: yes). Its
+     passengers were told "No bus", and a start there told them again. A
+     route with a run started cannot be called off, so only a start is refused. */
+  if (startsHere && routeCancelled(rotaRow, route)) {
+    let open = null;
+    try { open = await tripState(env, key, route); } catch (e) {}
+    if (!(open && open.started && open.trip === trip)) {
+      return json({ ok: false, error: "called off", route: route });
+    }
+  }
   if (startsHere) {
     let open = null;
     try { open = await tripState(env, key, route); } catch (e) {}
@@ -6446,7 +6456,18 @@ async function wakeAfterService(env) {
       const once = await env.DB.prepare("INSERT OR IGNORE INTO settings (k, v) VALUES (?, ?)")
         .bind(mark, JSON.stringify({ at: now })).run();
       if (once && once.meta && typeof once.meta.changes === "number" && once.meta.changes === 0) continue;
-      const subs = [], seen = {};
+      const subs = [], seen = {}, empty = {};
+      try {
+        const q = await env.DB.prepare("SELECT event, stop_id FROM trip_events WHERE sunday=? AND route=? AND status<>'Undone'")
+          .bind(key, rt).all();
+        const got = {};
+        for (const e of (q.results || [])) {
+          const ev = String(e.event || "").toLowerCase();
+          if (TAP_EMPTY.indexOf(ev) !== -1) empty[e.stop_id] = 1;
+          if (TAP_PICKED.indexOf(ev) !== -1) got[e.stop_id] = 1;
+        }
+        for (const id of Object.keys(got)) delete empty[id];
+      } catch (e) {}
       for (const b of rows) {
         if (!(Number(b.seats) > 0)) continue;
         /* The bus home is the booking's own route, even when its stop was
@@ -6454,6 +6475,8 @@ async function wakeAfterService(env) {
            PR 300: it was told both buses). */
         if ((baseRoute(b.route) || routeOf[b.stopId]) !== rt) continue;
         if (homes && homes[String(b.row)] !== true) continue;
+        /* Not a stop marked Nobody there (w2.196.0, audit PR 1-301, Asim: yes). */
+        if (empty[b.stopId]) continue;
         const found = b.pid ? await subsWhere(env, "role='passenger' AND pid=?", [b.pid])
                     : b.device ? await subsWhere(env, "role='passenger' AND ref=?", [b.device]) : [];
         for (const x of found) if (!seen[x.id]) { seen[x.id] = 1; subs.push(x); }
