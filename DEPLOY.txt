@@ -1,17 +1,20 @@
 MINIBUS
 =======
-  pages v1.259.0 · server w2.178.0 · sheet v1.170.0
+  pages v1.260.0 · server w2.178.0 · sheet v1.170.0
 
-YOU ARE ON   pages v1.258.0 · server w2.177.0 · sheet v1.170.0
+YOU ARE ON   pages v1.259.0 · server w2.178.0 · sheet v1.170.0
 MERGING      takes you to the line above. Nothing to run by hand.
 
-WHAT CHANGES (28 Dec 2026)
-  Coordinator App: Special service setup has a "Vehicle check needed"
-  box, unticked by default. Tick it for a journey (Liverpool to
-  London). The special service's page says "Vehicle check needed".
-  Driver App: on that night Start trip asks for the vehicle check as on
-  a Sunday. Unticked, it asks for none (the Crossover).
+WHAT CHANGES (28 Dec 2026, Driver App on a special service's day)
+  Hub: the service's own button ("Crossover · Thu 31 Dec") is the
+  highlighted one on its day; Vehicle check first only when Vehicle
+  check needed is ticked; Stops and bookings while the run is on; Bus
+  used once the run has ended, until saved (also the morning after).
+  The service's button opens that night's Stops and bookings once its
+  bookings have closed (Start trip is there); before, who is booked.
+  Stops and bookings that night has "Who is booked" under the stops.
+  Start trip with no check asks "Mileage now" (or Not noted); Bus used
+  then opens with the night, the bus and that mileage filled in.
 
 CHECK AFTER MERGING
-  A. Coordinator App, Crossover page, Change: the box is there, unticked.
-  B. App info: pages v1.259.0 · server w2.178.0.
+  A. App info: pages v1.260.0.

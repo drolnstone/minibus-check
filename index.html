@@ -1064,6 +1064,7 @@ body.no-foot .trip-actions{padding-bottom:calc(10px + var(--safe-b))}
 .pick-btns .btn{width:100%}
 .pick-call{display:flex;flex-direction:column;align-items:center;justify-content:center;
   min-height:58px;line-height:1.15}
+.pick-n.bad{color:var(--stop);font-weight:700}
 .pick-call small{font-family:inherit;font-size:13px;font-weight:400;color:var(--muted);letter-spacing:0}
 .pick-moving{display:none;margin:0 0 10px;padding:11px 12px;border-radius:12px;
   background:var(--stop);color:var(--stop-on);font-weight:700;text-align:center}
@@ -1390,6 +1391,8 @@ button,.btn,a{-webkit-tap-highlight-color:transparent}
       <button class="rota-back" id="stopsBack" type="button">&#8249; Back</button>
     </div>
     <div id="stopsBody"></div>
+    <!-- A special service's night (v1.260.0): its list of people booked, one tap away. -->
+    <button class="btn btn-ghost btn-wide" id="stopsWho" type="button" style="display:none;margin-top:12px">Who is booked</button>
   </section>
 
   <!-- 1b. THE HUB
@@ -1616,6 +1619,17 @@ button,.btn,a{-webkit-tap-highlight-color:transparent}
      WhatsApp mid-run and never came back, and live location stops with the
      page). Once, straight after Start trip: the Church pop-up's own red line
      and OK. -->
+<!-- Mileage now, at Start trip on a special service's night with no check
+     (v1.260.0, Asim, 28 Dec 2026): kept for Bus used after the run. -->
+<div class="rota-modal pick-modal" id="milesModal" aria-hidden="true">
+  <div class="rota-sheet pick-sheet" role="dialog" aria-modal="true" aria-labelledby="milesTitle">
+    <h2 id="milesTitle">Mileage now</h2>
+    <div class="field"><input id="milesNow" type="number" inputmode="numeric" class="mono" autocomplete="off" placeholder="e.g. 57363"></div>
+    <p class="pick-n" id="milesSay" style="display:none"></p>
+    <div class="pick-btns"><button class="btn btn-ghost" type="button" id="milesSkip">Not noted</button><button class="btn btn-main" type="button" id="milesGo">Start trip</button></div>
+  </div>
+</div>
+
 <div class="rota-modal pick-modal church-modal" id="keepModal" aria-hidden="true">
   <div class="rota-sheet pick-sheet" role="dialog" aria-modal="true" aria-labelledby="keepTitle">
     <p class="church-keep" id="keepTitle">Do not close or lock until Church</p>
@@ -1939,7 +1953,7 @@ var QKEY = "fleet.queue.v1";
    whoever is debugging off after the wrong thing entirely. If these three
    ever disagree again, the highest one is the truth and the others were
    forgotten. */
-var APP_VERSION = "v1.259.0";
+var APP_VERSION = "v1.260.0";
 /* How often an open screen asks the live server again (v1.201.0, Asim
    6 Dec 2026: every app as live as it can be). */
 var POLL_LIVE_MS = 5000;
@@ -3260,6 +3274,13 @@ function paintLinks(){
   if(spb){ spb.style.display = mySp ? "" : "none"; if(mySp) spb.textContent = mySp.name+" \u00B7 "+spDay(mySp.date); }
   if(stops) stops.className = "btn btn-wide "+(live?"btn-main":"btn-ghost");
   if(rota)  rota.className  = "btn btn-ghost btn-wide";
+  var usedB=$("toUsed");
+  if(usedB) usedB.className = "btn btn-ghost btn-wide";
+  /* A SPECIAL SERVICE'S DAY (v1.260.0, Asim, 28 Dec 2026): its own button is
+     the obvious one; Vehicle check first only when its coordinator ticked
+     Vehicle check needed; Stops and bookings while the run is on; Bus used
+     once it has ended, until saved (that night or the morning after). */
+  var spHub = spHubPrimary();
 
   /* The gate that used to grey out Continue, moved onto the one button it
      was ever really about. Off, not disabled: a disabled button cannot say
@@ -3272,6 +3293,10 @@ function paintLinks(){
   var checkOff = !named || needPin;
   if(check){
     check.className = "btn btn-wide "+(live?"btn-ghost":"btn-main")+(checkOff?" is-off":"");
+  }
+  if(spHub){
+    var mainOf = function(el, on){ if(el) el.className = el.className.replace(/\bbtn-(main|ghost)\b/, on ? "btn-main" : "btn-ghost"); };
+    mainOf(stops, spHub === "stops"); mainOf(check, spHub === "check"); mainOf(usedB, spHub === "used"); mainOf(spb, spHub === "special");
   }
   /* The offer, or the test once it is on. Only to somebody signed in, and
      never to a phone that cannot receive one.
@@ -3536,6 +3561,8 @@ function show(n){
   if(n==="hub" && goCheckWanted && st.driver){ goCheckWanted=false; setTimeout(function(){ $("toCheck").click(); }, 0); }
   if(n==="hub" && goUsedWanted && st.driver){ var uw=goUsedWanted; goUsedWanted=null; setTimeout(function(){ usedGo(uw); }, 0); }
   if(n==="hub") dutyStart(); else dutyStop();
+  /* Who is booked, under a special service's night stops (v1.260.0). */
+  if(n==="stops"){ var sw=$("stopsWho"), msp=mySpecial(); if(sw) sw.style.display = (msp && msp.date===rotaKey(new Date())) ? "" : "none"; }
   rotaWatch(n==="rota");
   if(n==="hub") parkStart(); else parkStop();
   if(n==="hub") usedHubPaint();
@@ -6026,7 +6053,8 @@ var tripDepartWords = "";
    not be reached to ask. The difference is for the coordinator on Monday and
    is deliberately invisible to the driver: see tripHeaderHtml. */
 var tripUnchecked = 0;
-var tripUncheckedAsked = "";     /* the reg the warning is on screen about */
+var tripUncheckedAsked = "";
+var tripMilesAsked = "";         /* date|reg the mileage was asked for (v1.260.0) */     /* the reg the warning is on screen about */
 /* Whether we have already gone and asked the sheet on this attempt, so the
    retry above can never loop. Cleared whenever the screen is opened, so the
    next Sunday morning gets its own attempt. */
@@ -7260,6 +7288,12 @@ function usedOpen(){
   }
   var one = VEHICLES.length === 1 ? VEHICLES[0].reg : "";
   USED = { reg:one, day:"", taken:"", miles:"", fuel:0, noFuel:false, say:"", bad:false, busy:false };
+  /* The mileage keyed at Start trip on a special service's night (v1.260.0). */
+  var tk=null; try{ tk=JSON.parse(store.get(SP_TAKEN_KEY)||"null"); }catch(e){ tk=null; }
+  if(tk && tk.miles && sameName(tk.driver||"", st.driver||"") && !spUsedSaved(tk.day) &&
+     usedDayList().some(function(x){ return x.key===tk.day; })){
+    USED.reg = tk.reg; USED.day = tk.day; USED.taken = String(tk.miles);
+  }
   show("used");
 }
 /* The day, from a drop-down (v1.192.0, Asim, 25 Nov 2026): today first,
@@ -7684,6 +7718,12 @@ function tripStart(route, reg, anyway){
      first, or filing his run as Unchecked, would put the one bus with the
      most careful record of the morning down as having none. */
   var checkedOk = checkCounts(chk.state) || nightNoCheck;
+  /* Mileage now, once per bus and night, before the run starts (v1.260.0). */
+  if(nightNoCheck && tripMilesAsked !== nightSp.date+"|"+reg){
+    tripMilesAsked = nightSp.date+"|"+reg;
+    spMilesAsk(reg, function(){ tripStart(route, reg, anyway); });
+    return;
+  }
   if(!checkedOk && !anyway){ tripUncheckedAsked=reg; tripPaint(); return; }
   tripUnchecked = checkedOk ? 0 : (chk.state==="unasked" ? 2 : 1);
   trip.id = "t"+Math.random().toString(36).slice(2,10)+Date.now().toString(36);
@@ -10674,6 +10714,53 @@ function mySpecial(){
   var today = rotaKey(new Date());
   return (SPECIALS_D||[]).filter(function(x){ return x && x.date >= today && (sameName(x.north, st.driver) || sameName(x.south, st.driver)); })[0] || null;
 }
+/* Which hub button leads on a special service's day, or "" (v1.260.0). */
+function spUsedSaved(day){
+  var u=null; try{ u=JSON.parse(store.get(USED_KEY)||"null"); }catch(e){ u=null; }
+  return !!(u && u.day===day && sameName(u.driver||"", st.driver||""));
+}
+function spHubPrimary(){
+  if(!st || !st.driver || !st.driver.trim()) return "";
+  var now=new Date(), today=rotaKey(now);
+  var y=new Date(now.getTime()); y.setDate(y.getDate()-1); var yest=rotaKey(y);
+  var mine=function(x){ return x && (sameName(x.north, st.driver) || sameName(x.south, st.driver)); };
+  var ranOn=function(day){ return !!(trip && trip.started && trip.ended && rotaKey(new Date(trip.started))===day && sameName(trip.driver||"", st.driver)); };
+  var sp=(SPECIALS_D||[]).filter(function(x){ return mine(x) && x.date===today; })[0] || null;
+  if(!sp){
+    var last=(SPECIALS_D||[]).filter(function(x){ return mine(x) && x.date===yest; })[0] || null;
+    return last && ranOn(last.date) && !spUsedSaved(last.date) ? "used" : "";
+  }
+  if(ranOn(sp.date)) return spUsedSaved(sp.date) ? "special" : "used";
+  if(trip && trip.started && !trip.ended) return "stops";
+  if(sp.check && !myCheckHtml()) return "check";
+  return "special";
+}
+/* The service's button (v1.260.0): once its bookings have closed, that
+   night's Stops and bookings, where Start trip is; before, who is booked. */
+function spGo(){
+  var sp=mySpecial(); if(!sp) return;
+  if(sp.date===rotaKey(new Date()) && tripClosed && tripClosedFor===sp.date){ rotaOpenStops(); return; }
+  spOpen();
+}
+/* Mileage now, at Start trip with no check (v1.260.0). */
+var SP_TAKEN_KEY = "fleet.sptaken.v1";
+function spMilesAsk(reg, then){
+  var box=$("milesModal"), inp=$("milesNow"), say=$("milesSay");
+  inp.value=""; say.style.display="none";
+  var shut=function(){ box.classList.remove("is-on"); box.setAttribute("aria-hidden","true"); };
+  var keep=function(m){
+    try{ store.set(SP_TAKEN_KEY, JSON.stringify({ day: rotaKey(new Date(tripNow())), reg: reg, miles: m, driver: String(st.driver||"").trim() })); }catch(e){}
+  };
+  $("milesGo").onclick=function(){
+    var v=String(inp.value||"").replace(/[,\s]/g,"");
+    if(!/^\d{1,7}$/.test(v) || !Number(v)){ say.textContent="Type the mileage showing."; say.className="pick-n bad"; say.style.display=""; inp.value=""; inp.focus(); return; }
+    keep(Number(v)); shut(); then();
+  };
+  $("milesSkip").onclick=function(){ shut(); then(); };
+  box.onclick=function(e){ if(e.target===box) shut(); };
+  box.classList.add("is-on"); box.setAttribute("aria-hidden","false");
+  setTimeout(function(){ try{ inp.focus(); }catch(e){} }, 50);
+}
 function spDay(k){ var d=rotaDateFromKey(k); return d.toLocaleDateString("en-GB",{weekday:"short",day:"numeric",month:"short"}).replace(",",""); }
 function spClose(){ var box=$("spModal"); box.classList.remove("is-on"); box.setAttribute("aria-hidden","true"); $("spBody").innerHTML=""; }
 function spPaint(sp){
@@ -11546,7 +11633,8 @@ $("toCoord").addEventListener("click",function(){
 if($("alertIcon")) $("alertIcon").addEventListener("click",pushTest);
 
 $("toStops").addEventListener("click",rotaOpenStops);
-$("toSpecial").addEventListener("click",spOpen);
+$("toSpecial").addEventListener("click",spGo);
+$("stopsWho").addEventListener("click",spOpen);
 $("toUsed").addEventListener("click",usedOpen);
 
 /* The walkaround. The PIN is asked here rather than at the door, because
