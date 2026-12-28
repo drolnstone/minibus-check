@@ -412,6 +412,23 @@ export default async function (root) {
     });
   });
 
+  s.test("Vehicle check needed: unticked by default, ticked for a journey, carried to the Driver App (w2.178.0)", async (a) => {
+    await atTime(NOW, async () => {
+      const { env } = await fresh();
+      const one = await act(env, { kind: "special", op: "save", name: "Vigil", date: "2027-01-08", church: "22:00", close: "18:00" });
+      a.ok(one.ok, JSON.stringify(one));
+      let v = (await J(await coord(env, { op: "load" }))).specials.find((x) => x.name === "Vigil");
+      a.eq(v.check, false, "unticked by default");
+      const two = await act(env, { kind: "special", op: "save", sid: v.id, name: "Trip to London", date: "2027-01-08", church: "22:00", close: "18:00", check: true });
+      a.ok(two.ok, JSON.stringify(two));
+      v = (await J(await coord(env, { op: "load" }))).specials.find((x) => x.id === v.id);
+      a.eq(v.check, true, "ticked");
+      await W.loadSpecials(env);
+      a.eq(W.specialsForDrivers().find((x) => x.date === "2027-01-08").check, true, "the Driver App is told");
+      a.eq(W.specialsForDrivers().find((x) => x.date === SP).check, false, "the Crossover asks for none");
+    });
+  });
+
   s.test("the run report's plan carries the night's own stops (w2.177.0)", async (a) => {
     await atTime(NOW, async () => {
       const { env } = await fresh();
