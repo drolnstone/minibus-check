@@ -1,15 +1,22 @@
 MINIBUS
 =======
-  pages v1.263.0 · server w2.181.0 · sheet v1.170.0
+  pages v1.263.0 · server w2.182.0 · sheet v1.170.0
 
-YOU ARE ON   pages v1.262.0 · server w2.181.0 · sheet v1.170.0
+YOU ARE ON   pages v1.263.0 · server w2.181.0 · sheet v1.170.0
 MERGING      takes you to the line above. Nothing to run by hand.
 
-WHAT CHANGES (28 Dec 2026, pages only)
-  1. Special service page: each route's Driver line has Choose (Change
-     once named). A list of drivers, Save; the driver is told as before.
-     Everything else about the special stays as it is.
+WHAT CHANGES (28 Dec 2026, passenger updates when the bus runs early)
+  A. When the driver marks a booked stop, the NEXT BOOKED stop is always
+     told "Be at your stop in about N min", even with a stop nobody
+     booked in between (it used to be the next stop on the timetable).
+  B. Start trip clears what each phone was last told, so last Sunday's
+     figure cannot hold back this Sunday's first update.
+  C. A bus far ahead of the timetable keeps its estimate while the
+     driving phone's live location is coming in.
+  D. New: "Be at your stop" from live location when the bus is about
+     2 minutes from the next booked stop, without waiting for a tap.
+     Once per stop per run.
 
 CHECK AFTER MERGING
-  A. App info: pages v1.263.0.
+  A. App info: server w2.182.0.
   B. Name the Crossover drivers with Choose on its page.
