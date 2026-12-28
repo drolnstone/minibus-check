@@ -1,22 +1,24 @@
 MINIBUS
 =======
-  pages v1.256.0 · server w2.175.0 · sheet v1.169.0
+  pages v1.257.0 · server w2.176.0 · sheet v1.169.0
 
-YOU ARE ON   pages v1.255.0 · server w2.174.0 · sheet v1.169.0
+YOU ARE ON   pages v1.256.0 · server w2.175.0 · sheet v1.169.0
 MERGING      takes you to the line above. Nothing to run by hand.
 
-WHAT CHANGES (27 Dec 2026)
-  Coordinator App: the Sunday card and a special service's card open
-  pages laid out alike. The day at the top, a wide Bookings button,
-  then North and South (driver, bus, seats, stops booked with Message,
-  Run record once a run starts), then the day's own controls: on a
-  Sunday requests, Both running/off, Swap buses, Move a stop, notes; on
-  a special service Change, Add a stop, Take off. The Sunday page's bar
-  reads "Sunday" (it read "Rota"). Special service on the first screen
-  lists each one's card for New or all of them.
-  Server: Message from a special service's page goes to the phones
-  booked for that night.
+WHAT CHANGES (27 Dec 2026, audit of PRs 278-281)
+  Coordinator App: a special service's page has Both running, North
+  off, South off and All off under its routes, one confirm each, as a
+  Sunday's. Its card and page say "Called off" on a route that is off.
+  Server: everyone booked on a route called off is told once ("No bus
+  to <stop> on Thu 31 Dec", or "tonight" on the night); its named
+  driver is told "Not running: Crossover" ("You are driving" if it runs
+  again); coordinators get the change. No "Your bus tonight" on an off
+  route, no booking reminders when both are off, no new seats on an off
+  route. A route cannot be called off once its run has started.
+  Thursday 12:00 booking reminder reads "Book your seat(s) for
+  Crossover" (it read "Last chance to book for Crossover").
 
 CHECK AFTER MERGING
-  A. First screen, tap the Crossover card: Crossover page, Bookings on top.
-  B. Tap Sun 3 Jan's edge, then the card: Sunday page, Bookings on top.
+  A. Coordinator App, Crossover card: the four buttons under North and
+     South. Leave it on Both running.
+  B. App info: pages v1.257.0 · server w2.176.0.

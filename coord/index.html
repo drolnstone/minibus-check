@@ -8,7 +8,7 @@
 <meta name="apple-mobile-web-app-title" content="Coordinator App">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
-<!-- BUILD v1.256.0 · THE COORDINATOR'S APP.
+<!-- BUILD v1.257.0 · THE COORDINATOR'S APP.
 
      What the coordinator used to open the spreadsheet for, on his phone: the
      rota, rota requests, bookings, defects, each bus's dates and records (from
@@ -922,7 +922,7 @@ button,.btn,a{-webkit-tap-highlight-color:transparent}
 
 /* Bump with APP_VERSION in index.html, CACHE in sw.js and the passenger
    page's two. One number for every page in the release. */
-var PAGE_VERSION = "v1.256.0";
+var PAGE_VERSION = "v1.257.0";
 
 var CFG = window.CONFIG || {};
 var LIVE = String(CFG.liveEndpoint || "").replace(/\/+$/, "");
@@ -1624,12 +1624,13 @@ function spCard(sp, front){
           '<div class="sun-head"><span class="sun-date">'+esc(front ? longDay(sp.date) : shortDay(sp.date))+'</span>' +
           '<span class="tag info">'+esc(sp.name)+'</span><span class="sun-cue">Open \u203A</span></div>';
   ["North","South"].forEach(function(rt){
-    var name = rt === "South" ? sp.south : sp.north, r = (sp.routes || {})[rt] || {};
+    var name = rt === "South" ? sp.south : sp.north, r = (sp.routes || {})[rt] || {}, off = isOff(sp.status, rt);
+    /* Called off (v1.257.0), as on the Sunday's card. */
     h += '<div class="leg"><span class="leg-rt">'+rt+'</span>' +
-         '<span class="leg-who">'+esc(name || 'No driver yet')+'</span>' +
-         '<span class="leg-end"><span class="seats">'+(Number(r.booked) || 0)+' booked</span>' +
-           (r.bus ? '<span class="plate">'+esc(r.bus)+'</span>' : '') + '</span>' +
-         (r.bus ? (fuelOf(r.bus) ? fuelBar(fuelOf(r.bus)) : '<small class="leg-fuel">Fuel not recorded</small>') : '') +
+         '<span class="leg-who'+(off ? ' off' : '')+'">'+(off ? 'Called off' : esc(name || 'No driver yet'))+'</span>' +
+         '<span class="leg-end">'+(off ? '' : '<span class="seats">'+(Number(r.booked) || 0)+' booked</span>' +
+           (r.bus ? '<span class="plate">'+esc(r.bus)+'</span>' : '')) + '</span>' +
+         (r.bus && !off ? (fuelOf(r.bus) ? fuelBar(fuelOf(r.bus)) : '<small class="leg-fuel">Fuel not recorded</small>') : '') +
          '</div>';
   });
   return h + '</button>';
@@ -3028,8 +3029,8 @@ function paintSpecialDay(id){
     var br = bk ? (bk.routes || []).filter(function(x){ return x.route === rt; })[0] : null;
     var bus = (br && br.bus) || {};
     var reg = bus.reg || sr.bus || "", booked = br && bus.booked !== undefined ? bus.booked : (Number(sr.booked) || 0);
-    var run = nt ? (nt.runs || {})[rt] : null;
-    h += '<div class="card route-card"><h3>'+rt+'</h3>';
+    var run = nt ? (nt.runs || {})[rt] : null, off = isOff(sp.status, rt);
+    h += '<div class="card route-card"><h3>'+rt+(off ? ' <span class="tag stop">Called off</span>' : '')+'</h3>';
     h += '<div class="row"><span class="k">Driver</span><span class="v'+(name ? '' : ' none')+'">'+esc(name || 'No driver yet')+'</span></div>';
     h += '<div class="row"><span class="k">Bus</span><span class="v">'+(reg ? '<span class="plate">'+esc(reg)+'</span>' : '<span class="none">Not known</span>')+'</span></div>';
     h += '<div class="row"><span class="k">Seats</span><span class="v"><span class="seats'+(bus.seats && booked > bus.seats ? ' over' : '')+'">'+booked+(bus.seats ? ' of '+bus.seats : '')+' booked</span>' +
@@ -3043,7 +3044,11 @@ function paintSpecialDay(id){
     h += dayStopsHtml(key, rt, br, key);
     h += '</div>';
   });
-  /* The special service's own controls, under the routes. */
+  /* The special service's own controls, under the routes. North off /
+     South off (v1.257.0, audit 27 Dec 2026), as on the Sunday's page. */
+  var st = String(sp.status || ""), mode = st === "Cancelled/declined" ? "all" : st === "North cancelled" ? "North" : st === "South cancelled" ? "South" : "on";
+  var seg = function(m, t){ return '<button type="button" class="'+(mode === m ? 'on' + (m !== "on" ? ' off' : '') : '')+'" data-do="spstatus" data-id="'+esc(sp.id)+'" data-mode="'+m+'">'+t+'</button>'; };
+  h += '<div class="seg" style="margin-top:12px">' + seg("on","Both running") + seg("North","North off") + seg("South","South off") + seg("all","All off") + '</div>';
   if((sp.stops || []).length){
     h += '<div class="card" style="margin-top:10px"><h3 style="margin-top:0">Stops for this night</h3>';
     sp.stops.forEach(function(x){
@@ -3088,6 +3093,24 @@ function specialEdit(id){
     } });
   $("spOpen").onchange = function(){ $("spOpenAt").style.display = this.value === "at" ? "" : "none"; };
   $("spDate").onchange = function(){ if(!$("spCloseDate").value) $("spCloseDate").value = this.value; };
+}
+/* North off / South off on a special service (v1.257.0): one confirm, as setStatus. */
+function specialStatus(id, mode){
+  var sp = specialById(id); if(!sp) return;
+  var st = String(sp.status || ""), now = st === "Cancelled/declined" ? "all" : st === "North cancelled" ? "North" : st === "South cancelled" ? "South" : "on";
+  if(now === mode) return;
+  var day = sp.name + ", " + shortDay(sp.date);
+  var title = mode === "on" ? "Both routes running for " + day + "?"
+            : mode === "all" ? "Call off both routes for " + day + "?"
+            : "Call off " + mode + " for " + day + "?";
+  var line = mode === "on" ? ""
+           : mode === "all" ? "Everyone booked is told the bus is not running."
+           : "Anyone booked on " + mode + " is told it is not running." +
+             (now !== "on" ? " " + (mode === "North" ? "South" : "North") + " runs." : "");
+  openSheet({ eyebrow: sp.name, title: title, line: line,
+              go: mode === "on" ? "Both routes running" : mode === "all" ? "Call off both" : "Call off " + mode,
+              stop: mode !== "on",
+              onGo: function(){ act({ kind:"special", op:"status", sid: sp.id, mode: mode }); } });
 }
 function specialDrop(id){
   var sp = specialById(id); if(!sp) return;
@@ -5620,6 +5643,7 @@ document.addEventListener("click", function(e){
   else if(d === "spnew") specialEdit("");
   else if(d === "spedit") specialEdit(t.getAttribute("data-id"));
   else if(d === "spdel") specialDrop(t.getAttribute("data-id"));
+  else if(d === "spstatus") specialStatus(t.getAttribute("data-id"), t.getAttribute("data-mode"));
   else if(d === "spstop") specialStop(t.getAttribute("data-id"));
   else if(d === "spunstop") specialUnstop(t.getAttribute("data-id"), t.getAttribute("data-stop"));
   else if(d === "defect") updateDefect(key);
