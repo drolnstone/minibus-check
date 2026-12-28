@@ -104,7 +104,9 @@ export default async function (root) {
 
   s.test("a message that would say the same thing again is held back", async (a) => {
     const { db, env, key } = await fresh({ passenger: { resendMinutes: 3 } });
-    await seedBookings(db, key, ["N02", "N03", "N08"].map((id) => ({ route: "North", stopId: id })));
+    /* N05 is booked too, so after N03 the next booked stop is N05, not his
+       (w2.182.0: the next booked stop is always told). */
+    await seedBookings(db, key, ["N02", "N03", "N05", "N08"].map((id) => ({ route: "North", stopId: id })));
     await sub(db, "N08");
     await aRunIsOut(env, key);
     const all = await W.getStops(env), line = W.pickupsAndArrivals(all);
@@ -137,6 +139,32 @@ export default async function (root) {
     a.eq(net.calls.length, 1, "an instruction is never redundant");
   });
 
+  s.test("the next BOOKED stop always sends, with a stop nobody booked in between (w2.182.0)", async (a) => {
+    /* 27 Dec 2026: the stop after the one marked had nobody booked, so the
+       man at the booked stop after it lost his cue to the threshold. */
+    const { db, env, key } = await fresh({ passenger: { resendMinutes: 999 } });
+    await seedBookings(db, key, [{ route: "North", stopId: "N05" }, { route: "North", stopId: "N08" }]);
+    await sub(db, "N08");
+    await aRunIsOut(env, key);
+    const all = await W.getStops(env), line = W.pickupsAndArrivals(all);
+    net.reset();
+    await W.wakeAfterTap(env, key, "North", all, line, "N02", {});
+    net.reset();
+    /* N06 and N07 are nobody's; N05 is the booked stop before his. */
+    await W.wakeAfterTap(env, key, "North", all, line, "N05", {});
+    a.eq(net.calls.length, 1, "the booked stop before his was marked: be at your stop");
+  });
+
+  s.test("Start trip clears what each phone was last told (w2.182.0)", async (a) => {
+    const { db, env, key } = await fresh();
+    await seedBookings(db, key, [{ route: "North", stopId: "N08" }]);
+    await sub(db, "N08");
+    await db.prepare("UPDATE push_subs SET last_eta=7 WHERE ref='dev-N08'").run();
+    await W.wakeDeparture(env, key, "North", W.pickupsAndArrivals(await W.getStops(env)));
+    const row = db._one("SELECT * FROM push_subs WHERE ref=?", "dev-N08");
+    a.ok(row.last_eta === null || row.last_eta === undefined, "last Sunday's figure is gone");
+  });
+
   s.test("the threshold is a number of minutes, and it is obeyed exactly", async (a) => {
     /* Driven off a KNOWN last_eta rather than off two real taps, because the
        thing under test is the comparison and not the arithmetic that feeds
@@ -144,7 +172,8 @@ export default async function (root) {
        against a one minute threshold it goes. */
     async function moved(threshold, drift) {
       const { db, env, key } = await fresh({ passenger: { resendMinutes: threshold } });
-      await seedBookings(db, key, [{ route: "North", stopId: "N08" }]);
+      /* N05 booked, so N08 is not the next booked stop after N02. */
+      await seedBookings(db, key, [{ route: "North", stopId: "N05" }, { route: "North", stopId: "N08" }]);
       await sub(db, "N08");
       await aRunIsOut(env, key);
       const all = await W.getStops(env), line = W.pickupsAndArrivals(all);
