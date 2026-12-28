@@ -24,7 +24,7 @@
    which backend served a page without opening anything.
    ========================================================================== */
 
-const SCRIPT_VERSION = "w2.183.0";
+const SCRIPT_VERSION = "w2.184.0";
 
 /* THE SHEET'S OWN VERSION, so both apps can print all three numbers on one
    line and nobody has to open the spreadsheet to find the third.
@@ -3176,6 +3176,14 @@ async function tripPayload(env, ref, want, askedStop, pid, viewRoute) {
      was due. keepMinutes is no longer read. */
 
   out.mine = "eta";
+  /* Skipped and other booked stops still first (w2.184.0): "The bus will
+     come back to (stop)" until the bus is on its way back. */
+  if (skipHere && !skipHere.gone) {
+    const sv = state.served || {}, sk = state.skipped || {};
+    out.skipLater = stopsOnRoute(all, myStop.route).some((s) =>
+      String(s.id) !== String(myStop.id) && booked.has(String(s.id)) && !sv[s.id] && !sk[s.id] &&
+      !s.arrival && !s.depart && String(s.kind || "pickup") === "pickup");
+  }
   out.offset = state.offset;
   try { out.ahead = await liveAhead(env, key, myStop.route, all, state, booked, set); } catch (e) {}
   out.etaWords = londonHHMM(eta);
@@ -4636,6 +4644,22 @@ async function handleTrip(env, payload) {
         /* Only a tap still on the record (w2.57.0): one taken back in the
            same send, by a phone that was out of signal, tells nobody. */
         await wakeAfterTap(env, key, route, all, stops, stopId, marked, kind);
+      } else if (kind === "skip" && stopId) {
+        /* SKIPPED: TOLD ONCE (w2.184.0, Asim, 28 Dec 2026, chose "told at
+           skip + 2-min alert"). Its people hear "The bus will come back to
+           (stop)" with the new time; what they were told is noted so the
+           taps after and the 2-min alert follow on from it. */
+        const subs = await subsAtStop(env, key, stopId);
+        if (subs.length) {
+          let mins = null;
+          try { mins = await minutesToStop(env, key, route, all, await tripState(env, key, route), stopId); } catch (e) {}
+          await wake(env, subs, "skip|" + key + "|" + stopId, { route, stop: (byId[stopId] || {}).stop || "" });
+          if (mins !== null && mins !== undefined) {
+            for (const sub of subs) {
+              try { await env.DB.prepare("UPDATE push_subs SET last_eta=? WHERE id=?").bind(Math.round(mins), sub.id).run(); } catch (e) {}
+            }
+          }
+        }
       } else if (kind === "tochurch" && stopId) {
         /* Go to Church on a skipped stop (w2.116.0): its people are told
            "The bus is on its way to Church." A Skip tells nobody. */
@@ -7552,8 +7576,6 @@ const NEAR_MINUTES = 2;
 
 async function wakeNear(env, key, route, all, state, booked, set) {
   if (!state || !state.trip || !state.started || state.ended) return 0;
-  const live = await liveEtaMap(env, key, route, all, state, booked, set);
-  if (!live) return 0;
   const ordered = stopsOnRoute(all, route);
   const sv = state.served || {}, sk = state.skipped || {};
   const from = liveFrom(ordered, state.lastStopId);
@@ -7564,10 +7586,33 @@ async function wakeNear(env, key, route, all, state, booked, set) {
     if (!booked.has(String(s.id)) || sv[s.id] || sk[s.id]) continue;
     next = s; break;
   }
-  if (!next || live[next.id] === undefined) return 0;
   const now = Date.now();
-  if (Number(live[next.id]) - now > NEAR_MINUTES * 60000) return 0;
-  const subs = await subsAtStop(env, key, next.id);
+  let whenMs = null;
+  if (next) {
+    const live = await liveEtaMap(env, key, route, all, state, booked, set);
+    if (!live || live[next.id] === undefined) return 0;
+    whenMs = Number(live[next.id]);
+  } else {
+    /* GOING BACK FOR A SKIPPED STOP (w2.184.0, Asim, 28 Dec 2026): once no
+       other booked stop is left, the first skipped one still to come, from
+       the driving phone's own fresh fix to its pin. Still never the
+       timetable. Go to Church takes it out (skipsPending). */
+    const pend = skipsPending(state, ordered).filter((s) => booked.has(String(s.id)));
+    if (!pend.length) return 0;
+    next = pend[0];
+    const lv = await liveGet(env, state.trip);
+    if (!lv || lv.lat === null || lv.lat === undefined || lv.lng === null || lv.lng === undefined) return 0;
+    if (now - Number(lv.fix_at) > LIVE_FRESH_MS) return 0;
+    const fix = { lat: Number(lv.lat), lng: Number(lv.lng) };
+    if (!hasPin(fix) || !hasPin(next)) return 0;
+    whenMs = now + driveMinutes(fix, next, set) * 60000;
+  }
+  if (whenMs - now > NEAR_MINUTES * 60000) return 0;
+  /* NOT TWICE (w2.184.0, audit 28 Dec 2026): a phone the last tap already
+     told NEAR_MINUTES or less on this run (last_eta is cleared at Start
+     trip) has had its cue; two booked stops close together sent both. */
+  const subs = (await subsAtStop(env, key, next.id)).filter((x) =>
+    x.last_eta === null || x.last_eta === undefined || x.last_eta === "" || Number(x.last_eta) > NEAR_MINUTES);
   if (!subs.length) return 0;
   const ok = "near:" + key + ":" + state.trip + ":" + next.id;
   const once = await env.DB.prepare("INSERT OR IGNORE INTO settings (k, v) VALUES (?, ?)")
@@ -9189,6 +9234,7 @@ function sentTitle(tag, driver, where) {
     return pre((n ? n + (n === 1 ? " seat" : " seats") + " booked for " : "Booked for ") + shortDay(p[1] || ""));
   }
   if (k === "tochurch") return pre("The bus is on its way to Church");
+  if (k === "skip") return pre("The bus will come back");
   return pre("Passenger alert");
 }
 
@@ -9985,6 +10031,12 @@ async function pushWhat(env, endpoint, opts) {
      The stop name moves out of the title for the same reason. A passenger
      knows which stop is his — he booked it — and the four words that tell
      him what to do should not be competing with it for the first line. */
+  /* Skipped for later (w2.184.0, Asim, 28 Dec 2026). */
+  if (p.mine === "eta" && p.skipLater && !p.imminent) {
+    return { ok: true, tag: "bus", url: "./",
+             title: "The bus will come back to " + stop,
+             body: p.etaWords ? "Around " + p.etaWords + "." : "" };
+  }
   if (p.mine === "eta" && p.imminent) {
     return { ok: true, tag: "bus", url: "./",
              title: "Be at your stop now",
@@ -16695,6 +16747,16 @@ async function actSpecial(env, me, act) {
     if (north === null || south === null) return { ok: false, error: "Choose a driver from the list." };
     if (north && north === south) return { ok: false, error: "One driver cannot drive both routes." };
     const was = had ? { North: had.north || "", South: had.south || "", key: had.key } : { North: "", South: "", key: key };
+    /* NOT ONCE ITS RUN HAS STARTED (w2.184.0, audit 28 Dec 2026): the run
+       keeps the driver it started with, and the two would be told
+       "You are driving" / "You are not driving" mid-run. */
+    if (had) {
+      for (const rt of ["North", "South"]) {
+        const now = rt === "North" ? north : south;
+        if (sameName(now, was[rt])) continue;
+        try { const tr = await tripState(env, had.key, rt); if (tr && tr.started) return { ok: false, error: "The " + rt + " run has started." }; } catch (e) {}
+      }
+    }
     /* Vehicle check needed (w2.178.0, Asim, 28 Dec 2026): unticked by
        default, as a special service is a Bus used; ticked for a journey. */
     const check = act.check === true || act.check === "1" || act.check === "true";
@@ -16714,11 +16776,14 @@ async function actSpecial(env, me, act) {
         for (const rt of ["North", "South"]) {
           const now = rt === "North" ? north : south, before = was[rt];
           const dep = night.find((x) => x.route === rt && x.depart) || null;
-          if (now && (!sameName(now, before) || was.key !== key)) {
+          /* A called-off route has nobody driving it (w2.184.0, audit 28 Dec
+             2026); its driver hears if it runs after all, from op status. */
+          const off = routeCancelled({ status: rec.status || "" }, rt);
+          if (now && !off && (!sameName(now, before) || was.key !== key)) {
             tell.push({ name: now, title: "You are driving: " + name,
                         body: shortDay(key) + ", " + rt + "." + (dep && dep.time ? " Depart " + dep.time + "." : "") });
           }
-          if (before && !sameName(before, now) && !sameName(before, north) && !sameName(before, south)) {
+          if (before && !off && !sameName(before, now) && !sameName(before, north) && !sameName(before, south)) {
             tell.push({ name: before, title: "You are not driving: " + name, body: shortDay(was.key) + ", " + rt + "." });
           }
         }
@@ -16789,12 +16854,16 @@ async function actSpecial(env, me, act) {
     const want = String(act.reg || "").trim().toUpperCase();
     const hit = want ? buses.find((b) => b && b.active && String(b.reg).toUpperCase() === want) : null;
     if (want && !hit) return { ok: false, error: "Choose a bus from the list." };
-    for (const x of [rt, ot]) {
-      try { const tr = await tripState(env, had.key, x); if (tr && tr.started) return { ok: false, error: "The " + x + " run has started." }; } catch (e) {}
-    }
     const field = (x) => x === "North" ? "northBus" : "southBus";
     const regOf = async (x) => { try { return (await busFor(env, had.key, x, buses, await getRotaRow(env, had.key))).reg || ""; } catch (e) { return ""; } };
     const before = { North: await regOf("North"), South: await regOf("South") };
+    /* The other route only matters when its bus would swap over (w2.184.0,
+       audit 28 Dec 2026): a started South no longer blocks a North change
+       to a bus South is not using. */
+    const swaps = !!(hit && before[ot] && before[ot].toUpperCase() === hit.reg.toUpperCase());
+    for (const x of swaps ? [rt, ot] : [rt]) {
+      try { const tr = await tripState(env, had.key, x); if (tr && tr.started) return { ok: false, error: "The " + x + " run has started." }; } catch (e) {}
+    }
     if (hit && before[ot] && before[ot].toUpperCase() === hit.reg.toUpperCase()) had[field(ot)] = before[rt] || "";
     had[field(rt)] = hit ? hit.reg : "";
     SPECIALS = list;

@@ -78,6 +78,20 @@ export default async function (root) {
     a.eq(pushedTo("N03"), 1);
   });
 
+  s.test("D: a phone the last tap told 2 min or less is not woken again (audit 28 Dec, w2.184.0)", async (a) => {
+    const { env, db } = await fresh();
+    await db.prepare("UPDATE push_subs SET last_eta=2 WHERE ref=?").bind("dev-N03").run();
+    sheetSays(90, {});
+    await atTime(at("10:10"), () => board(env, FIX));
+    a.eq(pushedTo("N03"), 0, "already told");
+    await db.prepare("UPDATE push_subs SET last_eta=6 WHERE ref=?").bind("dev-N03").run();
+    const { env: env2, db: db2 } = await fresh();
+    await db2.prepare("UPDATE push_subs SET last_eta=6 WHERE ref=?").bind("dev-N03").run();
+    sheetSays(90, {});
+    await atTime(at("10:10"), () => board(env2, FIX));
+    a.eq(pushedTo("N03"), 1, "told 6 min, now 2 min out: woken");
+  });
+
   s.test("D: ten minutes away, nobody is woken", async (a) => {
     const { env } = await fresh();
     sheetSays(600, {});
@@ -89,6 +103,42 @@ export default async function (root) {
     const { env } = await fresh();
     sheetSays(90, {});
     await atTime(at("10:23"), () => board(env, null));
+    a.eq(pushedTo("N03"), 0);
+  });
+
+  s.test("skip (w2.184.0): told once at the skip, 'will come back' words, then the 2-min alert from the fix on the way back", async (a) => {
+    const { env, db } = await fresh();
+    const trip = (ev) => atTime(ev.at, () => W.handleTrip(env, { trip: "t1", route: "North", driver: ME,
+      reg: "YS70 PWE", sunday: KEY, phone: "phoneA", events: [Object.assign({}, ev, { at: Date.parse(ev.at) })] }));
+    G.reset();
+    await trip({ event: "skip", stopId: "N03", at: at("10:05") });
+    a.eq(pushedTo("N03"), 1, "Litherland Rd told at the skip");
+    a.eq(pushedTo("N08"), 0, "Stanley Pk not told by the skip");
+    const row = db._one("SELECT * FROM push_subs WHERE ref=?", "dev-N03");
+    a.has(row.last, "skip|", "tagged skip");
+    a.ok(row.last_eta !== null && Number(row.last_eta) > 2, "what it was told is noted: " + row.last_eta);
+    const w = await atTime(at("10:05"), () => W.pushWhat(env, row.endpoint));
+    a.eq(w.title, "The bus will come back to Litherland Rd");
+    a.has(w.body, "Around ");
+    await trip({ event: "skip", stopId: "N03", at: at("10:05") });
+    a.eq(pushedTo("N03"), 1, "a resent skip tells nobody twice");
+    await trip({ event: "picked", stopId: "N08", at: at("10:20") });
+    const w2 = await atTime(at("10:20"), () => W.pushWhat(env, row.endpoint));
+    a.ok(!/come back/.test(w2.title), "on its way back: ordinary words, " + w2.title);
+    G.reset(); sheetSays(600, {});
+    await atTime(at("10:25"), () => board(env, { lat: 53.4507, lng: -2.9872, acc: 15, age: 0 }));
+    a.eq(pushedTo("N03"), 1, "near Litherland Rd's pin: Be at your stop");
+    a.has(db._one("SELECT * FROM push_subs WHERE ref=?", "dev-N03").last, "near|");
+  });
+
+  s.test("skip (w2.184.0): far from the skipped stop's pin, no 2-min alert", async (a) => {
+    const { env } = await fresh();
+    const trip = (ev) => atTime(ev.at, () => W.handleTrip(env, { trip: "t1", route: "North", driver: ME,
+      reg: "YS70 PWE", sunday: KEY, phone: "phoneA", events: [Object.assign({}, ev, { at: Date.parse(ev.at) })] }));
+    await trip({ event: "skip", stopId: "N03", at: at("10:05") });
+    await trip({ event: "picked", stopId: "N08", at: at("10:20") });
+    G.reset(); sheetSays(600, {});
+    await atTime(at("10:25"), () => board(env, { lat: 53.48, lng: -2.95, acc: 15, age: 0 }));
     a.eq(pushedTo("N03"), 0);
   });
 

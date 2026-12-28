@@ -82,5 +82,42 @@ export default async function (root) {
     });
   });
 
+  s.test("audit 28 Dec (w2.184.0): a started South blocks only a swap with its bus", async (a) => {
+    await atTime("2026-12-28T11:00:00Z", async () => {
+      const { env, coord, sp } = await fresh();
+      const go = (route, reg) => coord({ op: "act", act: { id: "spbus-act-" + (++n), kind: "special", op: "bus", sid: sp.id, route, reg } });
+      a.ok((await go("North", "YS70 PWE")).ok);
+      a.ok((await go("South", "NH56 FWP")).ok);
+      await W.handleTrip(env, { trip: "ts", route: "South", driver: "Bro Tunde", reg: "NH56 FWP", sunday: SP, phone: "pS",
+        events: [{ event: "start", at: Date.now() }] });
+      const sw = await go("North", "NH56 FWP");
+      a.ok(!sw.ok && /South run has started/.test(sw.error), JSON.stringify(sw));
+      const other = await W.getBuses(env);
+      const free = other.find((b) => b.active && b.reg !== "YS70 PWE" && b.reg !== "NH56 FWP");
+      if (free) a.ok((await go("North", free.reg)).ok, "a bus South is not using");
+      else a.ok((await go("North", "")).ok, "back to the monthly bus");
+    });
+  });
+
+  s.test("audit 28 Dec (w2.184.0): no driver change once that route has started; no 'You are driving' on a called-off route", async (a) => {
+    await atTime("2026-12-28T11:00:00Z", async () => {
+      const { db, env, coord, sp } = await fresh();
+      const save = (north, south) => coord({ op: "act", act: { id: "spbus-act-" + (++n), kind: "special", op: "save", sid: sp.id, name: sp.name,
+        date: sp.date, church: sp.church, closeDate: sp.closeDate, close: sp.close, north, south } });
+      await coord({ op: "act", act: { id: "spbus-act-" + (++n), kind: "special", op: "status", sid: sp.id, mode: "North" } });
+      await W.pushWhat(env, "https://push.example/d/moses");
+      await db.prepare("INSERT INTO push_subs (endpoint, role, driver, made, app) VALUES (?, 'driver', 'Bro Asim', ?, 'driver')")
+        .bind("https://push.example/d/asim", Date.now()).run();
+      G.calls.length = 0;
+      a.ok((await save("Bro Asim", "Bro Tunde")).ok);
+      a.ok(!G.calls.some((c) => c.url === "https://push.example/d/asim"), "not told: North is called off");
+      await W.handleTrip(env, { trip: "ts", route: "South", driver: "Bro Tunde", reg: "NH56 FWP", sunday: SP, phone: "pS",
+        events: [{ event: "start", at: Date.now() }] });
+      const r = await save("Bro Asim", "Bro Moses");
+      a.ok(!r.ok && /South run has started/.test(r.error), JSON.stringify(r));
+      a.ok((await save("", "Bro Tunde")).ok, "North still free to change");
+    });
+  });
+
   return s;
 }
