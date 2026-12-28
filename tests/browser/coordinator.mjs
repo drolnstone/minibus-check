@@ -3151,6 +3151,37 @@ if (want("C74")) {
   await p.ctx.close();
 }
 
+/* C75 — Change on a special service's Bus line (v1.264.0, Asim, 28 Dec
+   2026): the list of buses, the other route's marked "swap them"; choosing it
+   swaps the two on the page. */
+if (want("C75")) {
+  const w75 = await world();
+  const p = await page(w75.env);
+  try {
+    await p.signIn(PIN);
+    await p.pg.evaluate(() => { location.hash = "#special/" + (window.D && D.specials && D.specials[0] ? D.specials[0].id : "sp1"); });
+    await p.wait(800);
+    const regs = async () => p.pg.$$eval('[data-do="spbus"]', (l) => l.map((b) => b.getAttribute("data-route") + "=" + b.getAttribute("data-reg")));
+    const was = await regs();
+    await p.pg.click('[data-do="spbus"][data-route="North"]');
+    await p.wait(400);
+    const hints = await p.pg.$$eval("#sheetBody [data-pick] small", (l) => l.map((x) => x.textContent));
+    const swapBtn = await p.pg.$('#sheetBody [data-pick]:not([disabled]):not([data-pick="-"])');
+    const pick = swapBtn ? await swapBtn.getAttribute("data-pick") : "";
+    if (swapBtn) await swapBtn.click();
+    await p.shot("C75a-north-bus");
+    await p.pg.evaluate(() => { const b = document.querySelector("#sheetGo"); if (b) b.click(); });
+    await p.wait(1500);
+    const now = await regs();
+    await p.shot("C75b-swapped");
+    check("C75", "a special service's Bus line has Change; the other route's bus says swap them; choosing it swaps the two",
+          was.length === 2 && hints.some((h) => /swap them/.test(h)) && !!pick && now[0] === "North=" + pick &&
+          now[1] === "South=" + was[0].split("=")[1] && !p.errs.length,
+          JSON.stringify({ was, hints, pick, now, errs: p.errs }));
+  } catch (e) { stopped("C75", e); }
+  await p.ctx.close();
+}
+
 await done();
 cleanup(ROOT);
 const bad = results.filter((r) => !r.ok);

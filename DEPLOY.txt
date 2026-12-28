@@ -1,15 +1,18 @@
 MINIBUS
 =======
-  pages v1.263.0 · server w2.181.0 · sheet v1.170.0
+  pages v1.264.0 · server w2.182.0 · sheet v1.170.0
 
-YOU ARE ON   pages v1.262.0 · server w2.181.0 · sheet v1.170.0
+YOU ARE ON   pages v1.263.0 · server w2.181.0 · sheet v1.170.0
 MERGING      takes you to the line above. Nothing to run by hand.
 
-WHAT CHANGES (28 Dec 2026, pages only)
-  1. Special service page: each route's Driver line has Choose (Change
-     once named). A list of drivers, Save; the driver is told as before.
-     Everything else about the special stays as it is.
+WHAT CHANGES (28 Dec 2026)
+  1. Special service page: each route's Bus line has Change. Any active
+     bus, the other route's bus (the two swap), or back to the monthly
+     bus. Gone once that route's run has started.
+  2. The route's named driver gets "Bus changed / Crossover, Thu 31 Dec,
+     North: NH56 FWP." (Driver App, else email).
+  3. Everything that reads the night's bus follows it: the page, the first
+     screen card, the Driver App's bus, Bus used.
 
 CHECK AFTER MERGING
-  A. App info: pages v1.263.0.
-  B. Name the Crossover drivers with Choose on its page.
+  A. App info: pages v1.264.0, server w2.182.0.
