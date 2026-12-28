@@ -6417,6 +6417,7 @@ async function wakeParkAsk(env) {
    (Service ends, 00:00 when none is set; a journey's Back at Church), and
    once more 30 minutes later while Bus used is still not on the Vehicle Log. */
 const USED_ASK_AGAIN_MS = 30 * 60000;
+const USED_ASK_FIRST_LATE_MS = 20 * 60000, USED_ASK_AGAIN_LATE_MS = 2 * 3600000;
 async function wakeUsedAsk(env) {
   const now = Date.now();
   let n = 0;
@@ -6424,9 +6425,11 @@ async function wakeUsedAsk(env) {
     if (!sp || !sp.key) continue;
     const e = specialEnd(sp);
     if (!e) continue;
-    for (const [lag, mark] of [[0, ""], [USED_ASK_AGAIN_MS, "@30"]]) {
+    /* Late, not lost (w2.198.0, resilience pass on PR 303): the first ask up
+       to 20 minutes late, the second up to two hours, while still unsaved. */
+    for (const [lag, mark, late] of [[0, "", USED_ASK_FIRST_LATE_MS], [USED_ASK_AGAIN_MS, "@30", USED_ASK_AGAIN_LATE_MS]]) {
       const at = e.getTime() + lag;
-      if (now < at || now - at >= PARKED_ASK_LATE_MS) continue;
+      if (now < at || now - at >= late) continue;
       n += await usedAskOne(env, sp, now, mark);
     }
   }
@@ -6499,18 +6502,21 @@ async function usedAskOne(env, sp, now, mark) {
    (Service ends, else 00:00), only those who asked for the drop-off. Not a
    journey: its end is the bus back at Church. */
 const SUNDAY_SERVICE_ENDS = "13:00";
+/* Up to 30 minutes late (w2.198.0, resilience pass on PR 303, Asim: "Go"):
+   a server stopped for ten minutes at service end lost it. */
+const AFTER_LATE_MS = 30 * 60000;
 async function wakeAfterService(env) {
   const now = Date.now();
   const today = londonKey(new Date(now));
   const jobs = [];
   if (isSundayKey(today)) {
     const at = londonMoment(today, SUNDAY_SERVICE_ENDS);
-    if (at && now >= at.getTime() && now - at.getTime() < PARKED_ASK_LATE_MS) jobs.push({ key: today, sp: null });
+    if (at && now >= at.getTime() && now - at.getTime() < AFTER_LATE_MS) jobs.push({ key: today, sp: null });
   }
   for (const sp of specialList()) {
     if (!sp || !sp.key || isJourney(sp) || String(sp.status || "") === "Cancelled/declined") continue;
     const e = specialEnd(sp);
-    if (e && now >= e.getTime() && now - e.getTime() < PARKED_ASK_LATE_MS) jobs.push({ key: sp.key, sp });
+    if (e && now >= e.getTime() && now - e.getTime() < AFTER_LATE_MS) jobs.push({ key: sp.key, sp });
   }
   let n = 0;
   for (const job of jobs) {
@@ -7413,9 +7419,22 @@ async function vapidAuth(env, endpoint, keys) {
    uninstalled, permission revoked, browser data cleared. The row goes rather
    than being retried for ever. Anything else is left alone: a 500 from Google
    on a Sunday morning is Google's problem and the row is still good. */
+/* ONE MORE TRY (w2.198.0, resilience pass on PR 303, Asim: "Go"). A push
+   service that answers with a server error, a 429 or not at all is tried
+   once more half a second later. At most PUSH_RETRY_MAX of these a minute,
+   so a push service that is down for good cannot slow a driver's taps. */
+const PUSH_RETRY_WAIT_MS = 500, PUSH_RETRY_MAX = 10;
+let pushRetries = { at: 0, n: 0 };
+function pushRetryAllowed() {
+  const now = Date.now();
+  if (now - pushRetries.at > 60000) pushRetries = { at: now, n: 0 };
+  if (pushRetries.n >= PUSH_RETRY_MAX) return false;
+  pushRetries.n++;
+  return true;
+}
 async function pushOne(env, sub, keys) {
   try {
-    const res = await fetch(sub.endpoint, {
+    const send = async () => fetch(sub.endpoint, {
       method: "POST",
       headers: {
         "Authorization": await vapidAuth(env, sub.endpoint, keys),
@@ -7424,6 +7443,13 @@ async function pushOne(env, sub, keys) {
         "Urgency": "high"
       }
     });
+    let res = null;
+    try { res = await send(); } catch (e) { res = null; }
+    if ((!res || res.status === 429 || res.status >= 500) && pushRetryAllowed()) {
+      await new Promise((r) => setTimeout(r, PUSH_RETRY_WAIT_MS));
+      res = await send();
+    }
+    if (!res) throw new Error("no answer");
     if (res.status === 404 || res.status === 410) {
       await env.DB.prepare("DELETE FROM push_subs WHERE id=?").bind(sub.id).run();
       return false;
@@ -8240,6 +8266,23 @@ async function wakeBookingReminders(env) {
    earliest, when its night becomes the run day). */
 const SP_NUDGE_FROM = 12 * 60, SP_NUDGE_TO = 14 * 60;
 const SP_TONIGHT_MS = 90 * 60000;
+/* LATE, NOT LOST (w2.198.0, resilience pass on PR 303, Asim: "Go"). With
+   the server stopped for longer than the 90 minutes after close, "Your bus
+   tonight" and "You are driving tonight" never went. Now either is still
+   sent late, up to 15 minutes before the night's first departure (a
+   journey: its Church time), whichever is later. */
+const SP_LATE_BEFORE_MS = 15 * 60000;
+function spSendUntil(sp, all, from) {
+  let first = NaN;
+  if (isJourney(sp)) first = hhmmMin(sp.church);
+  else for (const x of (all || [])) {
+    if (!x || !x.depart || !x.time) continue;
+    const m = hhmmMin(x.time);
+    if (!isNaN(m) && (isNaN(first) || m < first)) first = m;
+  }
+  const dep = isNaN(first) ? null : londonMoment(sp.key, minHHMM(first));
+  return Math.max(from + SP_TONIGHT_MS, dep ? dep.getTime() - SP_LATE_BEFORE_MS : 0);
+}
 async function wakeSpecialPassengers(env) {
   const now = Date.now();
   const p = londonParts(new Date(now));
@@ -8280,7 +8323,8 @@ async function wakeSpecialPassengers(env) {
     /* A journey (w2.191.0): two hours before it departs Church. */
     const jFrom = isJourney(sp) ? londonMoment(sp.key, minHHMM(Math.max(0, hhmmMin(sp.church) - 120))).getTime() : 0;
     const from = Math.max(close.getTime(), jFrom || specialStart(sp).getTime());
-    if (now < from || now - from >= SP_TONIGHT_MS || today !== sp.key) continue;
+    if (now < from || today !== sp.key) continue;
+    if (now >= spSendUntil(sp, await nightStops(env, sp), from)) continue;
     const once = await env.DB.prepare("INSERT OR IGNORE INTO settings (k, v) VALUES (?, ?)")
       .bind("sptonight|" + sp.key, JSON.stringify({ at: now })).run();
     if (once && once.meta && typeof once.meta.changes === "number" && once.meta.changes === 0) continue;
@@ -8877,7 +8921,7 @@ async function wakeSpecialDuty(env) {
        before (a journey: two hours before it departs, as its passengers). */
     const dayFrom = isJourney(sp) ? londonMoment(sp.key, minHHMM(Math.max(0, hhmmMin(sp.church) - 120))).getTime() : specialStart(sp).getTime();
     const dutyFrom = Math.max(close.getTime(), dayFrom);
-    if (now < dutyFrom || now - dutyFrom >= SP_TONIGHT_MS) continue;
+    if (now < dutyFrom || now >= spSendUntil(sp, all, dutyFrom)) continue;
     const list = [];
     for (const rt of routes) {
       const who = String((rt === "North" ? sp.north : rt === "South" ? sp.south : rotaDriverFor(row, rt)) || "").trim();

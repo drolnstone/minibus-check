@@ -76,6 +76,8 @@ export default async function (root) {
     await atTime(AT("09:52"), () => start(env));
     await seen(db, "10:10");
     G.reset();
+    /* Both tries fail (from w2.198.0 a 500 is tried once more). */
+    G.reply(new Response("", { status: 500 }));
     G.reply(new Response("", { status: 500 }));
     await atTime(AT("10:12"), () => W.wakeAppHidden(env));
     a.eq(last(db), "", "the tag kept after a failed push");

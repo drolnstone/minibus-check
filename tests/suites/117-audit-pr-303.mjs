@@ -2,8 +2,11 @@
 
    Asim: "Go". The driver's "seat added" line says what changed, not the whole
    booking: extra seats only, a stop change as "moved from", nothing on a
-   retried tap; and it is emailed when no Driver App takes it. The clock is
-   fixed in every check. */
+   retried tap; and it is emailed when no Driver App takes it. Resilience:
+   the 18:00 lines are sent late up to 15 min before the first departure;
+   Remember your bus up to 30 min late; a missed Bus used ask catches up; a
+   push refused with a server error is tried once more. The clock is fixed
+   in every check. */
 
 import { join } from "node:path";
 import { Suite } from "../lib/t.mjs";
@@ -120,6 +123,67 @@ export default async function (root) {
       .filter((b) => /added/.test(b.title));
     a.eq(mails.length, 1, JSON.stringify(mails));
     a.eq(mails[0].names.join(","), "Bro Moses");
+  });
+
+  const tick = (env) => W.default.scheduled({}, env, { waitUntil() {} });
+  async function booked() {
+    let env, db;
+    await atTime("2026-12-28T13:00:00Z", async () => {
+      ({ db, env } = await fresh());
+      await named(env);
+      await book(env, "dev1", "07700 900111", { date: SP, stopId: "N03", seats: 1, home: true });
+      await passenger(env, db, "dev1", "07700 900111", "https://push.example/p1");
+    });
+    return { env, db };
+  }
+
+  s.test("Server back at 19:50 after a stop at close: the 18:00 lines still go", async (a) => {
+    const { env, db } = await booked();
+    await atTime("2026-12-31T19:50:01Z", () => tick(env));
+    a.eq(lastOf(db, "https://push.example/p1"), "morn|" + SP + "|North", "passenger told late");
+    a.ok((await box(env, "Bro Moses")).some((x) => /You are driving tonight/.test(x.title)), "driver told late");
+  });
+
+  s.test("Back only after 20:02 (15 min before first departure): not sent", async (a) => {
+    const { env, db } = await booked();
+    await atTime("2026-12-31T20:03:01Z", () => tick(env));
+    a.eq(lastOf(db, "https://push.example/p1"), "", "passenger not told");
+    a.ok(!(await box(env, "Bro Moses")).some((x) => /You are driving tonight/.test(x.title)), "driver not told");
+  });
+
+  s.test("Remember your bus up to 30 min late, not after", async (a) => {
+    for (const [iso, want] of [["2027-01-01T00:25:00Z", "after|" + SP + "|North"], ["2027-01-01T00:31:00Z", ""]]) {
+      const { env, db } = await booked();
+      await atTime("2026-12-31T20:17:00Z", () => tripPost(env, "Bro Moses", "North", "x-n", SP, { event: "start" }));
+      await db.prepare("UPDATE push_subs SET last=''").run();
+      await atTime(iso, () => W.wakeAfterService(env));
+      a.eq(lastOf(db, "https://push.example/p1"), want, iso);
+    }
+  });
+
+  s.test("Bus used ask: missed at 00:00 and 00:30, asked once at 00:45; not after 02:30", async (a) => {
+    for (const [iso, want] of [["2027-01-01T00:45:00Z", 1], ["2027-01-01T02:31:00Z", 0]]) {
+      const { env, db } = await booked();
+      await atTime("2026-12-31T20:17:00Z", () => tripPost(env, "Bro Moses", "North", "x-n", SP, { event: "start" }));
+      await atTime(iso, () => W.wakeUsedAsk(env));
+      await atTime(iso, () => W.wakeUsedAsk(env));
+      a.eq(db._one("SELECT count(*) AS n FROM settings WHERE k LIKE 'usedask:%'").n, want, iso);
+      if (want) a.eq(lastOf(db, "https://push.example/d/Bro Moses"), "usedask|" + SP + "|YS70 PWE|30", "the second ask, once");
+    }
+  });
+
+  s.test("A push refused with a server error is tried once more", async (a) => {
+    const { env, db } = await booked();
+    G.reset();
+    const real = globalThis.fetch;
+    let failed = 0;
+    globalThis.fetch = async (url, opts) => {
+      if (String(url) === "https://push.example/p1" && !failed) { failed = 1; G.calls.push({ url: String(url), opts: opts || {} }); return new Response("", { status: 503 }); }
+      return real(url, opts);
+    };
+    try { await atTime("2026-12-31T18:00:01Z", () => tick(env)); } finally { globalThis.fetch = real; }
+    a.eq(lastOf(db, "https://push.example/p1"), "morn|" + SP + "|North", "delivered on the second try");
+    a.eq(G.calls.filter((c) => c.url === "https://push.example/p1").length, 2, "two tries");
   });
 
   return s;
