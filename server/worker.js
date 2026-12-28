@@ -24,7 +24,7 @@
    which backend served a page without opening anything.
    ========================================================================== */
 
-const SCRIPT_VERSION = "w2.186.0";
+const SCRIPT_VERSION = "w2.187.0";
 
 /* THE SHEET'S OWN VERSION, so both apps can print all three numbers on one
    line and nobody has to open the spreadsheet to find the third.
@@ -3108,6 +3108,8 @@ async function tripPayload(env, ref, want, askedStop, pid, viewRoute) {
   const servedHere = state.served[myStop.id];
   /* Skipped, then Go to Church (w2.116.0): "The bus is on its way to Church." */
   const skipHere = !servedHere && state.skipped && state.skipped[myStop.id];
+  /* Skipped and the bus may come back (w2.187.0): Sunday Bus shows it. */
+  out.skipped = !!(skipHere && !skipHere.gone);
   if (skipHere && skipHere.gone) {
     out.mine = "church";
     return out;
@@ -4114,6 +4116,41 @@ async function tellRunDriverGone(env, key, b, byName) {
     await tellDriversEach(env, { name: byName || "" }, [Object.assign({ name: t.driver }, msg)], "gone", true, true);
   } catch (e) { return 0; }
   return 1;
+}
+
+/* SKIP MY STOP, FROM SUNDAY BUS (w2.187.0, Asim, 28 Dec 2026: "please
+   skip me"). A booked passenger who will not be at the kerb in time asks
+   from the app instead of ringing a driver at the wheel. The stop goes to the
+   end of the run exactly as the driver's own Skip does (the same trip event,
+   so its people hear "The bus will come back" and the Driver App asks
+   Continue to / Go to Church at the end); the running driver gets one line.
+   Only while the run is on the road and the stop is still to come. */
+async function handleSkipMe(env, body) {
+  const ref = String((body && body.ref) || ""), pid = String((body && body.pid) || "");
+  if (!ref && !pid) return { ok: false, error: "No booking on this phone." };
+  let p = null;
+  try { p = await tripPayload(env, ref, "", "", pid); } catch (e) {}
+  if (!p || !p.stopId || p.watching || p.view === "route") return { ok: false, error: "No booking on this phone." };
+  if (!p.started || p.ended) return { ok: false, error: "The bus is not on its way." };
+  if (["served", "passed", "church"].indexOf(p.mine) !== -1) return { ok: false, error: "Too late to skip." };
+  if (p.skipped) return { ok: true, already: true };
+  const key = runDay(), route = baseRoute(p.route);
+  const t = await tripState(env, key, route);
+  if (!t || !t.trip || !t.started || t.ended) return { ok: false, error: "The bus is not on its way." };
+  let out = null;
+  try {
+    const r = await handleTrip(env, { trip: t.trip, route, driver: t.driver || "", reg: t.reg || "", sunday: key, phone: "",
+                                      events: [{ event: "skip", stopId: p.stopId, at: Date.now() }] });
+    out = JSON.parse(await r.text());
+  } catch (e) { out = null; }
+  if (!out || out.ok !== true) return { ok: false, error: "Not sent. Try again." };
+  if (t.driver) {
+    try {
+      await tellDriversEach(env, { name: "" }, [{ name: t.driver, title: p.stop + ": skipped",
+                                                body: "Asked from Sunday Bus." }], "skipme", true, true);
+    } catch (e) {}
+  }
+  return { ok: true };
 }
 
 async function tellSeatGone(env, b, key, ref, by) {
@@ -17169,6 +17206,7 @@ export default {
            must never need to hold the driver token. */
         if (action === "booking") return knock(await handleBooking(env, body.booking), "booking");
         if (action === "identify") return await handleIdentify(env, body);
+        if (action === "skipme") return json(await handleSkipMe(env, body));
 
         /* No token on these three, for the same reason bookings carry none:
            the passenger page must never hold the driver token. Subscribing

@@ -551,6 +551,31 @@ if (want("P20")) {
   await me.ctx.close();
 }
 
+/* P21: Skip my stop (v1.267.0, Asim, 28 Dec 2026): on the live panel once
+   the bus is on its way; one confirm; the ask is sent; skipped, the panel
+   says "The bus will come back" with the time, and the button is gone. */
+if (want("P21")) {
+  let skipped = false;
+  const me = await passenger({ booked: true, pid: true, closed: true,
+    trip: () => leftChurch(skipped ? { skipped: true, skipLater: true, etaWords: "10:58", minutes: 29 } : {}) });
+  await me.pg.evaluate(() => { const b = document.getElementById("alertAskNot"); if (b) b.click(); });
+  await me.pg.waitForTimeout(300);
+  const has = !!(await me.pg.$("#skipMe"));
+  await me.pg.click("#skipMe"); await me.pg.waitForTimeout(200);
+  const ask = await me.text("#live");
+  await me.shot("P21-skip-confirm");
+  skipped = true;
+  await me.pg.click("#skipYes"); await me.pg.waitForTimeout(1200);
+  const sent = me.asked.filter((q) => q.indexOf("POST ") === 0 && q.indexOf('"skipme"') !== -1).pop() || "";
+  const big = await me.text("#live .live-big");
+  const gone = !(await me.pg.$("#skipMe"));
+  await me.shot("P21-skipped");
+  check("P21", "Skip my stop: button on the live panel, one confirm, sent, then The bus will come back and no button",
+        has && /Skip .+\?/.test(ask) && /"pid":"pid-me"/.test(sent) && big === "The bus will come back" && gone && !me.errs.length,
+        JSON.stringify({ has, ask: ask.slice(0, 120), sent, big, gone, errs: me.errs }));
+  await me.ctx.close();
+}
+
 const bad = results.filter((r) => !r.ok);
 console.log("\n  " + results.length + " checks, " + (results.length - bad.length) + " passed, " + bad.length + " failed");
 console.log("  photographs in " + OUT);
