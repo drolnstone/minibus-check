@@ -24,7 +24,7 @@
    which backend served a page without opening anything.
    ========================================================================== */
 
-const SCRIPT_VERSION = "w2.180.0";
+const SCRIPT_VERSION = "w2.181.0";
 
 /* THE SHEET'S OWN VERSION, so both apps can print all three numbers on one
    line and nobody has to open the spreadsheet to find the third.
@@ -7308,6 +7308,12 @@ async function wakeNotLeft(env) {
        as the trail (Coordinator App, else Driver App, else email). Once per
        route, plain facts, never urgent-red. The driver, if a coordinator, is
        left out: their own "Time to set off" and "has not gone out" stand. */
+    /* Nobody booked on the route (w2.181.0, final audit 28 Dec 2026, Asim:
+       "all", option b): the bus still goes, but nobody is waiting, so the
+       coordinators are not told it has not started. */
+    let anyBooked = 1;
+    try { anyBooked = await routeBooked(env, key, route, all); } catch (e) { anyBooked = 1; }
+    if (!anyBooked) continue;
     const driver = (state && state.driver) || rotaDriverFor(rotaRow, route);
     /* On a special service's night (w2.180.0, week audit 28 Dec 2026) the
        alert opens that night's page, not the coming Sunday's. */
@@ -8261,7 +8267,16 @@ async function wakeSpecialDuty(env) {
       }
     }
     const close = specialCloseAt(sp);
-    if (!close || today !== sp.key || now < close.getTime() || now - close.getTime() >= SP_TONIGHT_MS) continue;
+    if (!close || now < close.getTime() || now - close.getTime() >= SP_TONIGHT_MS) continue;
+    /* Nobody booked on a route (w2.181.0, final audit 28 Dec 2026): every
+       coordinator is told once when bookings close, as on a Sunday at 06:00. */
+    for (const rt of routes) {
+      if (await routeBooked(env, sp.key, rt, all)) continue;
+      n += await trail(env, { once: "p|nobody|" + sp.key + "|" + rt, plain: true, kind: "bookings",
+                              go: "special/" + sp.id, title: rt + ": nobody booked",
+                              body: name + ", " + shortDay(sp.key) + "." });
+    }
+    if (today !== sp.key) continue;
     const list = [];
     for (const rt of routes) {
       const who = String((rt === "North" ? sp.north : rt === "South" ? sp.south : rotaDriverFor(row, rt)) || "").trim();
@@ -8273,7 +8288,7 @@ async function wakeSpecialDuty(env) {
       const dep = all.find((x) => x.route === rt && x.depart) || null;
       const booked = await routeBooked(env, sp.key, rt, all);
       list.push({ name: who, mark, title: "You are driving tonight",
-                  body: rt + "." + (dep && dep.time ? " Leave Church " + dep.time + "." : "") +
+                  body: rt + "." + (dep && dep.time ? " Depart " + dep.time + "." : "") +
                         (booked ? " " + booked + " booked." : " Nobody booked.") });
     }
     if (!list.length) continue;
@@ -16615,7 +16630,7 @@ async function actSpecial(env, me, act) {
           const dep = night.find((x) => x.route === rt && x.depart) || null;
           if (now && (!sameName(now, before) || was.key !== key)) {
             tell.push({ name: now, title: "You are driving: " + name,
-                        body: shortDay(key) + ", " + rt + "." + (dep && dep.time ? " Leave Church " + dep.time + "." : "") });
+                        body: shortDay(key) + ", " + rt + "." + (dep && dep.time ? " Depart " + dep.time + "." : "") });
           }
           if (before && !sameName(before, now) && !sameName(before, north) && !sameName(before, south)) {
             tell.push({ name: before, title: "You are not driving: " + name, body: shortDay(was.key) + ", " + rt + "." });

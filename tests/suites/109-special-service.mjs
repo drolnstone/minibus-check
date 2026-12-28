@@ -202,7 +202,7 @@ export default async function (root) {
       const m1 = mails();
       a.eq(m1.length, 1, JSON.stringify(m1));
       a.eq(m1[0].title, "You are driving: Crossover");
-      a.ok(/^Thu 31 Dec, North\. Leave Church \d\d:\d\d\.$/.test(m1[0].body), m1[0].body);
+      a.ok(/^Thu 31 Dec, North\. Depart \d\d:\d\d\.$/.test(m1[0].body), m1[0].body);
       a.eq(m1[0].names.join(), "Bro Moses");
       await act(env, Object.assign({}, base, { north: "Bro Moses" }));
       a.eq(mails().length, 1, "the same name again tells nobody");

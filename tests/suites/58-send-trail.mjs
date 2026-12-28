@@ -114,9 +114,15 @@ export default async function (root) {
          "North: Not started yet", "the coordinator's phone shows it");
   });
 
-  s.test("not told once Start is tapped, and nobody booked still tells them", async (a) => {
+  /* From w2.181.0 (final audit 28 Dec 2026, Asim: "all") a route nobody
+     booked is not told; a seat booked on a phone with no alerts still is. */
+  s.test("not told once Start is tapped, nor for a route nobody booked", async (a) => {
     const AT = "2026-10-11T09:57:00+01:00";
-    const { env, key } = await fresh(AT);
+    const { env: env0 } = await fresh(AT);
+    await atTime(AT, () => W.wakeNotLeft(env0));
+    a.eq((await lateBox(env0)).filter((m) => /Not started yet/.test(m.title)).length, 0, "nobody booked");
+    const { db, env, key } = await fresh(AT);
+    await atTime(AT, () => seedBookings(db, key, [{ route: "North", stopId: "N01", seats: 1 }]));
     await atTime(AT, () => W.wakeNotLeft(env));
     const t = (await lateBox(env)).filter((m) => m.title === "South: Not started yet" || m.title === "North: Not started yet");
     a.eq(t.length, 1, JSON.stringify(t));

@@ -85,9 +85,9 @@ export default async function (root) {
       a.ok(got.includes("https://push.example/d/Bro Moses") && got.includes("https://push.example/d/Bro Tunde"), JSON.stringify(got));
       const m = await said(env, "https://push.example/d/Bro Moses");
       a.eq(m.title, "You are driving tonight");
-      a.ok(/^North\. Leave Church \d\d:\d\d\. 2 booked\.$/.test(m.body), m.body);
+      a.ok(/^North\. Depart \d\d:\d\d\. 2 booked\.$/.test(m.body), m.body);
       const t = await said(env, "https://push.example/d/Bro Tunde");
-      a.ok(/^South\. Leave Church \d\d:\d\d\. Nobody booked\.$/.test(t.body), t.body);
+      a.ok(/^South\. Depart \d\d:\d\d\. Nobody booked\.$/.test(t.body), t.body);
     });
     await atTime("2026-12-31T18:10:30Z", async () => { a.ok(!(await tick(env)).includes("https://push.example/d/Bro Moses"), "once"); });
   });
@@ -117,6 +117,37 @@ export default async function (root) {
       a.eq(m.title, "You are driving today");
       a.has(m.body, "North. Nobody booked.");
     });
+  });
+
+  /* Final audit, 28 Dec 2026 (w2.181.0, Asim: "all"). */
+  const titles = async (env) => ((await W.cacheGet(env, "calert_log")) || []).map((x) => x.title);
+
+  s.test("special, nobody booked on a route: coordinators told once at close, opens the night's page", async (a) => {
+    const { env } = await fresh(true);
+    await atTime("2026-12-31T18:00:30Z", async () => { await tick(env); });
+    await atTime("2026-12-31T18:05:30Z", async () => { await tick(env); });
+    const t = await titles(env);
+    a.eq(t.filter((x) => x === "South: nobody booked").length, 1, JSON.stringify(t));
+    a.ok(!t.includes("North: nobody booked"), "North has 2 booked");
+    const log = (await W.cacheGet(env, "calert_log")) || [];
+    const e = log.find((x) => x.title === "South: nobody booked");
+    a.eq(e.body, "Crossover, Thu 31 Dec.");
+    a.ok(/^special\//.test(e.go), e.go);
+  });
+
+  s.test("no Not started yet for a route nobody booked; still for a booked route", async (a) => {
+    const { env } = await fresh(true);
+    await atTime("2026-12-31T20:45:30Z", async () => { await tick(env); });
+    const t = await titles(env);
+    a.ok(t.includes("North: Not started yet"), JSON.stringify(t));
+    a.ok(!t.includes("South: Not started yet"), JSON.stringify(t));
+  });
+
+  s.test("Sunday, nobody booked: no Not started yet after departure", async (a) => {
+    const { env } = await fresh(false);
+    for (const at of ["2027-01-03T10:00:30Z", "2027-01-03T10:10:30Z"]) await atTime(at, async () => { await tick(env); });
+    const t = await titles(env);
+    a.ok(!t.some((x) => /Not started yet/.test(x)), JSON.stringify(t));
   });
 
   return s;
