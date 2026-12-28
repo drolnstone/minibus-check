@@ -68,7 +68,16 @@ const NOT_ALERTS = `try { Object.defineProperty(Notification, "permission", { ge
 async function open(W, env, at, path, init) {
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true,
                                          serviceWorkers: "block", timezoneId: "Europe/London" });
-  await ctx.clock.install({ time: new RealDate(at) });
+  /* The phone's clock, shifted to the cell's moment and running on. (Playwright's
+     own clock.install is not kept by every version: 1.55 left the real date.) */
+  await ctx.addInitScript(`(() => {
+    const Real = Date, shift = ${new RealDate(at).getTime()} - Real.now();
+    function Shifted(...a) { if (a.length === 0) return new Real(Real.now() + shift); return new Real(...a); }
+    Shifted.prototype = Real.prototype;
+    Shifted.now = () => Real.now() + shift;
+    Shifted.parse = Real.parse; Shifted.UTC = Real.UTC;
+    window.Date = Shifted;
+  })()`);
   const pg = await ctx.newPage();
   const errs = [];
   pg.on("pageerror", (e) => errs.push(String(e.message)));
@@ -160,8 +169,21 @@ await runGrid(ROOT, { days: days.length ? days : Object.keys(DAYS), only: ACTS, 
       await dr.pg.evaluate((i) => { const b = document.getElementById(i); const m = b && b.closest(".rota-modal");
         if (b && m && m.classList.contains("is-on")) b.click(); }, id).catch(() => {});
     }
-    await dr.pg.waitForTimeout(600);
-    const drt = await dr.text();
+    /* Wait for the card to settle (a busy machine draws it later), up to 15 s. */
+    const hisDuty = duty && duty.ok && duty.route === "North";
+    const ckWant = hisDuty && !duty.off ? await W.checkTimesFor(env, await W.getStops(env, duty.sunday), "North", h.DRIVERS.North) : null;
+    const wantStop = hisDuty && !duty.off && duty.sunday === W.londonKey(new Date()) && stopped;
+    const settled = (t) => /What are you doing\?/.test(t) &&
+      /(Today|Sunday \d+ \w+) · North\n/.test(t) === !!hisDuty &&
+      (!hisDuty || !duty.off || /North not running/.test(t)) &&
+      (!wantStop || /YS70 PWE stopped/.test(t)) &&
+      (!ckWant || !ckWant.depart || t.indexOf("Depart " + ckWant.depart) !== -1);
+    let drt = "";
+    for (let i = 0; i < 30; i++) {
+      await dr.pg.waitForTimeout(500);
+      drt = await dr.text();
+      if (settled(drt)) break;
+    }
     if (dr.errs.length) bad.push("Driver App script error: " + dr.errs[0].slice(0, 120));
     if (MACHINE.test(drt)) bad.push("Driver App shows machine words: " + (drt.match(MACHINE) || [])[0]);
     if (!/What are you doing\?/.test(drt)) bad.push("Driver App: not signed in");
@@ -175,6 +197,7 @@ await runGrid(ROOT, { days: days.length ? days : Object.keys(DAYS), only: ACTS, 
       const ck = await W.checkTimesFor(env, await W.getStops(env, duty.sunday), "North", h.DRIVERS.North);
       if (ck && ck.depart && drt.indexOf("Depart " + ck.depart) === -1) bad.push("Driver App: Sunday card's departure is not that Sunday's " + ck.depart);
     }
+    if (bad.length && process.env.SCREENS_DEBUG) console.log(drt.slice(0, 1500), "\nBROWSER NOW", await dr.pg.evaluate(() => new Date().toString()));
     await dr.ctx.close();
   } catch (e) {
     bad.push("could not run: " + String(e && e.message || e).slice(0, 200));
