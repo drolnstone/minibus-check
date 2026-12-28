@@ -1,11 +1,24 @@
 MINIBUS
 =======
-  pages v1.276.0 · server w2.198.0 · sheet v1.172.0
+  pages v1.277.0 · server w2.199.0 · sheet v1.172.0
 
-YOU ARE ON   pages v1.276.0 · server w2.197.0 · sheet v1.172.0
+YOU ARE ON   pages v1.276.0 · server w2.198.0 · sheet v1.172.0
 MERGING      takes you to the line above. Nothing to run by hand.
 
-WHAT CHANGES (28 Dec 2026, audit of PR 303)
+WHAT CHANGES (28 Dec 2026, audit PR 1 to 304)
+  1. A special event's time at Church changed after bookings close: each
+     booked phone gets "New time at <stop>" once, each driver who stays on
+     his route "New time: <event>" with his new departure. Refused once a
+     run has started ("The North run has started.").
+  2. That save after close reads "Bookings closed." (was "Bookings open now").
+  3. Driver App sign-in: the event's line ("Crossover, Thu 31 Dec: ...") is
+     not shown to the event's own drivers, as on a Sunday.
+  4. Coordinator App event page: the whole event's button reads "Edit"
+     (was "Change"); the Driver and Bus "Change" buttons stay.
+  5. Two coordinators saving events at the same moment: the later one is
+     refused ("Changed by <name> just now. Try again."), nothing lost.
+
+EARLIER: WHAT CHANGES (28 Dec 2026, audit of PR 303)
   1. The driver's "seat added" line says what changed, not the whole
      booking. More seats for a number already booked: only the extra seats
      ("Scarisbrick Dr: 1 seat added"). Moved to another stop on the same
