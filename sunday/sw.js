@@ -1,4 +1,4 @@
-/* Offline shell for the SUNDAY BUS page (the passenger app).
+/* Offline shell for the CHURCH BUS page (the passenger app).
 
    This is a SEPARATE worker from the driver app's sw.js, and it lives in the
    /sunday/ folder on purpose.
@@ -18,7 +18,7 @@
    BUMP CACHE below after editing index.html in this folder, or phones keep
    the old copy. */
 const CACHE_PREFIX = "minibus-sunday-";
-const CACHE = CACHE_PREFIX + "v1.268.0";
+const CACHE = CACHE_PREFIX + "v1.269.0";
 
 /* What a passenger needs to see a page at all.
 
@@ -217,7 +217,7 @@ const LIVE_API = "https://minibus-api.asimbassey.workers.dev";
 
 self.addEventListener("push", (e) => {
   e.waitUntil((async () => {
-    let say = { title: "Sunday Bus", body: "Open the app for the latest.", tag: "bus", url: "./" };
+    let say = { title: "Church Bus", body: "Open the app for the latest.", tag: "bus", url: "./" };
     try {
       const sub = await self.registration.pushManager.getSubscription();
       if (sub) {

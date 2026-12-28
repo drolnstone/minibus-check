@@ -676,8 +676,8 @@ export default async function (root) {
   });
 
   /* Asim, 28 Dec 2026 (w2.188.0): the driver keeps the night's list until
-     06:00; Sunday Bus moves on once the buses are back. */
-  s.test("after the night: the driver's list until 06:00; Sunday Bus moves on once every route has ended", async (a) => {
+     06:00; Church Bus moves on once the buses are back. */
+  s.test("after the night: the driver's list until 06:00; Church Bus moves on once every route has ended", async (a) => {
     let env, db;
     await atTime(NOW, async () => {
       ({ db, env } = await fresh());

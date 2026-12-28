@@ -1,19 +1,24 @@
 MINIBUS
 =======
-  pages v1.268.0 · server w2.188.0 · sheet v1.170.0
+  pages v1.269.0 · server w2.189.0 · sheet v1.170.0
 
-YOU ARE ON   pages v1.267.0 · server w2.187.0 · sheet v1.170.0
+YOU ARE ON   pages v1.268.0 · server w2.188.0 · sheet v1.170.0
 MERGING      takes you to the line above. Nothing to run by hand.
 
 WHAT CHANGES (28 Dec 2026)
-  1. Driver App: a special service's button and its list (who is booked,
-     who is going home) stay after midnight until that driver saves Bus
-     used, or 06:00 at the latest.
-  2. Sunday Bus: on a special service's night, as on a Sunday, once every
-     route with somebody booked has ended its run (Church fence, End it,
-     or the server's close), the page moves on to the next event. Else
-     00:00 as before.
-     The coordinator's card still stays until 06:00.
+  1. The passenger app is called Church Bus, not Sunday Bus: the app's
+     top line, the browser tab, its install name (manifest and iPhone
+     Home Screen title), the share text ("Book your seat on the Church
+     bus"), the message to a driver ("I am booked on the Church bus"),
+     the phone alerts' fallback title, the Driver App's "Asked from
+     Church Bus." line, the README, the manual source and the video
+     scripts.
+  2. Its address stays the same (.../minibus-check/sunday/), so every
+     phone that already has it keeps working and keeps its alerts.
+  3. A phone that already has it on the Home Screen keeps the old icon
+     name "Sunday Bus" until it is added again. Inside, it says Church Bus.
+     Android may rename the icon by itself within a day or so.
 
 CHECK AFTER MERGING
-  A. App info: pages v1.268.0, server w2.188.0.
+  A. App info: pages v1.269.0, server w2.189.0.
+  B. The passenger app opened on a phone: top line reads Church Bus.

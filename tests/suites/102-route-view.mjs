@@ -1,6 +1,6 @@
 /* THE BUS WITHOUT TAPPING A STOP. 6 December 2026. server w2.123.0, pages v1.203.0.
 
-   Asim watches the runs on Sunday Bus with no booking and kept forgetting to
+   Asim watches the runs on Church Bus with no booking and kept forgetting to
    tap a stop first. A phone with no booking and no stop tapped now asks with
    rt=<route on screen> and is told where that route's bus was last marked and
    the next BOOKED stop it is going to. A tapped stop and a booking answer as

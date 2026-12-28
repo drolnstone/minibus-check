@@ -19,7 +19,7 @@
   const CX = 30, CY = 96;
   const PH = { x: 135, y: 322, w: 270 };
 
-  const head = (n, title) => A.label("Sunday Bus  ·  Part " + n + " of 3  ·  " + title, 270, 40, { size: 21 });
+  const head = (n, title) => A.label("Church Bus  ·  Part " + n + " of 3  ·  " + title, 270, 40, { size: 21 });
   const cap = (lines, o) => A.write(lines, CX, CY, Object.assign({ size: 34 }, o || {}));
   const phone = (name) => A.screen(name, PH.x, PH.y, PH.w);
   const when = (words) => A.write([words], CX, CY - 2, { size: 30, color: A.RED, read: true });
@@ -30,7 +30,7 @@
       a.draw(D.road(20, 520, 790), 0.6, { pen: false });
       a.draw(D.church(360, 610, 1.05), 1.1);
       a.draw(D.bus(50, 680, 1.0), 1.2);
-      a.write(["Sunday Bus"], 270, 190, { size: 72, anchor: "middle" });
+      a.write(["Church Bus"], 270, 190, { size: 72, anchor: "middle" });
       a.write(["Part " + n + " of 3"], 270, 262, { size: 32, anchor: "middle", color: a.SOFT });
       a.write([words], 270, 340, { size: 46, anchor: "middle", color: a.BLUE });
       a.draw(D.underline(110, 430, 358), 0.5, { pen: false });
@@ -61,10 +61,10 @@
 
     scene((a) => {
       head(1, "Put it on your phone");
-      cap(["Tap the Sunday Bus link", "sent on WhatsApp."]);
+      cap(["Tap the Church Bus link", "sent on WhatsApp."]);
       a.draw(D.phone(100, 280, 340, 620), 0.8);
       a.draw(D.bubble(128, 380, 284, 170), 0.7, { pen: false });
-      a.write(["Book your seat on", "the Sunday bus:"], 146, 420, { size: 26, read: false });
+      a.write(["Book your seat on", "the Church bus:"], 146, 420, { size: 26, read: false });
       a.write(["drolnstone.github.io/", "minibus-check/sunday/"], 146, 492, { size: 25, color: a.BLUE, read: false });
       a.draw(D.underline(146, 360, 499, a.BLUE), 0.3, { pen: false });
       a.draw(D.underline(146, 368, 529, a.BLUE), 0.3, { pen: false });
@@ -117,13 +117,13 @@
 
     scene((a) => {
       head(1, "Put it on your phone");
-      cap(["Now it is on your phone.", "Open **Sunday Bus** from your", "home screen, like any app."]);
+      cap(["Now it is on your phone.", "Open **Church Bus** from your", "home screen, like any app."]);
       a.draw(D.phone(120, 300, 300, 600), 0.8);
       a.draw(D.homeGrid(140, 370, 260, [1, 1], 3), 1.0, { pen: false });
       const gap = 260 / 3, sz = gap * 0.62;
       const ix = 140 + gap + (gap - sz) / 2, iy = 370 + gap * 1.3;
       a.pic("../icon-sunday-180.png", ix, iy, sz, sz);
-      a.label("Sunday Bus", ix + sz / 2, iy + sz + 18, { size: 17, font: "Barlow", color: a.INK });
+      a.label("Church Bus", ix + sz / 2, iy + sz + 18, { size: 17, font: "Barlow", color: a.INK });
       a.draw(D.ring(ix + sz / 2, iy + sz / 2 + 12, sz * 2.9, sz * 2.3), 0.6);
       a.hold(2.6);
     });
@@ -140,7 +140,7 @@
       head(1, "Put it on your phone");
       cap(["With alerts on, your phone", "reminds you to book, and", "tells you when the bus is near."]);
       a.draw(D.bell(270, 450, 2.2), 1.4);
-      a.write(["On an iPhone, alerts only work", "once Sunday Bus is on your", "Home Screen."], 270, 640, { size: 30, anchor: "middle", color: a.RED });
+      a.write(["On an iPhone, alerts only work", "once Church Bus is on your", "Home Screen."], 270, 640, { size: 30, anchor: "middle", color: a.RED });
       a.hold(2.4);
     });
 

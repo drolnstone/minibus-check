@@ -1,7 +1,7 @@
 /* SERVER PUSH. 6 December 2026. server w2.122.0, pages v1.202.0.
 
    Asim (6 Dec, after a cancellation took a long time to show on an open
-   Sunday Bus): every open app holds one line to the live server, and is told
+   Church Bus): every open app holds one line to the live server, and is told
    "changed" after anything changes, so it asks again at once. The line
    carries nothing else. The five-second asking stays underneath. */
 

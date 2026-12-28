@@ -19,7 +19,7 @@ const { chromium } = await import(process.env.PLAYWRIGHT_CORE || "playwright-cor
 const FPS = 25;
 const mode = process.argv[2] || "preview";
 const which = (process.argv[3] || "1,2,3,driver").split(",").filter(Boolean);
-const NAMES = { 1: "Sunday-Bus-1-Put-it-on-your-phone", 2: "Sunday-Bus-2-Book-your-seat", 3: "Sunday-Bus-3-Sunday-morning",
+const NAMES = { 1: "Church-Bus-1-Put-it-on-your-phone", 2: "Church-Bus-2-Book-your-seat", 3: "Church-Bus-3-Sunday-morning",
                 driver: "Driver-from-your-name-to-the-parked-mileage", overview: "Transportation-Management-System-overview" };
 
 /* The marks shots.mjs recorded, as a script the stage can load from disk. */

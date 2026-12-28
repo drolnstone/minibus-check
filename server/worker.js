@@ -24,7 +24,7 @@
    which backend served a page without opening anything.
    ========================================================================== */
 
-const SCRIPT_VERSION = "w2.188.0";
+const SCRIPT_VERSION = "w2.189.0";
 
 /* THE SHEET'S OWN VERSION, so both apps can print all three numbers on one
    line and nobody has to open the spreadsheet to find the third.
@@ -2833,7 +2833,7 @@ function specialPublic(now) {
    actual Sunday or the next actual event can go live ASAP"). As a Sunday
    does: on its own night, after bookings close, once every route with
    somebody booked has a run that has ended (Church fence, End it, or the
-   server's close), Sunday Bus moves on to the next event; else 00:00. Sunday Bus only: bookings, runs
+   server's close), Church Bus moves on to the next event; else 00:00. Church Bus only: bookings, runs
    and the coordinator's card keep their own times. */
 async function specialBusesBack(env, sp, now) {
   const t = now || new Date();
@@ -2878,7 +2878,7 @@ function busDateAllowed(key) {
    ========================================================================== */
 
 async function busPayload(env, keyIn, ref, pid) {
-  /* The specials Sunday Bus shows: open, and buses not yet back (w2.188.0). */
+  /* The specials Church Bus shows: open, and buses not yet back (w2.188.0). */
   let passengerSp = [];
   try { passengerSp = await specialsForPassengers(env); } catch (e) { passengerSp = specialsOpen(); }
   let all = await getStops(env);
@@ -2920,7 +2920,7 @@ async function busPayload(env, keyIn, ref, pid) {
   for (const rt of routeNames(stops)) {
     seats[rt] = await seatsFor(env, key, rt, stops, buses, rotaRow, rows);
   }
-  /* TRIP 2's CHURCH TIME (w2.140.0, Asim, 20 Dec 2026): Sunday Bus lists
+  /* TRIP 2's CHURCH TIME (w2.140.0, Asim, 20 Dec 2026): Church Bus lists
      the second trip after Trip 1's Church, then Church again at this time.
      Only while Trip 2's stops sit on "North~2" (Trip 1 not ended). */
   const trip2 = {};
@@ -3142,7 +3142,7 @@ async function tripPayload(env, ref, want, askedStop, pid, viewRoute) {
   const servedHere = state.served[myStop.id];
   /* Skipped, then Go to Church (w2.116.0): "The bus is on its way to Church." */
   const skipHere = !servedHere && state.skipped && state.skipped[myStop.id];
-  /* Skipped and the bus may come back (w2.187.0): Sunday Bus shows it. */
+  /* Skipped and the bus may come back (w2.187.0): Church Bus shows it. */
   out.skipped = !!(skipHere && !skipHere.gone);
   if (skipHere && skipHere.gone) {
     out.mine = "church";
@@ -3238,7 +3238,7 @@ async function tripPayload(env, ref, want, askedStop, pid, viewRoute) {
          "church"      every booked stop done: church {state, words}
          "ended"       church {state:"at"|"done", words} */
 /* EVERY STOP AHEAD CARRIES ITS LIVE TIME (w2.145.0, Asim, 20 Dec 2026:
-   South left 10:10 and Sunday Bus showed Ottley 10:32 under Westbrook's live
+   South left 10:10 and Church Bus showed Ottley 10:32 under Westbrook's live
    10:36). Once the bus has left, each booked stop not yet marked, and
    Church, gets the same estimate the Driver App shows. { id: "HH:MM" }. */
 async function liveAhead(env, key, rt, all, state, booked, set) {
@@ -4152,7 +4152,7 @@ async function tellRunDriverGone(env, key, b, byName) {
   return 1;
 }
 
-/* SKIP MY STOP, FROM SUNDAY BUS (w2.187.0, Asim, 28 Dec 2026: "please
+/* SKIP MY STOP, FROM CHURCH BUS (w2.187.0, Asim, 28 Dec 2026: "please
    skip me"). A booked passenger who will not be at the kerb in time asks
    from the app instead of ringing a driver at the wheel. The stop goes to the
    end of the run exactly as the driver's own Skip does (the same trip event,
@@ -4181,7 +4181,7 @@ async function handleSkipMe(env, body) {
   if (t.driver) {
     try {
       await tellDriversEach(env, { name: "" }, [{ name: t.driver, title: p.stop + ": skipped",
-                                                body: "Asked from Sunday Bus." }], "skipme", true, true);
+                                                body: "Asked from Church Bus." }], "skipme", true, true);
     } catch (e) {}
   }
   return { ok: true };
@@ -9728,7 +9728,7 @@ async function pushWhat(env, endpoint, opts) {
      that shows no notification at all is held against the site, and the
      browser eventually stops delivering them. */
   if (!sub) {
-    return { ok: true, title: "Sunday Bus", body: "Open the app for the latest.", tag: "bus", url: "./" };
+    return { ok: true, title: "Church Bus", body: "Open the app for the latest.", tag: "bus", url: "./" };
   }
 
   if (sub.role === "driver") {
@@ -10038,7 +10038,7 @@ async function pushWhat(env, endpoint, opts) {
 
   let p = null;
   try { p = await tripPayload(env, sub.ref || "", "", "", sub.pid || ""); } catch (e) {}
-  if (!p) return { ok: true, title: "Sunday Bus", body: "Open the app for the latest.", tag: "bus", url: "./" };
+  if (!p) return { ok: true, title: "Church Bus", body: "Open the app for the latest.", tag: "bus", url: "./" };
 
   /* NOTHING IS RUNNING. Either bookings are still open for the coming Sunday,
      or they have closed and this phone has no seat. The only thing worth
@@ -10170,7 +10170,7 @@ async function pushWhat(env, endpoint, opts) {
              body: stop + ". Be at your stop a few minutes early." };
   }
 
-  return { ok: true, tag: "bus", url: "./", title: "Sunday Bus",
+  return { ok: true, tag: "bus", url: "./", title: "Church Bus",
            body: "Open the app for the latest." };
 }
 
@@ -16503,7 +16503,7 @@ async function actBooking(env, me, act, actionId) {
     }
     if (specialFor(key)) await specialHomeSet(env, key, bid, act.home);
     /* THE PASSENGER IS TOLD, from w2.117.0 (Asim, 29 Nov 2026): every phone
-       signed in to Sunday Bus with that number, alerts on, gets the booking
+       signed in to Church Bus with that number, alerts on, gets the booking
        as their own booking would read. */
     if (pid && bid) {
       try {

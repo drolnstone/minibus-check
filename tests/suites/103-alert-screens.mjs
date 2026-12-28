@@ -5,7 +5,7 @@
    The live server names a screen with every alert it hands a phone: the
    Driver App's Rota, Stops and bookings or vehicle check, and the
    Coordinator App's screen at "coord/#open:<screen>". The pages open it,
-   signed out or already open. Sunday Bus has one screen, so nothing there. */
+   signed out or already open. Church Bus has one screen, so nothing there. */
 
 import { join } from "node:path";
 import { readFileSync } from "node:fs";

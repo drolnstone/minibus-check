@@ -8,7 +8,7 @@
 <meta name="apple-mobile-web-app-title" content="Coordinator App">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
-<!-- BUILD v1.268.0 · THE COORDINATOR'S APP.
+<!-- BUILD v1.269.0 · THE COORDINATOR'S APP.
 
      What the coordinator used to open the spreadsheet for, on his phone: the
      rota, rota requests, bookings, defects, each bus's dates and records (from
@@ -922,7 +922,7 @@ button,.btn,a{-webkit-tap-highlight-color:transparent}
 
 /* Bump with APP_VERSION in index.html, CACHE in sw.js and the passenger
    page's two. One number for every page in the release. */
-var PAGE_VERSION = "v1.268.0";
+var PAGE_VERSION = "v1.269.0";
 
 var CFG = window.CONFIG || {};
 var LIVE = String(CFG.liveEndpoint || "").replace(/\/+$/, "");
@@ -1375,7 +1375,7 @@ function barHeight(){
 window.addEventListener("resize", barHeight);
 
 /* THE BOTTOM BAR AFTER THE KEYBOARD, from v1.219.0 (Asim, 14 Dec 2026:
-   Sunday Bus's bottom bar sat mid-screen once the iPhone keyboard
+   Church Bus's bottom bar sat mid-screen once the iPhone keyboard
    closed; the alert strip and back-to-top button here sit at the foot too). The Driver App's fix from v1.216.0, the same here, so the three
    apps behave alike. Safari can leave a fixed bar where the keyboard's top
    was until the page moves, so when a box loses focus or the visible area
@@ -2973,7 +2973,7 @@ function bookFor(key){
    Asim, 27 Dec 2026: a service like a Sunday at any date and time, with its
    own time at Church, when bookings open (now or a set time) and close, the
    drivers, and stops for that night alone. Booked beside the Sunday in
-   Sunday Bus; every time moved so the bus is at Church at its time. */
+   Church Bus; every time moved so the bus is at Church at its time. */
 function specialById(id){ return (D.specials || []).filter(function(x){ return x.id === id; })[0] || null; }
 function whenWords(ms){ var d = new Date(ms); var k = d.getFullYear()+"-"+("0"+(d.getMonth()+1)).slice(-2)+"-"+("0"+d.getDate()).slice(-2); return shortDay(k)+" "+hhmm(ms); }
 /* The night's runs on the road (v1.254.0). */
@@ -5185,7 +5185,7 @@ var SHEET_LOOKS = { health:1, load:1, tapping:1, live:1, remind:1 };
 /* The passenger page, beside this one. The same address every week: it
    works out which Sunday it is by itself, so it can be pinned in the group. */
 function busLink(){ try { return new URL("../sunday/", location.href).href; } catch(e){ return "../sunday/"; } }
-function busLinkWords(){ return "Book your seat on the Sunday bus: " + busLink(); }
+function busLinkWords(){ return "Book your seat on the Church bus: " + busLink(); }
 
 function paintLink(){
   var url = busLink();
@@ -5198,7 +5198,7 @@ function paintLink(){
 }
 function shareLink(){
   try {
-    navigator.share({ title: "The Sunday bus", text: "Book your seat on the Sunday bus:", url: busLink() }).catch(function(){});
+    navigator.share({ title: "The Church bus", text: "Book your seat on the Church bus:", url: busLink() }).catch(function(){});
   } catch(e){}
 }
 function copyLink(){
