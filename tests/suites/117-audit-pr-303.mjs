@@ -186,5 +186,20 @@ export default async function (root) {
     a.eq(G.calls.filter((c) => c.url === "https://push.example/p1").length, 2, "two tries");
   });
 
+  s.test("Sunday: server back at 09:20 after a stop at 06:58: Your bus today and You are driving today still go; not after 09:30", async (a) => {
+    for (const [iso, want] of [["2027-01-03T09:20:01Z", true], ["2027-01-03T09:31:01Z", false]]) {
+      let env, db;
+      await atTime("2026-12-29T10:00:00Z", async () => {
+        ({ db, env } = await fresh()); await W.loadSpecials(env);
+        await book(env, "dev1", "07700 900111", { date: SUN, stopId: "N03", seats: 1 });
+        await passenger(env, db, "dev1", "07700 900111", "https://push.example/p1");
+      });
+      await atTime(iso, () => tick(env));
+      a.eq(/^morn/.test(lastOf(db, "https://push.example/p1")), want, "passenger " + iso);
+      a.eq((await box(env, "Bro Moses")).some((x) => /You are driving today/.test(x.title)) ||
+           /^duty/.test(db._one("SELECT last FROM push_subs WHERE endpoint=?", "https://push.example/d/Bro Moses").last || ""), want, "driver " + iso);
+    }
+  });
+
   return s;
 }

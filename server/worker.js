@@ -2508,8 +2508,13 @@ async function runEndedToday(env, key, driver, stops) {
   if (split) {
     const runs = await splitPhase(env, key, lastRoute);
     if (runs.t1 === String(last.trip) && !runs.t2) {
+      /* Booked stops only (w2.198.0, failure test): it listed every stop
+         after the cut, where 07:00 and "Time for Trip 2" name the booked. */
+      let counts = null;
+      try { counts = bookingCounts(await liveBookings(env, key)); } catch (e) { counts = null; }
       const names = stopsOnRoute(await getStops(env, key, { noSplit: true }), lastRoute)
-        .filter((s) => (split.t2 || []).indexOf(s.id) !== -1 && !s.depart && !s.arrival).map((s) => s.stop);
+        .filter((s) => (split.t2 || []).indexOf(s.id) !== -1 && !s.depart && !s.arrival &&
+                       (!counts || Number(counts[s.id]) > 0)).map((s) => s.stop);
       return { ok: true, tag: "ended", url: "./#stops", title: "Trip 1 ended",
                body: lastRoute + " Trip 1 ended at " + londonHHMM(new Date(Number(last.ended))) + ". Trip 2: " +
                      (names.join(", ") || "none") + "." };
@@ -8389,8 +8394,12 @@ async function specialNudgeWords(env, sub, key, which) {
 /* 07:00 from w2.134.0 (Asim, 19 Dec 2026): bookings close at 06:00 and the
    day plan is made in the minute after, so the morning message and "You are
    driving today" go at 07:00, not 07:30. Until 08:30 as before. */
+/* Until 09:30 (w2.198.0, failure test on Sunday 3 Jan, Asim: "I want to be
+   sure that nothing will fail abruptly"): with the server stopped from
+   06:58 to 08:40 neither message went at all. Late is still worth sending
+   until 15 minutes before the first bus leaves (09:45). */
 const MORNING_FROM_MIN = 7 * 60;
-const MORNING_TO_MIN = 8 * 60 + 30;
+const MORNING_TO_MIN = 9 * 60 + 30;
 
 async function wakeMorning(env) {
   const rules = await passengerRules(env);

@@ -26,5 +26,11 @@ WHAT CHANGES (28 Dec 2026, audit of PR 303)
   5. A push the push service refuses with a server error (or no answer) is
      tried once more half a second later (at most 10 a minute).
 
+  FAILURE TEST, SUNDAY 3 JAN
+  6. Sunday "Your bus today" and "You are driving today" are sent late up
+     to 09:30 if the server was stopped at 07:00 (was lost after 08:30).
+  7. "Trip 1 ended" names only Trip 2's booked stops, as the 07:00 line and
+     "Time for Trip 2" do.
+
 CHECK AFTER MERGING
   A. App info: pages v1.276.0 · server w2.198.0 · sheet v1.172.0.
