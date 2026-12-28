@@ -3119,6 +3119,38 @@ if (want("C73")) {
   await p.ctx.close();
 }
 
+/* C74 — Choose on a special service's Driver line (v1.263.0, Asim, 28 Dec
+   2026: "no button to assign a driver"): a list of drivers, Save, the name
+   shows on the line and the rest of the special is unchanged. */
+if (want("C74")) {
+  const w74 = await world();
+  const p = await page(w74.env);
+  try {
+    await p.signIn(PIN);
+    await p.pg.evaluate(() => { location.hash = "#special/" + (window.D && D.specials && D.specials[0] ? D.specials[0].id : "sp1"); });
+    await p.wait(800);
+    const btn = await p.pg.$('[data-do="spdriver"][data-route="North"]');
+    const word = btn ? await btn.textContent() : "";
+    if (btn) await btn.click();
+    await p.wait(400);
+    const opts = await p.pg.$$eval("#spOne option", (l) => l.map((o) => o.value)).catch(() => []);
+    const pick = opts.filter(Boolean)[0] || "";
+    if (pick) await p.pg.selectOption("#spOne", pick);
+    await p.shot("C74a-north-driver");
+    await p.pg.evaluate(() => { const b = document.querySelector("#sheetGo, .sheet .btn-main"); if (b) b.click(); });
+    await p.wait(1500);
+    const line = await p.pg.evaluate(() => {
+      const c = Array.prototype.filter.call(document.querySelectorAll("#specialBody .route-card"), (x) => /^North/.test(x.querySelector("h3").textContent))[0];
+      return c ? c.textContent : "";
+    });
+    await p.shot("C74b-named");
+    check("C74", "a special service's Driver line has Choose; picking a driver and Save shows the name",
+          word === "Choose" && !!pick && line.indexOf(pick) !== -1 && /Change/.test(line) && !p.errs.length,
+          JSON.stringify({ word, pick, line: line.slice(0, 200), errs: p.errs }));
+  } catch (e) { stopped("C74", e); }
+  await p.ctx.close();
+}
+
 await done();
 cleanup(ROOT);
 const bad = results.filter((r) => !r.ok);

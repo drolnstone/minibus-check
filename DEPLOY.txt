@@ -1,8 +1,8 @@
 MINIBUS
 =======
-  pages v1.262.0 · server w2.182.0 · sheet v1.170.0
+  pages v1.263.0 · server w2.182.0 · sheet v1.170.0
 
-YOU ARE ON   pages v1.262.0 · server w2.181.0 · sheet v1.170.0
+YOU ARE ON   pages v1.263.0 · server w2.181.0 · sheet v1.170.0
 MERGING      takes you to the line above. Nothing to run by hand.
 
 WHAT CHANGES (28 Dec 2026, passenger updates when the bus runs early)
@@ -18,6 +18,5 @@ WHAT CHANGES (28 Dec 2026, passenger updates when the bus runs early)
      Once per stop per run.
 
 CHECK AFTER MERGING
-  A. App info: pages v1.262.0, server w2.182.0.
-  B. Name the Crossover drivers on its page. A route still blank at
-     12:00 on Wed 30 Dec gives every coordinator "needs a driver".
+  A. App info: server w2.182.0.
+  B. Name the Crossover drivers with Choose on its page.
