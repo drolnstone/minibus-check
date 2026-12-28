@@ -24,7 +24,7 @@
    which backend served a page without opening anything.
    ========================================================================== */
 
-const SCRIPT_VERSION = "w2.198.0";
+const SCRIPT_VERSION = "w2.199.0";
 
 /* THE SHEET'S OWN VERSION, so both apps can print all three numbers on one
    line and nobody has to open the spreadsheet to find the third.
@@ -16606,7 +16606,7 @@ async function planTellDrivers(env, me, names) {
    Church) opens Stops and bookings. */
 function tellDriverGo(tag, title) {
   if (tag === "plan") return title === PLAN_TELL.title ? "rota" : "stops";
-  if (["split", "trip2", "move", "moveback", "sptonight", "added", "gone"].indexOf(tag) !== -1) return "stops";
+  if (["split", "trip2", "move", "moveback", "sptonight", "sptime", "added", "gone"].indexOf(tag) !== -1) return "stops";
   return "rota";   /* wedduty, sheet (duty changed, now driving, request decided), Bus changed */
 }
 
@@ -17264,6 +17264,24 @@ async function coordAct(env, me, act) {
         .bind(id, kind, r.sunday || "", JSON.stringify(r.body || {}), me.name, Date.now(), r.words || ""));
   await env.DB.batch(stmts);
 
+  /* Another coordinator saved the events first (w2.199.0): this one is not
+     kept, and says so. */
+  if (r.specialJson !== undefined) {
+    let now = null;
+    try { const row = await env.DB.prepare("SELECT v FROM settings WHERE k=?").bind(SPECIAL_KEY).first(); now = row ? String(row.v) : null; } catch (e) {}
+    if (now !== r.specialJson) {
+      try { await env.DB.prepare("DELETE FROM coord_actions WHERE id=?").bind(id).run(); } catch (e) {}
+      let by = "";
+      try {
+        const o = await env.DB.prepare("SELECT by_name FROM coord_actions WHERE kind='special' ORDER BY made DESC LIMIT 1").first();
+        by = o ? String(o.by_name || "").trim() : "";
+      } catch (e) {}
+      SPECIALS = null; try { await loadSpecials(env); } catch (e) {}
+      return { ok: false, error: "Changed by " + (by && !sameName(by, me.name) ? by : "another coordinator") + " just now. Try again." };
+    }
+    SPECIALS = JSON.parse(r.specialJson);
+  }
+
   if (r.after) {
     try {
       const extra = await r.after();
@@ -17334,15 +17352,61 @@ async function specialsForCoord(env) {
   }
   return out.sort((a, b) => (a.date < b.date ? -1 : 1));
 }
+/* The list written only over the one the change was made on. */
+function specialPutIf(env, list, raw0) {
+  if (raw0 === null) {
+    return env.DB.prepare("INSERT INTO settings (k,v) VALUES (?,?) ON CONFLICT(k) DO NOTHING").bind(SPECIAL_KEY, JSON.stringify(list));
+  }
+  return env.DB.prepare("UPDATE settings SET v=? WHERE k=? AND v=?").bind(JSON.stringify(list), SPECIAL_KEY, raw0);
+}
+/* After the close, a changed time at Church (w2.199.0, audit PR 1-304):
+   each booked phone hears "New time at <stop>" once, as a Sunday's Bus Stops
+   change does before its close, and each driver who stays on his route his
+   new departure. A driver newly named was told his time just now. */
+async function specialRetimed(env, me, sp, before, after, was) {
+  if (!(await ensureBookSched(env))) return;
+  const q = await env.DB.prepare(
+    "SELECT id, route, stop_id, stop, seats, device, pid, sched FROM bookings " +
+    "WHERE sunday=? AND lower(status)<>'cancelled' AND seats>0").bind(sp.key).all();
+  for (const b of (q.results || [])) {
+    const stop = after.find((x) => x.id === b.stop_id && !x.arrival) || null;
+    if (!stop || !HHMM.test(String(stop.time || ""))) continue;
+    if (routeCancelled({ status: sp.status || "" }, baseRoute(b.route))) continue;
+    if (String(b.sched || "") === stop.time) continue;
+    const r = await env.DB.prepare("UPDATE bookings SET sched=?, synced=0 WHERE id=? AND COALESCE(sched,'')=?")
+      .bind(stop.time, Number(b.id), String(b.sched || "")).run();
+    if (!(r && r.meta && r.meta.changes)) continue;
+    try { await tellNewTime(env, b, stop, sp.key); } catch (e) {}
+  }
+  const tell = [];
+  for (const rt of ["North", "South"]) {
+    const name = rt === "North" ? sp.north : sp.south;
+    if (!name || !sameName(name, was[rt]) || routeCancelled({ status: sp.status || "" }, rt)) continue;
+    const dep = after.find((x) => x.route === rt && x.depart) || null;
+    const old = before.find((x) => x.route === rt && x.depart) || null;
+    if (!dep || !dep.time || (old && old.time === dep.time)) continue;
+    const rtWord = isJourney(sp) ? journeyBusName(rt) : rt;
+    tell.push({ name, title: "New time: " + sp.name,
+                body: shortDay(sp.key) + ", " + rtWord + ". Depart " + (isJourney(sp) ? "Church " : "") + dep.time + "." });
+  }
+  if (tell.length) await tellDriversEach(env, me, tell, "sptime", false, true);
+}
 async function actSpecial(env, me, act) {
   const op = String(act.op || "");
   const t = Date.now();
-  const list = specialList().filter((x) => x && x.key && !specialOver(x, t)).map((x) => Object.assign({}, x));
+  /* TWO COORDINATORS AT ONCE (w2.199.0, audit PR 1-304, Asim: "Go"). The
+     events are one saved list, so the change is made on the list as stored
+     now, and written only if nobody has saved it since (coordAct checks). */
+  let raw0 = null;
+  try { const row = await env.DB.prepare("SELECT v FROM settings WHERE k=?").bind(SPECIAL_KEY).first(); raw0 = row ? String(row.v) : null; } catch (e) {}
+  let base = specialList();
+  if (raw0 !== null) { try { const v = JSON.parse(raw0); if (Array.isArray(v)) { base = v; SPECIALS = v; } } catch (e) {} }
+  const list = base.filter((x) => x && x.key && !specialOver(x, t)).map((x) => Object.assign({}, x));
   const hhmm = (v) => /^\d{2}:\d{2}$/.test(String(v || "")) && hhmmMin(v) < 1440 ? String(v) : "";
   const sid = String(act.sid || "");
   const had = sid ? list.find((x) => x.id === sid) || null : null;
   if (sid && !had) return { ok: false, error: "That special service is not on the live server." };
-  const put = (words, keyFor) => ({ ok: true, local: "saved", sunday: keyFor || "", stmts: [cachePut(env, SPECIAL_KEY, list)],
+  const put = (words, keyFor) => ({ ok: true, local: "saved", sunday: keyFor || "", stmts: [specialPutIf(env, list, raw0)], specialJson: JSON.stringify(list),
                                     body: { op: op, sid: sid }, words: words, reply: { specials: null } });
   const stopsOf = (sp) => nightStops(env, sp);
 
@@ -17395,10 +17459,17 @@ async function actSpecial(env, me, act) {
     if (had) {
       for (const rt of ["North", "South"]) {
         const now = rt === "North" ? north : south;
-        if (sameName(now, was[rt])) continue;
+        /* Nor the time at Church (w2.199.0, audit PR 1-304): every time on
+           the night hangs from it, and the run is already out. */
+        if (sameName(now, was[rt]) && church === had.church) continue;
         try { const tr = await tripState(env, had.key, rt); if (tr && tr.started) return { ok: false, error: "The " + rt + " run has started." }; } catch (e) {}
       }
     }
+    /* A NEW TIME AFTER BOOKINGS CLOSE (w2.199.0, audit PR 1-304, Asim: "Go").
+       The "New time at" sweep stops at close, and by then each booked phone
+       has its time and each driver his departure. So the save tells them. */
+    const retimed = !!(had && church !== had.church && bookingsClosed(had.key));
+    const oldNight = retimed ? await stopsOf(had) : [];
     /* Vehicle check needed (w2.178.0, Asim, 28 Dec 2026): unticked by
        default, as a special service is a Bus used; ticked for a journey. */
     const check = act.check === true || act.check === "1" || act.check === "true";
@@ -17423,8 +17494,10 @@ async function actSpecial(env, me, act) {
     }
     if (!had) list.push(rec);
     const when = openAt ? "Bookings open " + shortDay(londonKey(new Date(openAt))) + " " + londonHHMM(new Date(openAt)) : "Bookings open now";
-    const r = put(name + ", " + shortDay(key) + ", at Church " + church + ". " + when + ", close " +
-                  shortDay(closeDate) + " " + close + ".", key);
+    /* Saved after the close (w2.199.0, audit PR 1-304): not "open now". */
+    const shut = cAt.getTime() < t;
+    const r = put(name + ", " + shortDay(key) + ", at Church " + church + ". " +
+                  (shut ? "Bookings closed." : when + ", close " + shortDay(closeDate) + " " + close + "."), key);
     /* THE DRIVERS ARE TOLD (w2.166.0, Asim, 27 Dec 2026): a driver named on a
        route gets "You are driving" with the day and the time leaving Church;
        one taken off, or whose day moved, is told too. Driver App, else email. */
@@ -17449,6 +17522,7 @@ async function actSpecial(env, me, act) {
         }
         if (tell.length) await tellDriversEach(env, me, tell, "sp" + String(act.id || "").replace(/[^A-Za-z0-9]/g, "").slice(-12), false, true);
       } catch (e) {}
+      if (retimed) { try { await specialRetimed(env, me, rec, oldNight, await stopsOf(rec), was); } catch (e) {} }
       return 0;
     };
     return r;
