@@ -47,7 +47,7 @@
    script the copy I last pasted? Both apps print it beside their own.
 
    Reported by "Is everything working?" and stamped on every reply. */
-var SCRIPT_VERSION = "v1.169.0";
+var SCRIPT_VERSION = "v1.170.0";
 
 var TOKEN = "minibusapp";                   // must match config.js
 
@@ -6106,7 +6106,18 @@ function runReports(ss, key, plan) {
     return (byRoute[route] || []).some(function (t) { return !!t.stops[sid]; });
   };
 
-  var stops = readBusStops(ss);
+  var stops = readBusStops(ss).slice();
+  /* A special service's own stops (v1.170.0, server w2.177.0, audit of PRs
+     278-281): each after the stop it follows, or first on its route, so one
+     booked and never marked is reported like any other. */
+  (plan.nightStops || []).forEach(function (x) {
+    var ns = { id: x.id, route: x.route, stop: x.stop, arrival: false };
+    var at = -1;
+    for (var i = 0; i < stops.length; i++) {
+      if (x.after ? stops[i].id === x.after : (stops[i].route === x.route && !stops[i].arrival)) { at = x.after ? i + 1 : i; break; }
+    }
+    if (at === -1) stops.push(ns); else stops.splice(at, 0, ns);
+  });
   var booked = {};
   readBookings(ss, key).forEach(function (b) {
     booked[b.stopId] = (booked[b.stopId] || 0) + (Number(b.seats) || 0);

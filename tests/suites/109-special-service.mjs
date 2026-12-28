@@ -372,6 +372,59 @@ export default async function (root) {
     }
   });
 
+  s.test("Record Bus used to a driver with no Driver App alerts goes by email (w2.177.0)", async (a) => {
+    const REG = "YS70 PWE";
+    let env, db, key;
+    await atTime(NOW, async () => { ({ db, env } = await fresh()); key = await named(env, db, "Bro Moses"); });
+    await atTime("2026-12-31T19:45:00Z", async () => {
+      await post(env, { action: "trip", key, trip: { trip: "sp-t9", route: "North", driver: "Bro Moses", reg: REG, sunday: SP,
+        events: [{ event: "start", at: Date.now() }] } });
+    });
+    await atTime("2027-01-01T00:00:30Z", async () => {
+      await W.closeFinishedRuns(env);
+      await W.wakeUsedAsk(env);
+      const m = db._one("SELECT body FROM coord_actions WHERE kind='mail' AND body LIKE '%Record Bus used%'");
+      a.ok(m, "an email is queued");
+      const b = JSON.parse(m.body);
+      a.eq(b.names.join(","), "Bro Moses");
+      a.eq(b.title, "Record Bus used");
+      a.eq(b.body, REG + ", Crossover Thu 31 Dec.");
+    });
+    await atTime("2027-01-01T00:05:00Z", () => W.wakeUsedAsk(env));
+    a.eq(db._one("SELECT count(*) AS n FROM coord_actions WHERE kind='mail' AND body LIKE '%Record Bus used%'").n, 1, "once");
+  });
+
+  s.test("the Coordinator App keeps the night's card until 06:00 the morning after, over: no bookings (w2.177.0)", async (a) => {
+    let env;
+    await atTime(NOW, async () => { ({ env } = await fresh()); });
+    const specials = async () => (await J(await coord(env, { op: "load" }))).specials || [];
+    await atTime("2026-12-31T22:00:00Z", async () => {
+      const l = await specials();
+      a.eq(l.length, 1); a.ok(!l[0].over, "not over before 00:00");
+    });
+    await atTime("2027-01-01T03:00:00Z", async () => {
+      const l = await specials();
+      a.eq(l.length, 1, "kept after 00:00");
+      a.ok(l[0].over, "over"); a.ok(!l[0].open, "no Bookings");
+    });
+    await atTime("2027-01-01T06:00:30Z", async () => {
+      a.eq((await specials()).length, 0, "gone at 06:00");
+    });
+  });
+
+  s.test("the run report's plan carries the night's own stops (w2.177.0)", async (a) => {
+    await atTime(NOW, async () => {
+      const { env } = await fresh();
+      const add = await act(env, { kind: "special", op: "addstop", sid: "sp1", route: "North", stop: "Night Corner", after: "", time: "" });
+      a.ok(add.ok, JSON.stringify(add));
+      await W.loadSpecials(env);
+      const plan = await W.dayPlanFor(env, SP);
+      a.eq(plan.special, "Crossover");
+      a.eq(JSON.stringify(plan.nightStops), JSON.stringify([{ id: "X1", route: "North", stop: "Night Corner", after: "" }]));
+      a.eq((await W.dayPlanFor(env, "2027-01-03")).nightStops.length, 0, "a Sunday has none");
+    });
+  });
+
   s.test("Bus used already recorded for that bus and night: nobody is reminded", async (a) => {
     const REG = "YS70 PWE";
     let env, db, key;

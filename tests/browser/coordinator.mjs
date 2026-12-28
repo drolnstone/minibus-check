@@ -292,7 +292,10 @@ if (want("C1") || true) {
      first screen scrolls on a phone. What must hold: the Sunday is in view
      without scrolling, and nothing runs off the side. */
   const onScreen = await me.pg.evaluate(() => {
-    const card = document.querySelector("#homeBody .sun.now");
+    /* The card in front: the coming Sunday's, or a special service's that
+       comes first (stacked since v1.255.0); after Sunday 16:00 the next
+       Sunday's, which is not "now" (fixed 28 Dec 2026, audit of PRs 278-281). */
+    const card = document.querySelector("#homeBody .sun");
     const r = card ? card.getBoundingClientRect() : null;
     return !!r && r.top >= 0 && r.bottom <= window.innerHeight &&
            document.documentElement.scrollWidth <= window.innerWidth + 1;
@@ -1604,7 +1607,12 @@ if (want("C35")) {
   try {
     await p.pg.click('#homeBody [data-go^="bookings/"]');
     await p.wait(700);
-    for (const k of [TODAY, NEXT, TODAY, NEXT]) { await p.pg.click('#bookingsBody .chips [data-go="bookings/' + k + '"]'); await p.wait(500); }
+    /* The chips on screen, read again before each tap: after Sunday 16:00
+       the row starts at the next Sunday, not today (fixed 28 Dec 2026). */
+    const bchips = () => p.pg.$$eval("#bookingsBody .chips button", (bs) => bs.map((b) => b.getAttribute("data-go")));
+    let lastB = "";
+    for (let i = 0; i < 4; i++) { const now = await bchips(); const g = now[i % Math.min(2, now.length)]; lastB = g;
+      await p.pg.click('#bookingsBody .chips [data-go="' + g + '"]'); await p.wait(500); }
     const lit = await p.pg.$eval("#bookingsBody .chips .on", (b) => b.getAttribute("data-go")).catch(() => "");
     await back(p);
     const afterBookings = await screenIs(p);
@@ -1620,7 +1628,7 @@ if (want("C35")) {
     await p.pg.goBack(); await p.wait(450);
     const afterRuns = await screenIs(p);
     check("C35", "five Sundays looked at on Bookings or the Run record, and one Back still leaves the screen",
-          lit === "bookings/" + NEXT &&
+          lit === lastB &&
           afterBookings === "s-home" && dates.length >= 1 && afterRuns === "s-home" && !p.errs.length,
           JSON.stringify({ lit, afterBookings, dates, afterRuns, errors: p.errs }));
   } catch (e) { stopped("C35", e); }
@@ -2843,8 +2851,11 @@ if (want("C66")) {
     await p.wait(900);
     const north = W.pickupsAndArrivals(await W.getStops(w66.env)).filter((x) => x.route === "North").map((x) => x.id);
     const wide = await p.pg.evaluate(() => document.documentElement.scrollWidth > 392);
+    /* Message is on the line of the Sunday messages go to: after Sunday
+       16:00 that is the next one (fixed 28 Dec 2026, audit of PRs 278-281). */
+    const msgWant = W.messageSunday() === TODAY ? "Message" : "";
     check("C66", "Bookings: Move to South on the stop's line, time worked out or typed; Today page lists it with Put back; Bus stops has no Move",
-          onStops === 0 && btn === "Move to South" && msg === "Message" && /^About \d\d:\d\d\./.test(calc) && range === "From 10:32 to 10:36." &&
+          onStops === 0 && btn === "Move to South" && msg === msgWant && /^About \d\d:\d\d\./.test(calc) && range === "From 10:32 to 10:36." &&
           refused.bad && refused.t === "Pick a time from 10:32 to 10:36." &&
           south.indexOf("N01") === south.indexOf("S03") + 1 && /Stops moved/.test(card) && /Put back/.test(card) &&
           (title === "Today" || title === "Sunday") && north.indexOf("N01") !== -1 && !wide && !p.errs.length,
