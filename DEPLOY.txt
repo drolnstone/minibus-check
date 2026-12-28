@@ -1,28 +1,17 @@
 MINIBUS
 =======
-  pages v1.274.0 · server w2.194.0 · sheet v1.171.0
+  pages v1.274.0 · server w2.195.0 · sheet v1.171.0
 
-YOU ARE ON   pages v1.273.0 · server w2.193.0 · sheet v1.171.0
+YOU ARE ON   pages v1.274.0 · server w2.194.0 · sheet v1.171.0
 MERGING      takes you to the line above. Nothing to run by hand.
 
-WHAT CHANGES (28 Dec 2026, audit of PRs 298-299)
-  1. "Remember your bus immediately after service": at the end of the
-     service, once, to every phone with a seat going home. A Sunday at
-     13:00 (everyone booked on a bus that went out). A special service at
-     its Service ends (blank = 00:00, so the Crossover at midnight), only
-     those who asked for the drop-off. Not a journey.
-  2. "Record Bus used" after a special: at its end, and again 30 minutes
-     later if Bus used is still not saved. (Replaces "an hour later if a
-     drop-off is booked".) Sunday parked mileage reminders are unchanged.
-  3. A journey's Bus 2 with nobody on it: its driver gets no "You are
-     driving" and no Bus used button.
-  4. A journey booking moved to the other bus no longer says "at Church"
-     twice to the passenger.
+WHAT CHANGES (28 Dec 2026, audit of PR 300)
+  1. "Remember your bus immediately after service" on a Sunday: a stop
+     moved to the other route's bus for that Sunday is told only of its
+     own bus home, once (it was told both buses).
+  2. A journey booking moved to the other bus tells the passenger and the
+     coordinator which bus: "3 seats at Church, now 4 seats, Bus 2."
 
 CHECK AFTER MERGING
-  A. App info: pages v1.274.0, server w2.194.0.
-  B. Thu 31 Dec 00:00: drop-off passengers get "Remember your bus
-     immediately after service"; Bro Asim and Pst Kehinde get "Record Bus
-     used", again at 00:30 if not saved.
-  C. Sun 3 Jan 13:00: booked passengers get "Remember your bus immediately
-     after service".
+  A. App info: server w2.195.0 (pages stay v1.274.0).
+  B. Thu 31 Dec 00:00 and Sun 3 Jan 13:00 as before (PR 300).
