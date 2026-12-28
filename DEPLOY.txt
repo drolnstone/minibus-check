@@ -1,22 +1,27 @@
 MINIBUS
 =======
-  pages v1.270.0 · server w2.190.0 · sheet v1.170.0
+  pages v1.271.0 · server w2.191.0 · sheet v1.170.0
 
-YOU ARE ON   pages v1.269.0 · server w2.189.0 · sheet v1.170.0
+YOU ARE ON   pages v1.270.0 · server w2.190.0 · sheet v1.170.0
 MERGING      takes you to the line above. Nothing to run by hand.
 
 WHAT CHANGES (28 Dec 2026)
-  1. A special service has its own "Service ends" time on its page
-     (e.g. 01:00 for a Tarry night). At or before its Church time it is
-     the next day. The night's run, Record Bus used, the driver's list
-     (until Bus used, six hours at most) and the coordinator card (six
-     hours after) all follow it. Left empty: 00:00, as before.
-  2. A morning event's run day starts four hours before its Church
-     time (12:00 for one later in the day, as before).
-  3. A daytime event's alerts say "today", not "tonight".
-  4. "Bus home too?" is now "Drop-off too?"; coordinators see
-     "N drop-off".
+  1. A special service has a Kind: "Service with pickups" (as now) or
+     "Journey from Church" (e.g. Festival of Life). A journey has
+     "Depart Church" and "Back at Church" times and no pickups.
+  2. A journey on Church Bus: one Church to book at. Bus 1 (YS70 PWE)
+     fills first, then Bus 2 (NH56 FWP). Both full: "Bus full." and
+     coordinators get one line, "(name): Bus 1 and Bus 2 full".
+  3. "Bus 3 (hired) seats" on the journey's page reopens bookings for a
+     hired bus. Bus 3 is a list only (no Driver App run).
+  4. The booking says which bus; "Return too?" in place of "Drop-off
+     too?"; coordinators see "N return".
+  5. A journey has no live run: no stop alerts, skip, day plan or second
+     trip. Passengers get "Your bus today at 07:00 / Church. Bus 1."
+     two hours before it departs; drivers "You are driving today / Bus 1.
+     Depart Church 07:00." Bus 2 "needs a driver" only once somebody is on
+     it. The vehicle check is ticked for a new journey.
 
 CHECK AFTER MERGING
-  A. App info: pages v1.270.0, server w2.190.0.
-  B. Coordinator App, Crossover, Change: a "Service ends" box.
+  A. App info: pages v1.271.0, server w2.191.0.
+  B. Coordinator App, New special service: a Kind box.

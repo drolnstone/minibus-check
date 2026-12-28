@@ -24,7 +24,7 @@
    which backend served a page without opening anything.
    ========================================================================== */
 
-const SCRIPT_VERSION = "w2.190.0";
+const SCRIPT_VERSION = "w2.191.0";
 
 /* THE SHEET'S OWN VERSION, so both apps can print all three numbers on one
    line and nobody has to open the spreadsheet to find the third.
@@ -1733,8 +1733,68 @@ async function getStops(env, key, opt) {
   if (!(opt && opt.noSplit)) { try { list = await applySplitsFor(env, k, list); } catch (e) {} }
   /* A special service's own times (w2.163.0). */
   const sp = specialFor(k);
+  if (sp && isJourney(sp)) return journeyStops(sp);
   if (sp) list = specialTimes(list, sp);
   return list;
+}
+/* A JOURNEY (w2.191.0, Asim, 28 Dec 2026: e.g. Festival of Life). No
+   pickups: everyone boards at Church at the agreed time. Bus 1 (on the North
+   line) fills first, then Bus 2 (South), then a hired Bus 3 when the
+   coordinators add one: a list only, no Driver App run. */
+const JOURNEY_PICK = { North: "JB1", South: "JB2" };
+const JOURNEY_BUS3 = "JB3";
+const JOURNEY_ONE = "JC";
+function isJourney(sp) { return !!(sp && sp.kind === "journey"); }
+function journeyBusName(route) { return route === "South" ? "Bus 2" : route === "Hired" ? "Bus 3" : "Bus 1"; }
+/* Each bus's seats and seats booked, this booking's own left out. */
+async function journeyBuses(env, sp, pid, ref) {
+  const rows = await liveBookings(env, sp.key);
+  const mine = (pid || ref) ? bookingFor(rows, pid, ref) : null;
+  const buses = await getBuses(env);
+  let rotaRow = null;
+  try { rotaRow = await getRotaRow(env, sp.key); } catch (e) {}
+  const out = [];
+  for (const rt of ["North", "South"]) {
+    if (routeCancelled(rotaRow, rt)) continue;
+    let bus = {};
+    try { bus = await busFor(env, sp.key, rt, buses, rotaRow); } catch (e) {}
+    out.push({ route: rt, id: JOURNEY_PICK[rt], reg: bus.reg || "", seats: Number(bus.seats) || 0 });
+  }
+  if (Number(sp.bus3) > 0) out.push({ route: "Hired", id: JOURNEY_BUS3, reg: "Hired", seats: Number(sp.bus3) });
+  for (const b of out) {
+    b.booked = rows.filter((r) => r.stopId === b.id && !(mine && r.row === mine.row))
+      .reduce((n, r) => n + (Number(r.seats) || 0), 0);
+  }
+  return { list: out, mine };
+}
+async function journeyPick(env, sp, seats, pid, ref) {
+  const { list, mine } = await journeyBuses(env, sp, pid, ref);
+  const fits = (b) => b.seats - b.booked >= seats;
+  /* Kept on the bus it is on while it still fits there. */
+  const had = mine ? list.find((b) => b.id === mine.stopId) : null;
+  const b = (had && fits(had)) ? had : list.find(fits);
+  if (!b) {
+    try { await journeyFull(env, sp, list); } catch (e) {}
+    return null;
+  }
+  return { id: b.id, route: b.route, stop: "Church", time: sp.church, arrival: false };
+}
+/* One line to coordinators, once, when the buses are full. */
+async function journeyFull(env, sp, list) {
+  const names = list.map((b) => journeyBusName(b.route));
+  const words = names.length > 1 ? names.slice(0, -1).join(", ") + " and " + names[names.length - 1] : names[0] || "Bus 1";
+  await trail(env, { once: "p|jfull|" + sp.key + "|" + list.length, plain: true, kind: "special",
+                     go: "special/" + sp.id, title: String(sp.name || "") + ": " + words + " full", body: shortDay(sp.key) + "." });
+}
+function journeyStops(sp) {
+  const out = [];
+  for (const rt of ["North", "South"]) {
+    out.push({ id: JOURNEY_PICK[rt], route: rt, time: sp.church, stop: "Church", postcode: "", where: "",
+               kind: "pickup", arrival: false, depart: false });
+    out.push({ id: "JA" + (rt === "North" ? 1 : 2), route: rt, time: sp.ends || sp.church, stop: "Church", postcode: "", where: "",
+               kind: "arrival", arrival: true, depart: false });
+  }
+  return out;
 }
 
 async function getStopsRaw(env) {
@@ -2041,7 +2101,7 @@ const runSunday = () => sundayKeyOf(new Date());
 function specialRunning(t) {
   const at = t || new Date().getTime();
   return specialList().find((s) => s && s.key && at >= (Number(s.openAt) || 0) &&
-    at >= specialStart(s).getTime() && !specialOver(s, at)) || null;
+    at >= specialStart(s).getTime() && !specialOver(s, at) && !isJourney(s)) || null;
 }
 const runDay = () => { const s = specialRunning(); return s ? s.key : runSunday(); };
 /* Today is a run day: a Sunday, or a special service's night. */
@@ -2776,6 +2836,7 @@ function spDayWord(key) {
 /* The night's stops and times (w2.172.0, audit 27 Dec 2026): the Bus Stops
    tab as it stands, with no Sunday's moves, splits or plan laid over it. */
 async function nightStops(env, sp) {
+  if (isJourney(sp)) return journeyStops(sp);
   return specialTimes(await getStopsRaw(env), sp);
 }
 function specialOver(s, t) { const e = specialEnd(s); return !e || t >= e.getTime(); }
@@ -2886,7 +2947,7 @@ async function specialsForPassengers(env, now) {
 }
 function specialOne(s) {
   return { date: s.key, name: s.name, church: s.church, close: s.close, closeDate: s.closeDate || s.key,
-           closed: bookingsClosed(s.key) };
+           closed: bookingsClosed(s.key), kind: isJourney(s) ? "journey" : "", ends: String(s.ends || "") };
 }
 
 function busDateAllowed(key) {
@@ -2935,7 +2996,7 @@ async function busPayload(env, keyIn, ref, pid) {
      and the passenger stands at a kerb no bus is coming to. */
   let stopGone = "";
   if (mine && mine.stopId) {
-    if (!stops.some((s) => s.id === mine.stopId)) { stopGone = mine.stopId; mine = null; }
+    if (!stops.some((s) => s.id === mine.stopId) && !(isJourney(specialFor(key)) && mine.stopId === JOURNEY_BUS3)) { stopGone = mine.stopId; mine = null; }
   }
 
   const buses = await getBuses(env);
@@ -2960,7 +3021,7 @@ async function busPayload(env, keyIn, ref, pid) {
     } catch (e) {}
   }
 
-  return {
+  const out = {
     ok: true,
     date: key,
     closed: bookingsClosed(key),
@@ -2991,6 +3052,27 @@ async function busPayload(env, keyIn, ref, pid) {
     specials: passengerSp.map(specialOne),
     sunday: specialFor(key) ? await busCurrentSunday(env, pickupsAndArrivals(await getStops(env))) : key
   };
+  const jy = specialFor(key);
+  if (isJourney(jy)) journeyPublic(out, jy, rows, mine);
+  return out;
+}
+/* A journey on Church Bus (w2.191.0): one Church to book at, the bus named
+   on the booking, no route split and no Sunday bus-full words. */
+function journeyPublic(out, sp, rows, mine) {
+  const st = journeyStops(sp);
+  out.stops = publicStops([Object.assign({}, st[0], { id: JOURNEY_ONE })]);
+  out.arrivals = publicStops([st[1]]);
+  out.counts = { [JOURNEY_ONE]: rows.reduce((n, r) => n + (Number(r.seats) || 0), 0) };
+  out.off = [];
+  out.seats = {};
+  out.trip2 = {};
+  out.driver = null;
+  if (out.mine && mine) {
+    out.mine.stopId = JOURNEY_ONE;
+    out.mine.bus = journeyBusName(mine.stopId === JOURNEY_BUS3 ? "Hired" : mine.stopId === JOURNEY_PICK.South ? "South" : "North");
+  }
+  out.journey = true;
+  return out;
 }
 
 /* THE DRIVER A BOOKED PASSENGER MAY MESSAGE. From w2.28.0.
@@ -4034,7 +4116,13 @@ async function handleBooking(env, b) {
     late = true;
   }
 
-  const stop = stops.find((s) => s.id === stopId && !s.arrival) || null;
+  let stop = stops.find((s) => s.id === stopId && !s.arrival) || null;
+  /* A journey (w2.191.0): one Church, the bus chosen here, first come first served. */
+  if (seats > 0 && isJourney(special)) {
+    const pick = await journeyPick(env, special, seats, pid, ref);
+    if (!pick) return json({ ok: false, error: "Bus full." });
+    stop = pick;
+  }
   if (seats > 0 && !stop) return json({ ok: false, error: "unknown stop" });
 
   /* A seat on a bus that is not running.
@@ -4112,9 +4200,21 @@ async function handleBooking(env, b) {
 
   await subsFollow(env, ref, pid);
 
+  if (isJourney(special)) {
+    try {
+      const { list } = await journeyBuses(env, special, "", "");
+      if (list.length && list.every((x) => x.booked >= x.seats)) await journeyFull(env, special, list);
+    } catch (e) {}
+  }
+
   const after = await liveBookings(env, key);
   let homeNow;
   if (special) { const mineNow = bookingFor(after, pid, ref); homeNow = mineNow ? (await specialHomes(env, key))[String(mineNow.row)] : undefined; }
+  if (isJourney(special)) {
+    return json({ ok: true, stopId: JOURNEY_ONE, seats,
+                  mine: { stopId: JOURNEY_ONE, seats, home: homeNow, bus: journeyBusName(stop.route) },
+                  counts: { [JOURNEY_ONE]: after.reduce((n, r) => n + (Number(r.seats) || 0), 0) } });
+  }
   return json({ ok: true, stopId: stop.id, seats,
                 mine: { stopId: stop.id, seats, home: homeNow },
                 counts: bookingCounts(after) });
@@ -7936,7 +8036,9 @@ async function wakeSpecialPassengers(env) {
                          body: String(sp.name || "") + ", " + shortDay(sp.key) + ". Book your seat: " + trailPhones(r, "passenger") + "." });
       continue;
     }
-    const from = Math.max(close.getTime(), specialStart(sp).getTime());
+    /* A journey (w2.191.0): two hours before it departs Church. */
+    const jFrom = isJourney(sp) ? londonMoment(sp.key, minHHMM(Math.max(0, hhmmMin(sp.church) - 120))).getTime() : 0;
+    const from = Math.max(close.getTime(), jFrom || specialStart(sp).getTime());
     if (now < from || now - from >= SP_TONIGHT_MS || today !== sp.key) continue;
     const once = await env.DB.prepare("INSERT OR IGNORE INTO settings (k, v) VALUES (?, ?)")
       .bind("sptonight|" + sp.key, JSON.stringify({ at: now })).run();
@@ -7952,7 +8054,12 @@ async function wakeSpecialPassengers(env) {
         r += await wake(env, await subsAtStop(env, sp.key, s.id), "morn|" + sp.key + "|" + route, { route, stop: s.stop });
       }
       n += r;
-      words.push(route + ": " + trailPhones(r, "passenger") + ".");
+      words.push((isJourney(sp) ? journeyBusName(route) : route) + ": " + trailPhones(r, "passenger") + ".");
+    }
+    if (isJourney(sp) && Number(sp.bus3) > 0) {
+      const r = await wake(env, await subsAtStop(env, sp.key, JOURNEY_BUS3), "morn|" + sp.key + "|Hired", { route: "Hired", stop: "Church" });
+      n += r;
+      words.push("Bus 3: " + trailPhones(r, "passenger") + ".");
     }
     if (words.length) await trail(env, { once: "p|morn|" + sp.key, title: "Your bus " + spDayWord(sp.key), body: words.join(" ") });
   }
@@ -8501,8 +8608,10 @@ async function wakeSpecialDuty(env) {
       for (const rt of routes) {
         const who = rt === "North" ? sp.north : rt === "South" ? sp.south : rotaDriverFor(row, rt);
         if (String(who || "").trim()) continue;
+        /* A journey's Bus 2 (w2.191.0) needs a driver once somebody is on it. */
+        if (isJourney(sp) && rt === "South" && !(await routeBooked(env, sp.key, rt, all))) continue;
         n += await trail(env, { once: "p|spneed|" + sp.key + "|" + rt + "|" + which, plain: true, kind: "request",
-                                go: "special/" + sp.id, title: name + ": " + rt + " needs a driver",
+                                go: "special/" + sp.id, title: name + ": " + (isJourney(sp) ? journeyBusName(rt) : rt) + " needs a driver",
                                 body: shortDay(sp.key) + "." });
       }
     }
@@ -8512,8 +8621,10 @@ async function wakeSpecialDuty(env) {
        coordinator is told once when bookings close, as on a Sunday at 06:00. */
     for (const rt of routes) {
       if (await routeBooked(env, sp.key, rt, all)) continue;
+      /* A journey (w2.191.0): Bus 2 is the overflow; only an empty Bus 1 is news. */
+      if (isJourney(sp) && rt !== routes[0]) continue;
       n += await trail(env, { once: "p|nobody|" + sp.key + "|" + rt, plain: true, kind: "bookings",
-                              go: "special/" + sp.id, title: rt + ": nobody booked",
+                              go: "special/" + sp.id, title: (isJourney(sp) ? journeyBusName(rt) : rt) + ": nobody booked",
                               body: name + ", " + shortDay(sp.key) + "." });
     }
     if (today !== sp.key) continue;
@@ -8528,7 +8639,7 @@ async function wakeSpecialDuty(env) {
       const dep = all.find((x) => x.route === rt && x.depart) || null;
       const booked = await routeBooked(env, sp.key, rt, all);
       list.push({ name: who, mark, title: "You are driving " + spDayWord(sp.key),
-                  body: rt + "." + (dep && dep.time ? " Depart " + dep.time + "." : "") +
+                  body: (isJourney(sp) ? journeyBusName(rt) + ". Depart Church " + sp.church + "." : rt + "." + (dep && dep.time ? " Depart " + dep.time + "." : "")) +
                         (booked ? " " + booked + " booked." : " Nobody booked.") });
     }
     if (!list.length) continue;
@@ -10060,6 +10171,22 @@ async function pushWhat(env, endpoint, opts) {
     }
   }
 
+  /* A journey's morning words (w2.191.0): no live run, so from the booking. */
+  {
+    const bits = String(sub.last || "").split("|");
+    const jy = bits[0] === "morn" ? specialFor(bits[1] || "") : null;
+    if (isJourney(jy)) {
+      try {
+        const mine = bookingFor(await liveBookings(env, jy.key), sub.pid || "", sub.ref || "");
+        if (mine) {
+          const bus = journeyBusName(mine.stopId === JOURNEY_BUS3 ? "Hired" : mine.stopId === JOURNEY_PICK.South ? "South" : "North");
+          return { ok: true, tag: "bus", url: "./", title: "Your bus " + spDayWord(jy.key) + " at " + jy.church,
+                   body: "Church. " + bus + "." };
+        }
+      } catch (e) { /* the ordinary answer, below */ }
+    }
+  }
+
   let p = null;
   try { p = await tripPayload(env, sub.ref || "", "", "", sub.pid || ""); } catch (e) {}
   if (!p) return { ok: true, title: "Church Bus", body: "Open the app for the latest.", tag: "bus", url: "./" };
@@ -10695,8 +10822,10 @@ async function handleSpecialPeople(env, body) {
              seats: here.reduce((n, b) => n + b.seats, 0),
              people: here.map((b) => ({ phone: String(b.phone || "").trim(), seats: b.seats, home: homes[String(b.row)] === true })) };
   });
-  return json({ ok: true, date: sp.key, name: sp.name, route, leave: dep ? dep.time : "", church: church ? church.time : sp.church,
-                closed: bookingsClosed(sp.key), stops });
+  return json({ ok: true, date: sp.key, name: sp.name, route, leave: isJourney(sp) ? sp.church : dep ? dep.time : "",
+                church: church ? church.time : sp.church, closed: bookingsClosed(sp.key), stops,
+                /* A journey (w2.191.0): Bus 1 / Bus 2, everyone at Church. */
+                journey: isJourney(sp), bus: isJourney(sp) ? journeyBusName(route) : "" });
 }
 
 async function handleStopPeople(env, body) {
@@ -16778,7 +16907,8 @@ function specialView(sp, now) {
   const shut = specialCloseAt(sp);
   return { id: sp.id, name: sp.name, date: sp.key, church: sp.church, closeDate: sp.closeDate || sp.key, close: sp.close,
            openAt: Number(sp.openAt) || 0, open: open, closed: !!(shut && t > shut.getTime()),
-           north: sp.north || "", south: sp.south || "", status: String(sp.status || ""), check: !!sp.check, ends: String(sp.ends || ""), stops: (sp.stops || []).slice() };
+           north: sp.north || "", south: sp.south || "", status: String(sp.status || ""), check: !!sp.check, ends: String(sp.ends || ""),
+           kind: isJourney(sp) ? "journey" : "", bus3: Number(sp.bus3) || 0, stops: (sp.stops || []).slice() };
 }
 async function specialsForCoord(env) {
   const t = Date.now();
@@ -16808,10 +16938,12 @@ async function specialsForCoord(env) {
       const buses = await getBuses(env);
       const rotaRow = await getRotaRow(env, sp.key);
       for (const rt of ["North", "South"]) {
-        let bus = "";
-        try { bus = (await busFor(env, sp.key, rt, buses, rotaRow)).reg || ""; } catch (e) {}
-        v.routes[rt] = { booked: rows.filter((b) => baseRoute(b.route) === rt).reduce((n, b) => n + (Number(b.seats) || 0), 0), bus: bus };
+        let bus = "", cap = 0;
+        try { const bb = await busFor(env, sp.key, rt, buses, rotaRow); bus = bb.reg || ""; cap = Number(bb.seats) || 0; } catch (e) {}
+        v.routes[rt] = { booked: rows.filter((b) => baseRoute(b.route) === rt).reduce((n, b) => n + (Number(b.seats) || 0), 0), bus: bus, seats: cap };
       }
+      /* A journey's hired Bus 3 (w2.191.0). */
+      if (isJourney(sp)) v.routes.Hired = { booked: rows.filter((b) => b.route === "Hired").reduce((n, b) => n + (Number(b.seats) || 0), 0), bus: "Hired", seats: Number(sp.bus3) || 0 };
     } catch (e) {}
     out.push(v);
   }
@@ -16838,7 +16970,9 @@ async function actSpecial(env, me, act) {
     if (!key) return { ok: false, error: "Choose a date." };
     if (isSundayKey(key)) return { ok: false, error: "That is a Sunday." };
     if (key < londonKey(new Date())) return { ok: false, error: "That date has gone." };
-    if (!church) return { ok: false, error: "Type the time at Church, e.g. 21:55." };
+    /* Kind (w2.191.0): a service with pickups, or a journey from Church. */
+    const kind = act.spKind === undefined ? String((had && had.kind) || "") : (act.spKind === "journey" ? "journey" : "");
+    if (!church) return { ok: false, error: kind ? "Type when the bus departs Church, e.g. 07:00." : "Type the time at Church, e.g. 21:55." };
     if (!close) return { ok: false, error: "Type when bookings close, e.g. 18:00." };
     const cAt = londonMoment(closeDate, close), chAt = londonMoment(key, church);
     if (!cAt || !chAt || cAt.getTime() >= chAt.getTime()) return { ok: false, error: "Bookings must close before the time at Church." };
@@ -16880,8 +17014,21 @@ async function actSpecial(env, me, act) {
     const ends = act.ends === undefined ? String((had && had.ends) || "") : hhmm(act.ends);
     if (act.ends && !ends) return { ok: false, error: "Type when the service ends, e.g. 01:00." };
     if (ends && hhmmMin(ends) === hhmmMin(church)) return { ok: false, error: "The service must end after the time at Church." };
+    /* A hired Bus 3 for a journey (w2.191.0): its seats, 0 for none. */
+    let bus3 = act.bus3 === undefined ? Number((had && had.bus3) || 0) : Number(act.bus3) || 0;
+    if (!kind) bus3 = 0;
+    if (bus3 < 0 || bus3 > 80 || Math.floor(bus3) !== bus3) return { ok: false, error: "Type Bus 3's seats, e.g. 16." };
     const rec = Object.assign(had || { id: "sp" + t.toString(36), stops: [] },
-      { name, key, church, closeDate, close, openAt, north, south, check, ends, by: me.name, at: t });
+      { name, key, church, closeDate, close, openAt, north, south, check, ends, kind, bus3, by: me.name, at: t });
+    /* A new journey's buses (Asim, 28 Dec 2026): Bus 1 YS70 PWE, Bus 2 NH56 FWP. */
+    if (kind && !had) {
+      try {
+        const regs = (await getBuses(env)).map((b) => String(b.reg || ""));
+        const find = (p) => regs.find((r) => r.replace(/\s+/g, "").toUpperCase().indexOf(p) === 0) || "";
+        if (find("YS70")) rec.northBus = find("YS70");
+        if (find("NH56")) rec.southBus = find("NH56");
+      } catch (e) {}
+    }
     if (!had) list.push(rec);
     const when = openAt ? "Bookings open " + shortDay(londonKey(new Date(openAt))) + " " + londonHHMM(new Date(openAt)) : "Bookings open now";
     const r = put(name + ", " + shortDay(key) + ", at Church " + church + ". " + when + ", close " +
@@ -16899,12 +17046,13 @@ async function actSpecial(env, me, act) {
           /* A called-off route has nobody driving it (w2.184.0, audit 28 Dec
              2026); its driver hears if it runs after all, from op status. */
           const off = routeCancelled({ status: rec.status || "" }, rt);
+          const rtWord = kind ? journeyBusName(rt) : rt;
           if (now && !off && (!sameName(now, before) || was.key !== key)) {
             tell.push({ name: now, title: "You are driving: " + name,
-                        body: shortDay(key) + ", " + rt + "." + (dep && dep.time ? " Depart " + dep.time + "." : "") });
+                        body: shortDay(key) + ", " + rtWord + "." + (kind ? " Depart Church " + church + "." : dep && dep.time ? " Depart " + dep.time + "." : "") });
           }
           if (before && !off && !sameName(before, now) && !sameName(before, north) && !sameName(before, south)) {
-            tell.push({ name: before, title: "You are not driving: " + name, body: shortDay(was.key) + ", " + rt + "." });
+            tell.push({ name: before, title: "You are not driving: " + name, body: shortDay(was.key) + ", " + rtWord + "." });
           }
         }
         if (tell.length) await tellDriversEach(env, me, tell, "sp" + String(act.id || "").replace(/[^A-Za-z0-9]/g, "").slice(-12), false, true);

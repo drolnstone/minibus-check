@@ -1953,7 +1953,7 @@ var QKEY = "fleet.queue.v1";
    whoever is debugging off after the wrong thing entirely. If these three
    ever disagree again, the highest one is the truth and the others were
    forgotten. */
-var APP_VERSION = "v1.270.0";
+var APP_VERSION = "v1.271.0";
 /* How often an open screen asks the live server again (v1.201.0, Asim
    6 Dec 2026: every app as live as it can be). */
 var POLL_LIVE_MS = 5000;
@@ -10817,7 +10817,8 @@ function spPaint(sp){
   if(!spList) h += '<h2 id="spTitle">Loading…</h2>';
   else if(spList.error) h += '<h2 id="spTitle">'+esc(spList.error)+'</h2>';
   else {
-    h += '<h2 id="spTitle">Leave Church '+esc(spList.leave||"")+'</h2>';
+    /* A journey (v1.271.0): Bus 1 / Bus 2, everyone at Church. */
+    h += '<h2 id="spTitle">'+(spList.journey ? esc(spList.bus||"")+' \u00B7 Depart Church ' : 'Leave Church ')+esc(spList.leave||"")+'</h2>';
     var booked = spList.stops.filter(function(x){ return x.seats; });
     if(!booked.length) h += '<p class="pick-n">Nobody booked.</p>';
     booked.forEach(function(x){
@@ -10825,10 +10826,10 @@ function spPaint(sp){
       x.people.forEach(function(p){
         if(!p.phone) return;
         h += '<button class="btn btn-ghost pick-call" type="button" data-spcall="'+esc(pickPhoneHref(p.phone))+'">Call passenger<small>'+
-             esc(p.phone)+(p.seats>1 ? ' \u00B7 '+p.seats+' seats' : '')+(p.home ? ' \u00B7 Drop-off' : '')+'</small></button>';
+             esc(p.phone)+(p.seats>1 ? ' \u00B7 '+p.seats+' seats' : '')+(p.home ? (spList.journey ? ' \u00B7 Return' : ' \u00B7 Drop-off') : '')+'</small></button>';
       });
     });
-    h += '<p class="pick-n" style="margin-top:14px"><b>'+esc(spList.church||"")+'  Church</b></p>';
+    if(!spList.journey) h += '<p class="pick-n" style="margin-top:14px"><b>'+esc(spList.church||"")+'  Church</b></p>';
   }
   h += '<div class="pick-btns"><button class="btn btn-ghost" type="button" id="spShut">Close</button></div>';
   var box=$("spModal");
