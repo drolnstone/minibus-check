@@ -111,6 +111,38 @@ export default async function (root) {
     a.eq(lastOf(db, "https://push.example/p3"), "", "South never went out");
   });
 
+  s.test("a Sunday stop moved to the other route: told only of its own bus home (audit of PR 300)", async (a) => {
+    const SUN = "2027-01-03";
+    let env, db;
+    await atTime("2026-12-29T10:00:00Z", async () => {
+      ({ db, env } = await fresh(SUN));
+      await W.loadSpecials(env);
+      a.ok((await book(env, "dev3", "07700 900113", { date: SUN, stopId: "S03", seats: 1 })).ok);
+      await passenger(env, db, "dev3", "07700 900113", "https://push.example/p3");
+      await W.cachePut(env, "stop_moves", [{ sunday: SUN, id: "S03", to: "North", after: "", by: "Bro Asim", at: Date.now() }]).run();
+    });
+    await atTime("2027-01-03T09:50:00Z", async () => {
+      a.eq((await W.getStops(env, SUN, { noSplit: true })).find((x) => x.id === "S03").route, "North", "moved for the day");
+      await db.prepare("INSERT INTO drivers (name, role, route, ord, active, pin_hash) VALUES (?,'Driver','North',3,1,?)")
+        .bind("Bro Adrian", await W.pinHashOf(env, "Bro Adrian", "4321")).run();
+      const key = await W.keyFor(env, "Bro Adrian");
+      a.ok((await post(env, { action: "trip", key, trip: { trip: "m-t1", route: "North", driver: "Bro Adrian", reg: "YS70 PWE",
+        sunday: SUN, events: [{ event: "start", at: Date.now() }] } })).ok);
+    });
+    await db.prepare("UPDATE push_subs SET last=''").run();
+    await atTime("2027-01-03T13:00:30Z", () => W.wakeAfterService(env));
+    a.eq(lastOf(db, "https://push.example/p3"), "", "not told of the North bus: South takes it home");
+    await atTime("2027-01-03T09:55:00Z", async () => {
+      await db.prepare("INSERT INTO drivers (name, role, route, ord, active, pin_hash) VALUES (?,'Driver','South',3,1,?)")
+        .bind("Bro Femi", await W.pinHashOf(env, "Bro Femi", "4321")).run();
+      const key = await W.keyFor(env, "Bro Femi");
+      a.ok((await post(env, { action: "trip", key, trip: { trip: "m-t2", route: "South", driver: "Bro Femi", reg: "NH56 FWP",
+        sunday: SUN, events: [{ event: "start", at: Date.now() }] } })).ok);
+    });
+    await atTime("2027-01-03T13:01:00Z", () => W.wakeAfterService(env));
+    a.eq(lastOf(db, "https://push.example/p3"), "after|" + SUN + "|South", "told of the South bus");
+  });
+
   s.test("a journey's Bus 2 with nobody on it: no You are driving, Driver App told it is empty; a move says Church once", async (a) => {
     const JD = "2027-01-08";
     let env, db;
@@ -136,7 +168,7 @@ export default async function (root) {
       const ed = await act(env, { kind: "booking", op: "edit", bookingId: mine.id, stopId: "JC", seats: 5 });
       a.ok(ed.ok !== false, JSON.stringify(ed));
       const said = JSON.stringify(db._rows("SELECT * FROM settings"));
-      a.ok(/now 5 seats\./.test(said), "told: " + (said.match(/Booking changed[^"]*"[^"]*"[^"]*/) || [""])[0]);
+      a.ok(/3 seats at Church, now 5 seats, Bus 2\./.test(said), "told: " + (said.match(/Booking changed[^"]*"[^"]*"[^"]*/) || [""])[0]);
       a.ok(!/now 5 seats at Church/.test(said), "Church once");
     });
   });

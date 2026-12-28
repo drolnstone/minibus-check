@@ -24,7 +24,7 @@
    which backend served a page without opening anything.
    ========================================================================== */
 
-const SCRIPT_VERSION = "w2.194.0";
+const SCRIPT_VERSION = "w2.195.0";
 
 /* THE SHEET'S OWN VERSION, so both apps can print all three numbers on one
    line and nobody has to open the spreadsheet to find the third.
@@ -6449,7 +6449,10 @@ async function wakeAfterService(env) {
       const subs = [], seen = {};
       for (const b of rows) {
         if (!(Number(b.seats) > 0)) continue;
-        if ((baseRoute(b.route) || routeOf[b.stopId]) !== rt && routeOf[b.stopId] !== rt) continue;
+        /* The bus home is the booking's own route, even when its stop was
+           moved to the other route's bus for this Sunday (w2.195.0, audit of
+           PR 300: it was told both buses). */
+        if ((baseRoute(b.route) || routeOf[b.stopId]) !== rt) continue;
         if (homes && homes[String(b.row)] !== true) continue;
         const found = b.pid ? await subsWhere(env, "role='passenger' AND pid=?", [b.pid])
                     : b.device ? await subsWhere(env, "role='passenger' AND ref=?", [b.device]) : [];
@@ -16646,6 +16649,14 @@ async function actDecide(env, me, act) {
            after: () => reapplyRawRota(env, [rq.sunday]) };
 }
 
+/* WHERE A CHANGED BOOKING NOW IS (w2.195.0, audit of PR 300): the new stop
+   when it moved; on a journey, where every pickup is Church, the bus. */
+function movedTo(wasId, wasStop, stop) {
+  if (!stop || stop.id === wasId) return "";
+  const bus = (id) => id === JOURNEY_BUS3 ? "Hired" : id === JOURNEY_PICK.South ? "South" : id === JOURNEY_PICK.North ? "North" : "";
+  if (bus(stop.id) && bus(wasId)) return ", " + journeyBusName(bus(stop.id));
+  return stop.stop !== wasStop ? " at " + stop.stop : "";
+}
 async function actBooking(env, me, act, actionId) {
   const op = String(act.op || "");
   const all = await getStops(env);
@@ -16748,7 +16759,7 @@ async function actBooking(env, me, act, actionId) {
              body: { op: "edit", bookingId: bid, sunday: key, stopId: stop.id, seats: seats,
                      wasStopId: wasId, wasSeats: wasSeats },
              words: shortDay(key) + ". Changed " + seatWord(wasSeats) + " at " + row.stop + " to " +
-                    seatWord(seats) + (stop.id !== wasId ? " at " + stop.stop : "") + tail + ".",
+                    seatWord(seats) + movedTo(wasId, row.stop, stop) + tail + ".",
              after: async () => {
                await stampBooked(env, bid, stop.time, stop.id !== wasId);
                if (specialFor(key) && typeof act.home === "boolean") await specialHomeSet(env, key, bid, act.home);
@@ -16757,7 +16768,7 @@ async function actBooking(env, me, act, actionId) {
                try {
                  await tellBookingPhones(env, row.pid, "changed-" + bid, "Booking changed by " + me.name,
                    shortDay(key) + ": " + seatWord(wasSeats) + " at " + row.stop + ", now " + seatWord(seats) +
-                   (stop.id !== wasId && stop.stop !== row.stop ? " at " + stop.stop : "") + ".", "");
+                   movedTo(wasId, row.stop, stop) + ".", "");
                } catch (e) {}
                return 0;
              },
