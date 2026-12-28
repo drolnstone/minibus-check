@@ -24,7 +24,7 @@
    which backend served a page without opening anything.
    ========================================================================== */
 
-const SCRIPT_VERSION = "w2.177.0";
+const SCRIPT_VERSION = "w2.178.0";
 
 /* THE SHEET'S OWN VERSION, so both apps can print all three numbers on one
    line and nobody has to open the spreadsheet to find the third.
@@ -10292,7 +10292,7 @@ function specialsForDrivers(now) {
   const t = (now || new Date()).getTime();
   /* Kept a day past its end (w2.171.0), for Record Bus used the night after (w2.172.0). */
   return specialList().filter((s) => s && s.key && !specialOver(s, t - 86400000))
-    .map((s) => ({ date: s.key, name: s.name, church: s.church, north: s.north || "", south: s.south || "" }));
+    .map((s) => ({ date: s.key, name: s.name, church: s.church, north: s.north || "", south: s.south || "", check: !!s.check }));
 }
 async function handleSpecialPeople(env, body) {
   const name = String((body && body.driver) || "").trim();
@@ -16407,7 +16407,7 @@ function specialView(sp, now) {
   const shut = specialCloseAt(sp);
   return { id: sp.id, name: sp.name, date: sp.key, church: sp.church, closeDate: sp.closeDate || sp.key, close: sp.close,
            openAt: Number(sp.openAt) || 0, open: open, closed: !!(shut && t > shut.getTime()),
-           north: sp.north || "", south: sp.south || "", status: String(sp.status || ""), stops: (sp.stops || []).slice() };
+           north: sp.north || "", south: sp.south || "", status: String(sp.status || ""), check: !!sp.check, stops: (sp.stops || []).slice() };
 }
 async function specialsForCoord(env) {
   const t = Date.now();
@@ -16491,8 +16491,11 @@ async function actSpecial(env, me, act) {
     if (north === null || south === null) return { ok: false, error: "Choose a driver from the list." };
     if (north && north === south) return { ok: false, error: "One driver cannot drive both routes." };
     const was = had ? { North: had.north || "", South: had.south || "", key: had.key } : { North: "", South: "", key: key };
+    /* Vehicle check needed (w2.178.0, Asim, 28 Dec 2026): unticked by
+       default, as a special service is a Bus used; ticked for a journey. */
+    const check = act.check === true || act.check === "1" || act.check === "true";
     const rec = Object.assign(had || { id: "sp" + t.toString(36), stops: [] },
-      { name, key, church, closeDate, close, openAt, north, south, by: me.name, at: t });
+      { name, key, church, closeDate, close, openAt, north, south, check, by: me.name, at: t });
     if (!had) list.push(rec);
     const when = openAt ? "Bookings open " + shortDay(londonKey(new Date(openAt))) + " " + londonHHMM(new Date(openAt)) : "Bookings open now";
     const r = put(name + ", " + shortDay(key) + ", at Church " + church + ". " + when + ", close " +
