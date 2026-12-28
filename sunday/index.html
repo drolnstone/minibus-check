@@ -19,7 +19,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="Sunday Bus">
-<!-- BUILD v1.261.0 · keep in step with CACHE in sw.js and APP_VERSION in the
+<!-- BUILD v1.262.0 · keep in step with CACHE in sw.js and APP_VERSION in the
      driver app. Up here so a raw fetch of this file answers "which copy is
      live?" without running a line of it. -->
 <title>Sunday Bus · RCCG Dominion Assembly Liverpool</title>
@@ -830,7 +830,7 @@ button,.btn,a{-webkit-tap-highlight-color:transparent}
    Bump alongside CACHE in sw.js and APP_VERSION in the driver app. All three
    are one number. It is also in a comment in the head of this file, so it can
    be read from the raw source without running anything. */
-var PAGE_VERSION = "v1.261.0";
+var PAGE_VERSION = "v1.262.0";
 
 /* THE OTHER TWO NUMBERS, so all three read at one glance and nobody has to
    open the spreadsheet to find the third.
@@ -1156,8 +1156,16 @@ var STOPS=[], ARRIVALS=[], COUNTS={}, CLOSED=false, ROLLED=false, DATE="", CUTOF
    date that comes (v1.249.0); VIEW is a date chosen in the date line, kept
    while the page is open, or "" for the first date. */
 var SPECIAL=null, SUNDAYKEY="", VIEWKEY="mb_view";
-var VIEW=(function(){ try{ return sessionStorage.getItem(VIEWKEY)||""; }catch(e){ return ""; } })();
-function viewSave(v){ VIEW=v||""; try{ if(VIEW) sessionStorage.setItem(VIEWKEY,VIEW); else sessionStorage.removeItem(VIEWKEY); }catch(e){} }
+/* From v1.262.0 (Asim, 28 Dec 2026: the page had stayed on Sunday 3 Jan
+   with the Crossover first to come) a date chosen is kept for two minutes
+   only, to carry it over the reload onto a new version; opening the app
+   again, or coming back after ten minutes away, starts on the earliest. */
+var VIEW_KEEP_MS=2*60000, VIEW_AWAY_MS=10*60000, viewHiddenAt=0;
+var VIEW=(function(){ try{
+  var o=JSON.parse(sessionStorage.getItem(VIEWKEY)||"null");
+  return (o && o.v && Date.now()-Number(o.at||0) < VIEW_KEEP_MS) ? String(o.v) : "";
+}catch(e){ return ""; } })();
+function viewSave(v){ VIEW=v||""; try{ if(VIEW) sessionStorage.setItem(VIEWKEY,JSON.stringify({v:VIEW,at:Date.now()})); else sessionStorage.removeItem(VIEWKEY); }catch(e){} }
 function isSpecialDay(k){ return !!(SPECIAL && SPECIAL.some(function(x){ return x.date===k; })); }
 /* No "North~2" tab (v1.224.0, Asim, 20 Dec 2026): on a two-trip day the
    server files Trip 2's stops under "North~2". To a passenger they are North. */
@@ -1522,8 +1530,10 @@ function liveFetch(){
 function paintWhen(){
   var w=$("whenDate"); if(!w) return;
   if(!SPECIAL || !SPECIAL.length){ w.textContent=prettyDate(DATE); return; }
+  /* Earliest first (v1.262.0, Asim, 28 Dec 2026). */
   var opts=[[SUNDAYKEY, prettyDate(SUNDAYKEY)]].concat(SPECIAL.map(function(x){
-    return [x.date, x.name+" \u00B7 "+shortDate(x.date)]; }));
+    return [x.date, x.name+" \u00B7 "+shortDate(x.date)]; }))
+    .sort(function(a,b){ return a[0]<b[0] ? -1 : a[0]>b[0] ? 1 : 0; });
   w.innerHTML='<select class="when-pick" id="whenPick" aria-label="Which service">'+
     opts.map(function(o){ return '<option value="'+esc(o[0])+'"'+(o[0]===DATE?' selected':'')+'>'+esc(o[1])+'</option>'; }).join("")+
     '</select>';
@@ -1642,7 +1652,10 @@ function gateStart(){
 function gateStop(){ if(gateTimer){ clearInterval(gateTimer); gateTimer=null; } }
 
 document.addEventListener("visibilitychange",function(){
-  if(document.hidden){ liveStop(); gateStop(); retryStop(); return; }
+  if(document.hidden){ viewHiddenAt=Date.now(); liveStop(); gateStop(); retryStop(); return; }
+  /* Back after ten minutes away with another date chosen: the earliest again. */
+  if(VIEW && viewHiddenAt && Date.now()-viewHiddenAt >= VIEW_AWAY_MS){ viewHiddenAt=0; viewSave(""); reloadAll(); return; }
+  viewHiddenAt=0;
   /* Never got a first answer, so there is nothing to resume — only to try
      again. Everything below assumes CLOSED means something, and
      on this path it has never been set. */

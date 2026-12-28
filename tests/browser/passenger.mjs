@@ -509,16 +509,18 @@ if (want("P19")) {
   const me = await passenger({ specials: [SP] });
   await me.pg.evaluate(() => { const b = document.getElementById("alertAskNot"); if (b) b.click(); });
   const opts = await me.pg.$$eval("#whenPick option", (l) => l.map((o) => o.textContent));
+  const vals = await me.pg.$$eval("#whenPick option", (l) => l.map((o) => o.value));
   await me.shot("P19-date-line-choice");
   await me.pg.selectOption("#whenPick", SP.date);
   await me.pg.waitForTimeout(1200);
   const asked = me.asked.some((q) => q.indexOf("date=" + SP.date) !== -1);
   const chosen = await me.pg.$eval("#whenPick", (s) => s.value).catch(() => "");
-  const kept = await me.pg.evaluate(() => sessionStorage.getItem("mb_view"));
+  const kept = await me.pg.evaluate(() => { try { return JSON.parse(sessionStorage.getItem("mb_view")).v; } catch (e) { return ""; } });
   await me.shot("P19-crossover-chosen");
   check("P19", "a special service: the date line offers it beside the Sunday, and choosing it loads that date",
-        opts.length === 2 && /^Crossover · Thu 31 Dec$/.test(opts[1]) && asked && chosen === SP.date && kept === SP.date && !me.errs.length,
-        JSON.stringify({ opts, asked, chosen, kept, errs: me.errs }));
+        opts.length === 2 && opts.some((o) => /^Crossover · Thu 31 Dec$/.test(o)) && vals.join() === vals.slice().sort().join() &&
+        asked && chosen === SP.date && kept === SP.date && !me.errs.length,
+        JSON.stringify({ opts, vals, asked, chosen, kept, errs: me.errs }));
   await me.ctx.close();
 }
 
