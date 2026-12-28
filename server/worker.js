@@ -24,7 +24,7 @@
    which backend served a page without opening anything.
    ========================================================================== */
 
-const SCRIPT_VERSION = "w2.179.0";
+const SCRIPT_VERSION = "w2.180.0";
 
 /* THE SHEET'S OWN VERSION, so both apps can print all three numbers on one
    line and nobody has to open the spreadsheet to find the third.
@@ -6121,7 +6121,7 @@ async function parkedWordsFor(env, driver, kind) {
   if (!owed.length) return null;
   /* Only that it has not come in (Asim, 18 Oct 2026). Trip ended carries
      the reminder itself. */
-  return { ok: true, tag: "parkask", url: "./", title: ALERT_MARK + "Parked mileage not received",
+  return { ok: true, tag: "parkask", url: "./", title: "Parked mileage not received",
            body: andList(owed) + "." };
 }
 
@@ -6612,6 +6612,8 @@ async function sweeps(env) {
   try { await wakeCancelled(env); } catch (e) {}
   try { await wakeDrivers(env); } catch (e) {}
   try { await wakeWednesdayDuty(env); } catch (e) {}
+  try { await wakeSpecialDuty(env); } catch (e) {}
+  try { await wakeNobodyBooked(env); } catch (e) {}
   try { await closeFinishedRuns(env); } catch (e) {}
   try { await wakeRunEnded(env); } catch (e) {}
   try { await wakeChurchAsk(env); } catch (e) {}
@@ -7307,7 +7309,11 @@ async function wakeNotLeft(env) {
        route, plain facts, never urgent-red. The driver, if a coordinator, is
        left out: their own "Time to set off" and "has not gone out" stand. */
     const driver = (state && state.driver) || rotaDriverFor(rotaRow, route);
+    /* On a special service's night (w2.180.0, week audit 28 Dec 2026) the
+       alert opens that night's page, not the coming Sunday's. */
+    const spNight = specialFor(key);
     await trail(env, { once: "p|late|" + key + "|" + route, plain: true, kind: "late",
+                       go: spNight ? "special/" + spNight.id : "",
                        title: route + ": Not started yet",
                        body: lateBody(notLeftDue(all, key, route, now), driver, r),
                        not: driver ? [driver] : [] });
@@ -8216,6 +8222,93 @@ async function wakeWednesdayDuty(env) {
   return r.pushed.length + r.mailed.length;
 }
 
+/* A SPECIAL SERVICE'S DRIVERS (w2.180.0, week audit 28 Dec 2026, Asim:
+   "do all"). Two things a Sunday has and a special did not:
+   - No driver named on a route that runs: every coordinator is told
+     "<name>: North needs a driver", once at 12:00 the day before and once at
+     12:00 on the day (as Sunday's "North needs a driver" on Wednesday).
+   - A named driver hears once when named and nothing on the day: from
+     bookings closing, for 90 minutes and on the night's day only, each named
+     driver is told once "You are driving tonight", route, time leaving
+     Church and how many are booked. No check or set-off nudges: the night is
+     a Bus used (Asim, 27 Dec). */
+const SP_NEED_FROM = 12 * 60, SP_NEED_TO = 14 * 60;
+async function routeBooked(env, key, route, stops) {
+  const counts = bookingCounts(await liveBookings(env, key));
+  return stopsOnRoute(stops, route).reduce((n, s) => n + (Number(counts[s.id]) || 0), 0);
+}
+async function wakeSpecialDuty(env) {
+  const now = Date.now();
+  const p = londonParts(new Date(now));
+  const mins = p.hh * 60 + p.mi;
+  const today = londonKey(new Date(now));
+  let n = 0;
+  for (const sp of specialsOpen()) {
+    if (String(sp.status || "") === "Cancelled/declined") continue;
+    const name = String(sp.name || "");
+    let row = null;
+    try { row = await getRotaRow(env, sp.key); } catch (e) { row = null; }
+    const all = await nightStops(env, sp);
+    const routes = routeNames(pickupsAndArrivals(all)).filter((rt) => !routeCancelled(row, rt));
+    const which = today === sp.key ? 2 : today === shiftDays(sp.key, -1) ? 1 : 0;
+    if (which && mins >= SP_NEED_FROM && mins < SP_NEED_TO) {
+      for (const rt of routes) {
+        const who = rt === "North" ? sp.north : rt === "South" ? sp.south : rotaDriverFor(row, rt);
+        if (String(who || "").trim()) continue;
+        n += await trail(env, { once: "p|spneed|" + sp.key + "|" + rt + "|" + which, plain: true, kind: "request",
+                                go: "special/" + sp.id, title: name + ": " + rt + " needs a driver",
+                                body: shortDay(sp.key) + "." });
+      }
+    }
+    const close = specialCloseAt(sp);
+    if (!close || today !== sp.key || now < close.getTime() || now - close.getTime() >= SP_TONIGHT_MS) continue;
+    const list = [];
+    for (const rt of routes) {
+      const who = String((rt === "North" ? sp.north : rt === "South" ? sp.south : rotaDriverFor(row, rt)) || "").trim();
+      if (!who) continue;
+      const mark = "spduty|" + sp.key + "|" + rt;
+      const once = await env.DB.prepare("INSERT OR IGNORE INTO settings (k, v) VALUES (?, ?)")
+        .bind(mark, JSON.stringify({ at: now, who: who })).run();
+      if (once && once.meta && typeof once.meta.changes === "number" && once.meta.changes === 0) continue;
+      const dep = all.find((x) => x.route === rt && x.depart) || null;
+      const booked = await routeBooked(env, sp.key, rt, all);
+      list.push({ name: who, mark, title: "You are driving tonight",
+                  body: rt + "." + (dep && dep.time ? " Leave Church " + dep.time + "." : "") +
+                        (booked ? " " + booked + " booked." : " Nobody booked.") });
+    }
+    if (!list.length) continue;
+    let r;
+    try { r = await tellDriversEach(env, { name: "" }, list, "sptonight", false, true); }
+    catch (e) { for (const x of list) await onceUndo(env, x.mark); throw e; }
+    n += r.pushed.length + r.mailed.length;
+  }
+  return n;
+}
+
+/* NOBODY BOOKED ON A ROUTE (w2.180.0, week audit 28 Dec 2026). Once
+   bookings close on a Sunday (06:00), every coordinator is told, once per
+   route that runs, "North: nobody booked". The driver's 07:00 line says
+   "Nobody booked." too. */
+async function wakeNobodyBooked(env) {
+  const p = londonParts(new Date());
+  const mins = p.hh * 60 + p.mi;
+  if (p.dow !== 0 || mins < 6 * 60 || mins >= 7 * 60) return 0;
+  const key = runSunday();
+  if (!bookingsClosed(key)) return 0;
+  let row = null;
+  try { row = await getRotaRow(env, key); } catch (e) { return 0; }
+  if (!row) return 0;
+  const raw = await getStops(env, key, { noSplit: true });
+  let n = 0;
+  for (const rt of routeNames(pickupsAndArrivals(raw))) {
+    if (routeCancelled(row, rt)) continue;
+    if (await routeBooked(env, key, rt, raw)) continue;
+    n += await trail(env, { once: "p|nobody|" + key + "|" + rt, plain: true, kind: "bookings",
+                            go: "sunday/" + key, title: rt + ": nobody booked", body: shortDay(key) + "." });
+  }
+  return n;
+}
+
 /* WHICH ROUTE HE IS ON TODAY, asked of the record and never of the
    subscription.
 
@@ -8356,7 +8449,7 @@ function seatWords(seat) {
     if (cut && cut - Date.now() <= 24 * 3600000) {
       const today = londonParts(new Date()).dow === BOOKING_CUTOFF_DAY;
       return { ok: true, tag: "book", url: "./",
-               title: "Last chance to book for Sunday",
+               title: "Book your seat(s) for Sunday",
                body: "Bookings close at " + cutoffClock() + " " +
                      (today ? "today" : "tomorrow") + "." };
     }
@@ -9614,7 +9707,9 @@ async function pushWhat(env, endpoint, opts) {
            It shortens on its own when the spreadsheet has no Depart row for
            the route, and the short form is still a sentence. */
         /* "Two trips." on a split route (w2.135.0, Asim, 19 Dec 2026). */
-        let two = false, t2w = "";
+        let two = false, t2w = "", nobody = false;
+        /* Nobody booked on his route (w2.180.0, week audit 28 Dec 2026). */
+        try { nobody = bookingsClosed(key) && !(await routeBooked(env, key, route, await getStops(env, key, { noSplit: true }))); } catch (e) {}
         try {
           const rec = await splitActive(env, key, route);
           two = !!rec;
@@ -9631,7 +9726,7 @@ async function pushWhat(env, endpoint, opts) {
         } catch (e) {}
         return { ok: true, tag: "duty", url: "./#stops",
                  title: "You are driving today",
-                 body: route + "." + (two ? " Two trips." + t2w : "") + (ck && ck.check ? " Vehicle check " + ck.check + "." : "") +
+                 body: route + "." + (nobody ? " Nobody booked." : "") + (two ? " Two trips." + t2w : "") + (ck && ck.check ? " Vehicle check " + ck.check + "." : "") +
                        (when ? " Depart " + when + "." : "") };
       }
 
@@ -15766,7 +15861,7 @@ async function planTellDrivers(env, me, names) {
    Church) opens Stops and bookings. */
 function tellDriverGo(tag, title) {
   if (tag === "plan") return title === PLAN_TELL.title ? "rota" : "stops";
-  if (["split", "trip2", "move", "moveback"].indexOf(tag) !== -1) return "stops";
+  if (["split", "trip2", "move", "moveback", "sptonight"].indexOf(tag) !== -1) return "stops";
   return "rota";   /* wedduty, sheet (duty changed, now driving, request decided), Bus changed */
 }
 

@@ -174,7 +174,7 @@ export default async function (root) {
 
   s.test("and inside the last day it is a deadline, not a fact about Sundays", async (a) => {
     const d = await day(null);
-    a.has(d["05:50 ten to the cutoff"].title, "Last chance");
+    a.eq(d["05:50 ten to the cutoff"].title, "Book your seat(s) for Sunday");  /* calm, week audit 28 Dec 2026 */
     a.has(d["05:50 ten to the cutoff"].body, "today", "the cutoff is today by then");
     /* Closed at 06:00 (w2.128.0): by the morning message it is next week's. */
     a.hasnt(d["07:45 morning message"].title, "Last chance");
@@ -320,7 +320,8 @@ export default async function (root) {
     }
     for (const h of ["07:00", "08:00 duty window"]) {
       a.has(d[h].title, "driving today", h + ": " + d[h].title);
-      a.eq(d[h].body, "North. Vehicle check 09:32. Depart 09:52.", h);
+      /* Nobody is booked in this fixture: said so from w2.180.0. */
+      a.eq(d[h].body, "North. Nobody booked. Vehicle check 09:32. Depart 09:52.", h);
     }
     /* From w2.60.0 the check comes first once its time has passed. */
     a.eq(d["09:45"].title, "Vehicle check not started");
