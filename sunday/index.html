@@ -19,7 +19,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="Church Bus">
-<!-- BUILD v1.269.0 · keep in step with CACHE in sw.js and APP_VERSION in the
+<!-- BUILD v1.270.0 · keep in step with CACHE in sw.js and APP_VERSION in the
      driver app. Up here so a raw fetch of this file answers "which copy is
      live?" without running a line of it. -->
 <title>Church Bus · RCCG Dominion Assembly Liverpool</title>
@@ -830,7 +830,7 @@ button,.btn,a{-webkit-tap-highlight-color:transparent}
    Bump alongside CACHE in sw.js and APP_VERSION in the driver app. All three
    are one number. It is also in a comment in the head of this file, so it can
    be read from the raw source without running anything. */
-var PAGE_VERSION = "v1.269.0";
+var PAGE_VERSION = "v1.270.0";
 
 /* THE OTHER TWO NUMBERS, so all three read at one glance and nobody has to
    open the spreadsheet to find the third.
@@ -3059,7 +3059,7 @@ function paint(){
             '<button type="button" class="step" id="seatsUp"'+
               (n>=12?' disabled':'')+' aria-label="One more">+</button>'+
           '</div>'+
-          (HOMEASK ? '<h2 style="margin-top:16px">Bus home too?</h2>'+
+          (HOMEASK ? '<h2 style="margin-top:16px">Drop-off too?</h2>'+
             '<div class="cancel-row home-row">'+
               '<button type="button" class="btn home-pick'+(home===true?' on':'')+'" id="homeYes" aria-pressed="'+(home===true)+'">Yes</button>'+
               '<button type="button" class="btn home-pick'+(home===false?' on':'')+'" id="homeNo" aria-pressed="'+(home===false)+'">No</button>'+
@@ -3521,7 +3521,7 @@ function paintBar(){
   /* Named before Confirm is mentioned. A disabled button with no reason
      beside it is the thing that sent people scrolling. */
   if(chosen && !seats)  say.textContent = "How many of you?";
-  else if(chosen && HOMEASK && home===null) say.textContent = "Bus home too?";
+  else if(chosen && HOMEASK && home===null) say.textContent = "Drop-off too?";
   else if(d && chosen)  say.textContent = booked ? "Changed, not saved." : "Not saved yet.";
   /* The way out, said plainly. A stop that has quietly stopped responding
      with nothing to explain it is worse than one that never moved. */

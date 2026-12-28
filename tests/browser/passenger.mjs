@@ -546,7 +546,7 @@ if (want("P20")) {
   await me.pg.click("#save"); await me.pg.waitForTimeout(800);
   const sent = me.asked.filter((q) => q.indexOf("POST ") === 0 && q.indexOf('"booking"') !== -1).pop() || "";
   check("P20", "Bus home too? on a special service: unanswered until tapped, Confirm waits, the answer is sent; not on a Sunday",
-        !onSunday && waits && say === "Bus home too?" && live && /"home":true/.test(sent) && /"date":"2026-12-31"/.test(sent) && !me.errs.length,
+        !onSunday && waits && say === "Drop-off too?" && live && /"home":true/.test(sent) && /"date":"2026-12-31"/.test(sent) && !me.errs.length,
         JSON.stringify({ onSunday: !!onSunday, waits, say, live, sent, errs: me.errs }));
   await me.ctx.close();
 }

@@ -24,7 +24,7 @@
    which backend served a page without opening anything.
    ========================================================================== */
 
-const SCRIPT_VERSION = "w2.189.0";
+const SCRIPT_VERSION = "w2.190.0";
 
 /* THE SHEET'S OWN VERSION, so both apps can print all three numbers on one
    line and nobody has to open the spreadsheet to find the third.
@@ -2041,7 +2041,7 @@ const runSunday = () => sundayKeyOf(new Date());
 function specialRunning(t) {
   const at = t || new Date().getTime();
   return specialList().find((s) => s && s.key && at >= (Number(s.openAt) || 0) &&
-    at >= londonMoment(s.key, "12:00").getTime() && !specialOver(s, at)) || null;
+    at >= specialStart(s).getTime() && !specialOver(s, at)) || null;
 }
 const runDay = () => { const s = specialRunning(); return s ? s.key : runSunday(); };
 /* Today is a run day: a Sunday, or a special service's night. */
@@ -2748,7 +2748,31 @@ async function loadSpecials(env) {
 function specialList() { return SPECIALS || SPECIAL_DEFAULT; }
 /* Everything ends at 00:00 (w2.171.0, Asim, 27 Dec 2026: "since we don't
    know when the drop-offs will happen and when they will end"). */
-function specialEnd(s) { return londonMoment(shiftDays(s.key, 1), "00:00"); }
+function specialEnd(s) {
+  /* ITS OWN END (w2.190.0, Asim, 28 Dec 2026: a Tarry night runs 21:00 to
+     01:00). "Service ends" on its page; at or before its Church time it is
+     the next day. None saved: 00:00, as before. */
+  const e = /^\d{2}:\d{2}$/.test(String((s && s.ends) || "")) ? String(s.ends) : "";
+  if (e) {
+    const next = hhmmMin(e) <= hhmmMin(s.church || "00:00");
+    return londonMoment(next ? shiftDays(s.key, 1) : s.key, e);
+  }
+  return londonMoment(shiftDays(s.key, 1), "00:00");
+}
+/* When its day starts for the runs (w2.190.0): 12:00, or four hours before
+   its Church time when that is earlier (a morning event). */
+function specialStart(s) {
+  const noon = londonMoment(s.key, "12:00");
+  const m = hhmmMin(s.church);
+  if (isNaN(m) || m - 240 >= 720) return noon;
+  return londonMoment(s.key, minHHMM(Math.max(0, m - 240)));
+}
+/* "today" for a daytime event, "tonight" for one at Church from 17:00. */
+function spDayWord(key) {
+  const s = specialList().find((x) => x && x.key === key);
+  const m = s ? hhmmMin(s.church) : NaN;
+  return !isNaN(m) && m < 17 * 60 ? "today" : "tonight";
+}
 /* The night's stops and times (w2.172.0, audit 27 Dec 2026): the Bus Stops
    tab as it stands, with no Sunday's moves, splits or plan laid over it. */
 async function nightStops(env, sp) {
@@ -7371,7 +7395,7 @@ async function specialOffWords(env, sub, key, route) {
   const st = mine ? (await getStops(env, key)).find((x) => String(x.id) === String(mine.stopId)) || null : null;
   const itsToday = londonKey(new Date()) === key;
   return { ok: true, tag: "bus", url: "./",
-           title: "No bus to " + String((st && st.stop) || (mine && mine.stop) || "your stop") + (itsToday ? " tonight" : " on " + shortDay(key)),
+           title: "No bus to " + String((st && st.stop) || (mine && mine.stop) || "your stop") + (itsToday ? " " + spDayWord(key) : " on " + shortDay(key)),
            body: "The " + String(route || (st && baseRoute(st.route)) || "") + " bus is not running for " + String(sp.name || "") + "." };
 }
 
@@ -7912,7 +7936,7 @@ async function wakeSpecialPassengers(env) {
                          body: String(sp.name || "") + ", " + shortDay(sp.key) + ". Book your seat: " + trailPhones(r, "passenger") + "." });
       continue;
     }
-    const from = Math.max(close.getTime(), londonMoment(sp.key, "12:00").getTime());
+    const from = Math.max(close.getTime(), specialStart(sp).getTime());
     if (now < from || now - from >= SP_TONIGHT_MS || today !== sp.key) continue;
     const once = await env.DB.prepare("INSERT OR IGNORE INTO settings (k, v) VALUES (?, ?)")
       .bind("sptonight|" + sp.key, JSON.stringify({ at: now })).run();
@@ -7930,7 +7954,7 @@ async function wakeSpecialPassengers(env) {
       n += r;
       words.push(route + ": " + trailPhones(r, "passenger") + ".");
     }
-    if (words.length) await trail(env, { once: "p|morn|" + sp.key, title: "Your bus tonight", body: words.join(" ") });
+    if (words.length) await trail(env, { once: "p|morn|" + sp.key, title: "Your bus " + spDayWord(sp.key), body: words.join(" ") });
   }
   return n;
 }
@@ -8503,7 +8527,7 @@ async function wakeSpecialDuty(env) {
       if (once && once.meta && typeof once.meta.changes === "number" && once.meta.changes === 0) continue;
       const dep = all.find((x) => x.route === rt && x.depart) || null;
       const booked = await routeBooked(env, sp.key, rt, all);
-      list.push({ name: who, mark, title: "You are driving tonight",
+      list.push({ name: who, mark, title: "You are driving " + spDayWord(sp.key),
                   body: rt + "." + (dep && dep.time ? " Depart " + dep.time + "." : "") +
                         (booked ? " " + booked + " booked." : " Nobody booked.") });
     }
@@ -9297,7 +9321,7 @@ function sentTitle(tag, driver, where) {
   const pre = (t) => (route ? route + ": " : "") + t;
   if (k === "off") {
     const sp = specialFor(p[1] || "");
-    if (sp) return pre(p[1] === londonKey(new Date()) ? "No bus tonight" : "No bus for " + String(sp.name || ""));
+    if (sp) return pre(p[1] === londonKey(new Date()) ? "No bus " + spDayWord(p[1]) : "No bus for " + String(sp.name || ""));
     return pre(p[1] === londonKey(new Date()) ? "No bus today" : "No bus on Sunday");
   }
   if (k === "late") return pre("No word yet that the bus has left Church");
@@ -9307,7 +9331,7 @@ function sentTitle(tag, driver, where) {
   if (k === "past") return pre("The bus has gone past");
   if (k === "empty") return pre("Nobody there");
   if (k === "fix") return pre("Corrected after an Undo");
-  if (k === "morn") return pre(isSundayKey(p[1] || "") || !p[1] ? "Your bus today" : "Your bus tonight");
+  if (k === "morn") return pre(isSundayKey(p[1] || "") || !p[1] ? "Your bus today" : "Your bus " + spDayWord(p[1]));
   if (k === "plan") return pre("New time today");
   if (k === "book") return "Book your seat(s) for Sunday";
   if (k === "spbook") {
@@ -10166,7 +10190,7 @@ async function pushWhat(env, endpoint, opts) {
      o'clock. */
   if (p.scheduled) {
     return { ok: true, tag: "bus", url: "./",
-             title: (isSundayKey(String(p.date || runDay())) ? "Your bus today at " : "Your bus tonight at ") + p.scheduled,
+             title: (isSundayKey(String(p.date || runDay())) ? "Your bus today at " : "Your bus " + spDayWord(String(p.date || runDay())) + " at ") + p.scheduled,
              body: stop + ". Be at your stop a few minutes early." };
   }
 
@@ -10635,7 +10659,9 @@ function specialsForDrivers(now) {
   const t = (now || new Date()).getTime();
   /* Kept a day past its end (w2.171.0), for Record Bus used the night after (w2.172.0). */
   return specialList().filter((s) => s && s.key && !specialOver(s, t - 86400000))
-    .map((s) => ({ date: s.key, name: s.name, church: s.church, north: s.north || "", south: s.south || "", check: !!s.check }));
+    .map((s) => ({ date: s.key, name: s.name, church: s.church, north: s.north || "", south: s.south || "", check: !!s.check,
+                   /* Its own day, in ms (w2.190.0): the Driver App's run day and list. */
+                   from: specialStart(s).getTime(), end: specialEnd(s).getTime() }));
 }
 async function handleSpecialPeople(env, body) {
   const name = String((body && body.driver) || "").trim();
@@ -16752,7 +16778,7 @@ function specialView(sp, now) {
   const shut = specialCloseAt(sp);
   return { id: sp.id, name: sp.name, date: sp.key, church: sp.church, closeDate: sp.closeDate || sp.key, close: sp.close,
            openAt: Number(sp.openAt) || 0, open: open, closed: !!(shut && t > shut.getTime()),
-           north: sp.north || "", south: sp.south || "", status: String(sp.status || ""), check: !!sp.check, stops: (sp.stops || []).slice() };
+           north: sp.north || "", south: sp.south || "", status: String(sp.status || ""), check: !!sp.check, ends: String(sp.ends || ""), stops: (sp.stops || []).slice() };
 }
 async function specialsForCoord(env) {
   const t = Date.now();
@@ -16763,7 +16789,8 @@ async function specialsForCoord(env) {
        the bus home may still be out at 00:00. Over: no bookings or changes,
        its runs under Run record. */
     const over = specialOver(sp, t);
-    const keepTo = londonMoment(shiftDays(sp.key, 1), "06:00");
+    /* Six hours after it ends (w2.190.0); 06:00 for one ending at 00:00. */
+    const keepTo = new Date(specialEnd(sp).getTime() + 6 * 3600000);
     if (over && (!keepTo || t >= keepTo.getTime())) continue;
     const v = specialView(sp);
     if (over) { v.over = true; v.open = false; }
@@ -16849,8 +16876,12 @@ async function actSpecial(env, me, act) {
     /* Vehicle check needed (w2.178.0, Asim, 28 Dec 2026): unticked by
        default, as a special service is a Bus used; ticked for a journey. */
     const check = act.check === true || act.check === "1" || act.check === "true";
+    /* Service ends (w2.190.0): optional; at or before the Church time = next day. */
+    const ends = act.ends === undefined ? String((had && had.ends) || "") : hhmm(act.ends);
+    if (act.ends && !ends) return { ok: false, error: "Type when the service ends, e.g. 01:00." };
+    if (ends && hhmmMin(ends) === hhmmMin(church)) return { ok: false, error: "The service must end after the time at Church." };
     const rec = Object.assign(had || { id: "sp" + t.toString(36), stops: [] },
-      { name, key, church, closeDate, close, openAt, north, south, check, by: me.name, at: t });
+      { name, key, church, closeDate, close, openAt, north, south, check, ends, by: me.name, at: t });
     if (!had) list.push(rec);
     const when = openAt ? "Bookings open " + shortDay(londonKey(new Date(openAt))) + " " + londonHHMM(new Date(openAt)) : "Bookings open now";
     const r = put(name + ", " + shortDay(key) + ", at Church " + church + ". " + when + ", close " +
