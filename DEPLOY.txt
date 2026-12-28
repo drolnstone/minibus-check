@@ -1,24 +1,23 @@
 MINIBUS
 =======
-  pages v1.257.0 · server w2.176.0 · sheet v1.169.0
+  pages v1.258.0 · server w2.177.0 · sheet v1.170.0
 
-YOU ARE ON   pages v1.256.0 · server w2.175.0 · sheet v1.169.0
+YOU ARE ON   pages v1.257.0 · server w2.176.0 · sheet v1.169.0
 MERGING      takes you to the line above. Nothing to run by hand.
 
-WHAT CHANGES (27 Dec 2026, audit of PRs 278-281)
-  Coordinator App: a special service's page has Both running, North
-  off, South off and All off under its routes, one confirm each, as a
-  Sunday's. Its card and page say "Called off" on a route that is off.
-  Server: everyone booked on a route called off is told once ("No bus
-  to <stop> on Thu 31 Dec", or "tonight" on the night); its named
-  driver is told "Not running: Crossover" ("You are driving" if it runs
-  again); coordinators get the change. No "Your bus tonight" on an off
-  route, no booking reminders when both are off, no new seats on an off
-  route. A route cannot be called off once its run has started.
-  Thursday 12:00 booking reminder reads "Book your seat(s) for
-  Crossover" (it read "Last chance to book for Crossover").
+WHAT CHANGES (28 Dec 2026, rest of the audit of PRs 278-281)
+  Driver App: on a special service's night Start trip asks for no
+  vehicle check and the run is not filed as Unchecked (Asim: no
+  inspection on Thursday, a Bus used). A stopped bus or expired MOT or
+  insurance still refuses.
+  Server: "Record Bus used" at 00:00 goes by email to a driver with no
+  Driver App alerts.
+  Coordinator App: the Crossover card and page stay until 06:00 the
+  morning after, marked over, with Run record; no bookings or changes.
+  Sheet: the night's run report lists a stop added for that night alone
+  that was booked and never marked.
+  Tests: Coordinator App checks C1, C35 and C66 no longer depend on the
+  hour on a Sunday.
 
 CHECK AFTER MERGING
-  A. Coordinator App, Crossover card: the four buttons under North and
-     South. Leave it on Both running.
-  B. App info: pages v1.257.0 · server w2.176.0.
+  A. App info: pages v1.258.0 · server w2.177.0 · sheet v1.170.0.

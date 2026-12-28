@@ -24,7 +24,7 @@
    which backend served a page without opening anything.
    ========================================================================== */
 
-const SCRIPT_VERSION = "w2.176.0";
+const SCRIPT_VERSION = "w2.177.0";
 
 /* THE SHEET'S OWN VERSION, so both apps can print all three numbers on one
    line and nobody has to open the spreadsheet to find the third.
@@ -1614,7 +1614,9 @@ async function dayPlanFor(env, sundayIn) {
   for (const rt of Object.keys(day)) if (splitOn(day[rt])) splits[rt] = (day[rt].t2 || []).slice();
   /* A special service's night (w2.172.0): its name, for the run report. */
   const sp = specialList().find((x) => x && x.key === key) || null;
-  return { ok: true, sunday: key, moves, splits, special: sp ? String(sp.name || "") : "" };
+  /* Its own stops (w2.177.0), so the report lists one booked and never marked. */
+  const nightOnly = sp ? (sp.stops || []).map((x) => ({ id: x.id, route: x.route, stop: x.stop, after: x.after || "" })) : [];
+  return { ok: true, sunday: key, moves, splits, special: sp ? String(sp.name || "") : "", nightStops: nightOnly };
 }
 
 /* For the run report: each asked-for run's counts, and from when they
@@ -6066,8 +6068,18 @@ async function wakeUsedAsk(env) {
     let r = 0;
     try { r = await wake(env, subs, "usedask|" + sp.key + "|" + reg); } catch (e) { r = 0; }
     n += r;
+    /* No Driver App alerts: an email, as other driver alerts (w2.177.0,
+       audit of PRs 278-281, Asim: yes). */
+    let mailed = false;
+    if (!r) {
+      try {
+        const msg = coordAlertOf({ id: "usedask-" + sp.key + "-" + reg.replace(/[^A-Z0-9]/g, ""), kind: "change",
+                                   title: "Record Bus used", body: reg + ", " + String(sp.name || "") + " " + shortDay(sp.key) + "." });
+        if (msg) { await contactMail(env, { name: "Minibus" }, msg, [t.driver]); mailed = true; }
+      } catch (e) {}
+    }
     await trail(env, { once: "d|usedask|" + sp.key + "|" + reg, title: reg + ": Record Bus used",
-                       body: String(sp.name || "") + ", " + shortDay(sp.key) + ". To " + t.driver + ": " + trailPhones(r) + ".",
+                       body: String(sp.name || "") + ", " + shortDay(sp.key) + ". To " + t.driver + ": " + (mailed ? "by email" : trailPhones(r)) + ".",
                        not: [t.driver] });
   }
   return n;
@@ -16401,8 +16413,15 @@ async function specialsForCoord(env) {
   const t = Date.now();
   const out = [];
   for (const sp of specialList()) {
-    if (!sp || !sp.key || specialOver(sp, t)) continue;
+    if (!sp || !sp.key) continue;
+    /* Kept until 06:00 the morning after (w2.177.0, audit of PRs 278-281):
+       the bus home may still be out at 00:00. Over: no bookings or changes,
+       its runs under Run record. */
+    const over = specialOver(sp, t);
+    const keepTo = londonMoment(shiftDays(sp.key, 1), "06:00");
+    if (over && (!keepTo || t >= keepTo.getTime())) continue;
     const v = specialView(sp);
+    if (over) { v.over = true; v.open = false; }
     v.booked = await specialSeats(env, sp.key);
     /* Each night stop's time as passengers see it, worked out when none was typed. */
     try {
