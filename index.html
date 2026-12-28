@@ -1953,7 +1953,7 @@ var QKEY = "fleet.queue.v1";
    whoever is debugging off after the wrong thing entirely. If these three
    ever disagree again, the highest one is the truth and the others were
    forgotten. */
-var APP_VERSION = "v1.274.0";
+var APP_VERSION = "v1.275.0";
 /* How often an open screen asks the live server again (v1.201.0, Asim
    6 Dec 2026: every app as live as it can be). */
 var POLL_LIVE_MS = 5000;
@@ -6238,6 +6238,13 @@ function tripFlush(){
       tripPaintWait();
       return;
     }
+    /* Called off before this start reached the server (v1.275.0). */
+    if(out && out.error==="called off"){
+      tripLetGo(runId, rt+" is called off.");
+      tripPaint();
+      tripPaintWait();
+      return;
+    }
     /* No key for this name yet (v1.123.0). Kept, all of it, and sent once
        his PIN has been keyed with signal: the gate shuts to ask for it. */
     if(out && out.error==="pin"){
@@ -6623,9 +6630,21 @@ function tripOpenBy(route){
    no bus out yet, and the man rostered North would find himself one stray tap
    away from starting South in his own name. Cover is a separate, deliberate
    act, drawn as its own thing and confirmed before it happens. */
+/* A route called off for the run on this phone (v1.275.0): a special's
+   own North off / South off, or the Sunday's, as the duty card has it. */
+function tripRouteOff(route){
+  var sp=spRunning();
+  if(sp){
+    var s=String(sp.status||"").toLowerCase();
+    return s==="cancelled/declined" || s===String(route||"").toLowerCase()+" cancelled";
+  }
+  var d=dutyHeld();
+  return !!(d && d.off && d.route===route && d.sunday===rotaKey(new Date()));
+}
 function tripMayCover(route){
   var me=(st.driver||"").trim();
   if(!me) return false;
+  if(tripRouteOff(route)) return false;
   if(tripRostered(me,route)) return false;    /* he is not covering, he is on */
   /* On the rota for the OTHER route today. Without this, from half nine every
      rostered driver looking at the other tab was invited to cover it, a
@@ -9865,6 +9884,12 @@ function tripHeaderHtml(route,mayTap,onThis,queued,view){
       if(mot.only) return tripStripEnd(h+mot.h);
       h+=mot.h;
     }
+    /* CALLED OFF (v1.275.0, audit PR 1-301, Asim: yes): no Start trip on a
+       route the coordinators have called off, on a Sunday or a special. */
+    if(mayTap && tripRouteOff(route)){
+      h+='<p class="trip-note"><b>'+esc(route)+' is called off.</b></p>';
+      return tripStripEnd(h);
+    }
     if(mayTap){
       /* The PIN used to be drawn here, above the buttons, because underneath
          them it was below the fold and a driver met a dead Start trip with no
@@ -10781,13 +10806,15 @@ function mySpecial(){
   if(!st || !st.driver || !st.driver.trim()) return null;
   var now = new Date(), today = rotaKey(now);
   var y = new Date(now.getTime()); y.setDate(y.getDate()-1); var yest = rotaKey(y);
-  /* The night before, until Bus used is saved or 06:00 (v1.268.0, Asim, 28 Dec
-     2026): the bus home goes after midnight, with who is going home. */
+  /* The night before, until 06:00 (v1.268.0, Asim, 28 Dec 2026): the bus
+     home goes after midnight, with who is going home. Kept whether or not
+     Bus used is saved (v1.275.0, audit PR 1-301, Asim: yes): a driver who
+     saved it at 00:00 as asked lost the list as the drop-off started. */
   var t = now.getTime();
   var held = function(x){
-    /* Its own end from the server (v1.270.0): until it ends, then six hours or Bus used. */
-    if(x.end) return t < x.end || (t < x.end + 6*3600000 && !spUsedSaved(x.date));
-    return x.date === yest && now.getHours() < 6 && !spUsedSaved(yest);
+    /* Its own end from the server (v1.270.0): until it ends, then six hours. */
+    if(x.end) return t < x.end + 6*3600000;
+    return x.date === yest && now.getHours() < 6;
   };
   return (SPECIALS_D||[]).filter(function(x){ return x && (x.date >= today || held(x)) && (sameName(x.north, st.driver) || sameName(x.south, st.driver)); })
     .sort(function(a,b){ return a.date<b.date ? -1 : a.date>b.date ? 1 : 0; })[0] || null;
@@ -10813,7 +10840,9 @@ function spHubPrimary(){
     var last=(SPECIALS_D||[]).filter(function(x){ return mine(x) && x.date===yest; })[0] || null;
     return last && ranOn(last.date) && !spUsedSaved(last.date) ? "used" : "";
   }
-  if(ranOn(sp.date)) return spUsedSaved(sp.date) ? "special" : "used";
+  /* Bus used leads only from the service's end (v1.275.0, audit PR 1-301),
+     when it is asked for: until then the night's list, with the drop-off. */
+  if(ranOn(sp.date)) return spUsedSaved(sp.date) || (sp.end && Date.now() < sp.end) ? "special" : "used";
   if(trip && trip.started && !trip.ended) return "stops";
   if(sp.check && !myCheckHtml()) return "check";
   return "special";
