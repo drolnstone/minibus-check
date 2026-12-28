@@ -24,7 +24,7 @@
    which backend served a page without opening anything.
    ========================================================================== */
 
-const SCRIPT_VERSION = "w2.197.0";
+const SCRIPT_VERSION = "w2.198.0";
 
 /* THE SHEET'S OWN VERSION, so both apps can print all three numbers on one
    line and nobody has to open the spreadsheet to find the third.
@@ -4307,10 +4307,22 @@ async function tellRunDriverGone(env, key, b, byName) {
    before his line has gone (it counts the seat), not to the coordinator who
    added it, not for a stop already done or on Trip 2 (the split sweep says
    those). */
+/* WHAT CHANGED, NOT THE WHOLE BOOKING (w2.198.0, audit of PR 303, Asim:
+   "Go"). A seat added for a number already booked replaces that booking:
+   b.prev is it as it stood. Same stop: only the extra seats are told, and
+   nothing when there are none (a retried tap included). Another stop on the
+   same route: "<stop>: 2 seats, moved from <old stop>". Another route: told
+   as added here; the old route's driver hears "cancelled" if he is out. */
 async function tellRunDriverAdded(env, key, b, byName) {
   const route = baseRoute(String((b && b.route) || ""));
   const stopId = String((b && b.stopId) || "");
   if (!route || !stopId || !bookingsClosed(key)) return 0;
+  const prev = b && b.prev && Number(b.prev.seats) > 0 ? b.prev : null;
+  const prevRoute = prev ? baseRoute(String(prev.route || "")) : "";
+  const sameStop = !!prev && String(prev.stopId || "") === stopId;
+  const moved = !!prev && !sameStop && prevRoute === route;
+  const told = sameStop ? (Number(b.seats) || 0) - (Number(prev.seats) || 0) : (Number(b.seats) || 0);
+  if (told <= 0) return 0;
   const sp = specialFor(key);
   if (sp && isJourney(sp)) return 0;
   if (!sp) {
@@ -4342,9 +4354,16 @@ async function tellRunDriverAdded(env, key, b, byName) {
     for (const y of pickupsAndArrivals(all)) if (baseRoute(y.route) === route) total += Number(counts[y.id]) || 0;
   } catch (e) {}
   if (!stop) stop = stopId;
-  const msg = { title: stop + ": " + seatWord(Number(b.seats) || 0) + " added", body: route + ". " + total + " booked." };
+  let from = "";
+  if (moved) {
+    from = String(prev.stop || "") || String(prev.stopId || "");
+    try { const all = await getStops(env, key); const x = all.find((y) => y.id === String(prev.stopId)); if (x && x.stop) from = x.stop; } catch (e) {}
+  }
+  const msg = { title: stop + ": " + seatWord(told) + (moved ? ", moved from " + from : " added"),
+                body: route + ". " + total + " booked." };
   try {
-    await tellDriversEach(env, { name: byName || "" }, [Object.assign({ name: who }, msg)], "added", true, true);
+    /* Driver App, else email, as "Bus changed" (w2.198.0, audit of PR 303). */
+    await tellDriversEach(env, { name: byName || "" }, [Object.assign({ name: who }, msg)], "added", false, true);
   } catch (e) { return 0; }
   return 1;
 }
@@ -16940,6 +16959,8 @@ async function actBooking(env, me, act, actionId) {
     const again = await env.DB.prepare("SELECT id FROM bookings WHERE device=?").bind(device).first();
     const rows = await liveBookings(env, key);
     const existing = again ? { row: Number(again.id) } : (pid ? rows.find((b) => b.pid === pid) : null);
+    /* The booking as it stood, for the driver's line (w2.198.0). */
+    const before = existing ? rows.find((b) => Number(b.row) === Number(existing.row)) || null : null;
     if (existing) {
       bid = Number(existing.row);
       await env.DB.prepare(
@@ -16973,7 +16994,13 @@ async function actBooking(env, me, act, actionId) {
       } catch (e) { /* the seat is booked; this was only the alert */ }
     }
     /* The driver too, once his day's line has gone (w2.197.0, audit PR 1-302). */
-    try { await tellRunDriverAdded(env, key, { route: stop.route, stopId: stop.id, stop: stop.stop, seats: seats }, me.name); } catch (e) {}
+    const prev = before && Number(before.seats) > 0
+      ? { route: before.route, stopId: before.stopId, stop: before.stop, seats: Number(before.seats) } : null;
+    try { await tellRunDriverAdded(env, key, { route: stop.route, stopId: stop.id, stop: stop.stop, seats: seats, prev: prev }, me.name); } catch (e) {}
+    /* Moved to the other route: the old route's driver, if he is out (w2.198.0). */
+    if (prev && baseRoute(String(prev.route || "")) !== baseRoute(String(stop.route || ""))) {
+      try { await tellRunDriverGone(env, key, prev, me.name); } catch (e) {}
+    }
     const after = await liveBookings(env, key);
     const buses = await getBuses(env);
     const f = await seatsFor(env, key, stop.route, stops, buses, rotaRow, after);

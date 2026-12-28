@@ -1,0 +1,126 @@
+/* AUDIT OF PR 303. 28 December 2026. pages v1.276.0 · server w2.198.0 · sheet v1.172.0.
+
+   Asim: "Go". The driver's "seat added" line says what changed, not the whole
+   booking: extra seats only, a stop change as "moved from", nothing on a
+   retried tap; and it is emailed when no Driver App takes it. The clock is
+   fixed in every check. */
+
+import { join } from "node:path";
+import { Suite } from "../lib/t.mjs";
+import { makeDB } from "../lib/d1.mjs";
+import { loadWorker, env as makeEnv, installGlobals } from "../lib/worker.mjs";
+import { seedSunday } from "../lib/seed.mjs";
+import { atTime } from "../lib/clock.mjs";
+
+const SP = "2026-12-31";
+const SUN = "2027-01-03";
+const PIN = "1234";
+
+export default async function (root) {
+  const s = new Suite("audit PR 303: seat added says what changed, emailed if not heard");
+  const G = installGlobals();
+  const { mod: W } = await loadWorker(root);
+  const J = async (r) => JSON.parse(await r.text());
+
+  async function fresh(sun) {
+    const db = makeDB(join(root, "server", "schema.sql"));
+    const env = makeEnv(db);
+    await seedSunday(db, sun || SUN, { north: "Bro Moses", south: "Bro Tunde" });
+    await db.prepare("INSERT INTO drivers (name, role, route, ord, active, pin_hash) VALUES (?,?,?,1,1,?)")
+      .bind("Bro Asim", "Coordinator", "North", await W.pinHashOf(env, "Bro Asim", PIN)).run();
+    for (const who of ["Bro Moses", "Bro Tunde"]) {
+      await db.prepare("INSERT INTO drivers (name, role, route, ord, active, pin_hash) VALUES (?,'Driver','North',2,1,?)")
+        .bind(who, await W.pinHashOf(env, who, "4321")).run();
+      await db.prepare("INSERT INTO push_subs (endpoint, role, driver, made, app) VALUES (?, 'driver', ?, ?, 'driver')")
+        .bind("https://push.example/d/" + who, who, Date.now()).run();
+    }
+    await W.cachePut(env, "auth_rules", { roles: ["coordinator"], sameHandBothWays: true }).run();
+    return { db, env };
+  }
+  const post = (env, body) => W.default.fetch(new Request("https://worker.test/", { method: "POST",
+    body: JSON.stringify(Object.assign({ token: "minibusapp" }, body)) }), env, {}).then(J);
+  const coord = (env, body) => post(env, Object.assign({ action: "coord", who: "Bro Asim", pin: PIN }, body));
+  let n = 0;
+  const act = (env, a) => coord(env, { op: "act", act: Object.assign({ id: "a303-" + (++n) }, a) });
+  const book = (env, ref, phone, b) => post(env, { action: "booking", booking: Object.assign({ ref, phone }, b) });
+  async function passenger(env, db, ref, phone, ep) {
+    const pid = await W.passengerId(env, W.normalisePhone(phone));
+    await db.prepare("INSERT INTO push_subs (endpoint, role, ref, pid, made) VALUES (?,'passenger',?,?,?)").bind(ep, ref, pid, Date.now()).run();
+  }
+  const lastOf = (db, ep) => db._one("SELECT last FROM push_subs WHERE endpoint=?", ep).last;
+  const tripPost = async (env, who, route, tid, day, ev) => post(env, { action: "trip", key: await W.keyFor(env, who),
+    trip: { trip: tid, route, driver: who, reg: route === "North" ? "YS70 PWE" : "NH56 FWP", sunday: day,
+            events: [Object.assign({ at: Date.now() }, ev)] } });
+  async function named(env) {
+    await W.loadSpecials(env);
+    const sp = (await coord(env, { op: "load" })).specials[0];
+    await act(env, { kind: "special", op: "save", sid: sp.id, name: sp.name, date: sp.date, church: sp.church,
+                     closeDate: sp.closeDate, close: sp.close, north: "Bro Moses", south: "Bro Tunde" });
+  }
+  const box = async (env, who) => ((await W.cacheGet(env, W.coordBoxKey("https://push.example/d/" + who))) || []);
+
+  const fs = await import("node:fs");
+  const page = fs.readFileSync(join(root, "index.html"), "utf8");
+  const gs = fs.readFileSync(join(root, "Code.gs"), "utf8");
+  const added = async (env, who) => (await box(env, who)).filter((x) => /added|moved from/.test(x.title));
+  async function night() {
+    let env, db;
+    await atTime("2026-12-28T13:00:00Z", async () => { ({ db, env } = await fresh()); await named(env); });
+    return { env, db };
+  }
+
+  s.test("More seats for a number already booked: only the extra seats told", async (a) => {
+    const { env } = await night();
+    await atTime("2026-12-31T17:00:00Z", () => act(env, { kind: "booking", op: "add", sunday: SP, stopId: "N03", seats: 1, phone: "07700 900111" }));
+    await atTime("2026-12-31T19:00:00Z", () => act(env, { kind: "booking", op: "add", sunday: SP, stopId: "N03", seats: 2, phone: "07700 900111" }));
+    const m = await added(env, "Bro Moses");
+    a.eq(m.length, 1, JSON.stringify(m));
+    a.ok(/: 1 seat added$/.test(m[0].title), m[0].title);
+    a.eq(m[0].body, "North. 2 booked.");
+    await atTime("2026-12-31T19:05:00Z", () => act(env, { kind: "booking", op: "add", sunday: SP, stopId: "N03", seats: 2, phone: "07700 900111" }));
+    await atTime("2026-12-31T19:06:00Z", () => act(env, { kind: "booking", op: "add", sunday: SP, stopId: "N03", seats: 1, phone: "07700 900111" }));
+    a.eq((await added(env, "Bro Moses")).length, 1, "same or fewer seats: nothing more");
+  });
+
+  s.test("A retried tap is told once", async (a) => {
+    const { env } = await night();
+    const one = { id: "a303-retry", kind: "booking", op: "add", sunday: SP, stopId: "N01", seats: 2, phone: "07700 900112" };
+    await atTime("2026-12-31T19:00:00Z", () => act(env, one));
+    await atTime("2026-12-31T19:00:20Z", () => act(env, one));
+    const m = await added(env, "Bro Moses");
+    a.eq(m.length, 1, JSON.stringify(m));
+    a.ok(/: 2 seats added$/.test(m[0].title), m[0].title);
+  });
+
+  s.test("Moved to another stop on the route: said as moved, not added", async (a) => {
+    const { env } = await night();
+    await atTime("2026-12-31T17:00:00Z", () => act(env, { kind: "booking", op: "add", sunday: SP, stopId: "N03", seats: 1, phone: "07700 900111" }));
+    await atTime("2026-12-31T19:00:00Z", () => act(env, { kind: "booking", op: "add", sunday: SP, stopId: "N01", seats: 1, phone: "07700 900111" }));
+    const m = await added(env, "Bro Moses");
+    a.eq(m.length, 1, JSON.stringify(m));
+    a.ok(/: 1 seat, moved from .+$/.test(m[0].title) && !/added/.test(m[0].title), m[0].title);
+    a.eq(m[0].body, "North. 1 booked.");
+  });
+
+  s.test("Moved to the other route: the new route's driver told it is added", async (a) => {
+    const { env } = await night();
+    await atTime("2026-12-31T17:00:00Z", () => act(env, { kind: "booking", op: "add", sunday: SP, stopId: "N03", seats: 1, phone: "07700 900111" }));
+    await atTime("2026-12-31T19:00:00Z", () => act(env, { kind: "booking", op: "add", sunday: SP, stopId: "S02", seats: 1, phone: "07700 900111" }));
+    const m = await added(env, "Bro Tunde");
+    a.eq(m.length, 1, JSON.stringify(m));
+    a.ok(/: 1 seat added$/.test(m[0].title), m[0].title);
+    a.eq((await added(env, "Bro Moses")).length, 0, "not on the road: North not told");
+  });
+
+  s.test("No Driver App took it: emailed", async (a) => {
+    const { env, db } = await night();
+    await db.prepare("DELETE FROM push_subs WHERE driver=?").bind("Bro Moses").run();
+    await atTime("2026-12-31T19:00:00Z", () => act(env, { kind: "booking", op: "add", sunday: SP, stopId: "N01", seats: 1, phone: "07700 900112" }));
+    const mails = db._rows("SELECT body FROM coord_actions WHERE kind='mail'").map((r) => JSON.parse(r.body))
+      .filter((b) => /added/.test(b.title));
+    a.eq(mails.length, 1, JSON.stringify(mails));
+    a.eq(mails[0].names.join(","), "Bro Moses");
+  });
+
+  return s;
+}
