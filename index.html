@@ -10746,8 +10746,13 @@ function stopsViewSp(){
 function stopsDayKey(){ var sp=stopsViewSp(); return sp ? sp.date : rotaKey(rotaBaseSunday(0)); }
 function mySpecial(){
   if(!st || !st.driver || !st.driver.trim()) return null;
-  var today = rotaKey(new Date());
-  return (SPECIALS_D||[]).filter(function(x){ return x && x.date >= today && (sameName(x.north, st.driver) || sameName(x.south, st.driver)); })[0] || null;
+  var now = new Date(), today = rotaKey(now);
+  var y = new Date(now.getTime()); y.setDate(y.getDate()-1); var yest = rotaKey(y);
+  /* The night before, until Bus used is saved or 06:00 (v1.268.0, Asim, 28 Dec
+     2026): the bus home goes after midnight, with who is going home. */
+  var held = function(x){ return x.date === yest && now.getHours() < 6 && !spUsedSaved(yest); };
+  return (SPECIALS_D||[]).filter(function(x){ return x && (x.date >= today || held(x)) && (sameName(x.north, st.driver) || sameName(x.south, st.driver)); })
+    .sort(function(a,b){ return a.date<b.date ? -1 : a.date>b.date ? 1 : 0; })[0] || null;
 }
 /* Which hub button leads on a special service's day, or "" (v1.260.0). */
 function spUsedSaved(day){

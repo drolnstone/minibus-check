@@ -675,5 +675,42 @@ export default async function (root) {
     });
   });
 
+  /* Asim, 28 Dec 2026 (w2.188.0): the driver keeps the night's list until
+     06:00; Church Bus moves on once the buses are back. */
+  s.test("after the night: the driver's list until 06:00; Church Bus moves on once every route has ended", async (a) => {
+    let env, db;
+    await atTime(NOW, async () => {
+      ({ db, env } = await fresh());
+      await db.prepare("INSERT INTO drivers (name, role, route, ord, active, pin_hash) VALUES ('Bro Moses','Driver','North',2,1,?)")
+        .bind(await W.pinHashOf(env, "Bro Moses", "4321")).run();
+      await db.prepare("INSERT INTO drivers (name, role, route, ord, active, pin_hash) VALUES ('Bro Tunde','Driver','South',3,1,?)")
+        .bind(await W.pinHashOf(env, "Bro Tunde", "4321")).run();
+      const sp = (await J(await coord(env, { op: "load" }))).specials[0];
+      await act(env, { kind: "special", op: "save", sid: sp.id, name: sp.name, date: sp.date, church: sp.church,
+                       closeDate: sp.closeDate, close: sp.close, north: "Bro Moses", south: "Bro Tunde" });
+      await J(await book(env, { date: SP, stopId: "N03", seats: 2, home: true }));
+    });
+    const ask = () => W.default.fetch(new Request("https://worker.test/", { method: "POST",
+      body: JSON.stringify({ token: "minibusapp", action: "specialpeople", who: { driver: "Bro Moses", pin: "4321", date: SP } }) }), env, {}).then(J);
+    const dates = async () => { const o = await J(await get(env)); return { date: o.date, sp: (o.specials || []).map((x) => x.date) }; };
+    const run = (rt, ev, t) => W.handleTrip(env, { trip: "t" + rt, route: rt, driver: rt === "North" ? "Bro Moses" : "Bro Tunde",
+      reg: "YS70 PWE", sunday: SP, phone: "", events: [{ event: ev, at: Date.parse(t) }] });
+    await atTime("2026-12-31T20:20:00Z", () => run("North", "start", "2026-12-31T20:20:00Z"));
+    await atTime("2026-12-31T20:20:30Z", () => run("South", "start", "2026-12-31T20:20:30Z"));
+    await atTime("2026-12-31T21:30:00Z", async () => {
+      a.eq((await dates()).date, SP, "the booked bus still out: the Crossover stands");
+      await run("North", "end", "2026-12-31T21:30:00Z");
+      const d = await dates();
+      a.ok(d.date !== SP && d.sp.indexOf(SP) === -1, "the booked route back (South has nobody): next event, " + JSON.stringify(d));
+    });
+    await atTime("2027-01-01T01:30:00Z", async () => {
+      const r = await ask();
+      a.ok(r.ok && r.stops.length, "01:30: the driver still has the list, " + JSON.stringify(r).slice(0, 120));
+    });
+    await atTime("2027-01-01T06:00:30Z", async () => {
+      a.eq((await ask()).error, "not on the live server", "06:00: gone");
+    });
+  });
+
   return s;
 }
