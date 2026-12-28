@@ -1,23 +1,19 @@
 MINIBUS
 =======
-  pages v1.267.0 · server w2.187.0 · sheet v1.170.0
+  pages v1.268.0 · server w2.188.0 · sheet v1.170.0
 
-YOU ARE ON   pages v1.265.0 · server w2.184.0 · sheet v1.170.0
+YOU ARE ON   pages v1.267.0 · server w2.187.0 · sheet v1.170.0
 MERGING      takes you to the line above. Nothing to run by hand.
 
 WHAT CHANGES (28 Dec 2026)
-  1. Go to Church on a skipped stop with seats booked: coordinators get
-     one line, "North: (stop) left behind / 1 booked.", once. Not the
-     driver. Opens the day's page.
-  2. A skipped stop cancelled in Sunday Bus mid-run: the driver gets
-     "(stop): cancelled", as for any stop not yet reached.
-  3. Driver App: a skipped stop with no seats left is not asked about
-     (Continue to / Go to Church).
-  4. Sunday Bus: "Skip my stop" on a booked passenger's live panel once the
-     bus is on its way (one confirm). The stop goes to the end as a driver's
-     Skip; the driver gets "(stop): skipped / Asked from Sunday Bus."; the
-     panel says "The bus will come back / About 10:58". "Not coming" still
-     cancels the seat.
+  1. Driver App: a special service's button and its list (who is booked,
+     who is going home) stay after midnight until that driver saves Bus
+     used, or 06:00 at the latest.
+  2. Sunday Bus: on a special service's night, as on a Sunday, once every
+     route with somebody booked has ended its run (Church fence, End it,
+     or the server's close), the page moves on to the next event. Else
+     00:00 as before.
+     The coordinator's card still stays until 06:00.
 
 CHECK AFTER MERGING
-  A. App info: pages v1.267.0, server w2.187.0.
+  A. App info: pages v1.268.0, server w2.188.0.
