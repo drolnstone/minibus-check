@@ -24,7 +24,7 @@
    which backend served a page without opening anything.
    ========================================================================== */
 
-const SCRIPT_VERSION = "w2.184.0";
+const SCRIPT_VERSION = "w2.185.0";
 
 /* THE SHEET'S OWN VERSION, so both apps can print all three numbers on one
    line and nobody has to open the spreadsheet to find the third.
@@ -4665,6 +4665,20 @@ async function handleTrip(env, payload) {
            "The bus is on its way to Church." A Skip tells nobody. */
         await wake(env, await subsAtStop(env, key, stopId), "tochurch|" + key + "|" + stopId,
                    { route, stop: (byId[stopId] || {}).stop || "" });
+        /* LEFT BEHIND, told to coordinators once (w2.185.0, Asim, 28 Dec
+           2026: yes). Only when the driver chooses Go to Church with seats
+           still booked there; a coordinator may want to ring them. */
+        try {
+          let seats = 0;
+          for (const b of await liveBookings(env, key)) if (String(b.stopId) === stopId) seats += Number(b.seats) || 0;
+          if (seats > 0) {
+            const spNight = specialFor(key);
+            await trail(env, { once: "p|behind|" + key + "|" + stopId, plain: true, kind: "trip", not: who ? [who] : [],
+                               go: spNight ? "special/" + spNight.id : "sunday/" + key,
+                               title: baseRoute(route) + ": " + ((byId[stopId] || {}).stop || stopId) + " left behind",
+                               body: seats + " booked." });
+          }
+        } catch (e) {}
       }
     }
     if (fixes.length) await wakeAfterUndo(env, key, route, fixes, undoAt);

@@ -1,23 +1,14 @@
 MINIBUS
 =======
-  pages v1.265.0 · server w2.184.0 · sheet v1.170.0
+  pages v1.265.0 · server w2.185.0 · sheet v1.170.0
 
-YOU ARE ON   pages v1.264.0 · server w2.183.0 · sheet v1.170.0
+YOU ARE ON   pages v1.265.0 · server w2.184.0 · sheet v1.170.0
 MERGING      takes you to the line above. Nothing to run by hand.
 
-WHAT CHANGES (28 Dec 2026, audit PRs 288-291)
-  1. "Be at your stop now" from live location is not sent to a phone the
-     last tap already told 2 min or less.
-  2. Special service page: no Driver or Bus button on a called-off route;
-     a driver named there is not told "You are driving".
-  3. Special service page: Driver button gone once that route's run has
-     started (the server refuses it too).
-  4. A started route blocks the other route's bus change only when the
-     two buses would swap.
-  5. Skip a stop: its passengers are told once, "The bus will come back to
-     (stop) / Around 10:40."; the taps after keep those words until the bus
-     is on its way back; then "Be at your stop now" about 2 min out, from
-     the driving phone's fix. Go to Church unchanged.
+WHAT CHANGES (28 Dec 2026)
+  1. Go to Church on a skipped stop with seats booked: coordinators get
+     one line, "North: (stop) left behind / 1 booked.", once. Not the
+     driver. Opens the day's page.
 
 CHECK AFTER MERGING
-  A. App info: pages v1.265.0, server w2.184.0.
+  A. App info: pages v1.265.0, server w2.185.0.

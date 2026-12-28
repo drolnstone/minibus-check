@@ -107,6 +107,14 @@ export default async function (root) {
     await atTime(T("10:40"), () => tap(env, [{ event: "pickup", stopId: "N06", at: at("10:40") }]));
     await atTime(T("10:41"), () => tap(env, [{ event: "tochurch", stopId: "N04", at: at("10:41") }]));
     a.eq(lastOf(db, "N04"), "tochurch|" + KEY + "|N04");
+    /* Coordinators told once (w2.185.0, Asim, 28 Dec 2026: yes). */
+    const log = ((await W.cacheGet(env, "calert_log")) || []).filter((x) => /left behind/.test(x.title));
+    a.eq(log.length, 1, "one coordinator line");
+    a.has(log[0] && log[0].title, "North: ");
+    a.has(log[0] && log[0].title, " left behind");
+    a.has(log[0] && log[0].body, " booked.");
+    await atTime(T("10:41"), () => tap(env, [{ event: "tochurch", stopId: "N04", at: at("10:41") }]));
+    a.eq(((await W.cacheGet(env, "calert_log")) || []).filter((x) => /left behind/.test(x.title)).length, 1, "once");
     const p = await atTime(T("10:42"), () => pax(env, "N04"));
     a.eq(p.mine, "church");
     const w = await atTime(T("10:42"), () => W.pushWhat(env, "https://push.test/N04"));
