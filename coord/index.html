@@ -8,7 +8,7 @@
 <meta name="apple-mobile-web-app-title" content="Coordinator App">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
-<!-- BUILD v1.271.0 · THE COORDINATOR'S APP.
+<!-- BUILD v1.272.0 · THE COORDINATOR'S APP.
 
      What the coordinator used to open the spreadsheet for, on his phone: the
      rota, rota requests, bookings, defects, each bus's dates and records (from
@@ -922,7 +922,7 @@ button,.btn,a{-webkit-tap-highlight-color:transparent}
 
 /* Bump with APP_VERSION in index.html, CACHE in sw.js and the passenger
    page's two. One number for every page in the release. */
-var PAGE_VERSION = "v1.271.0";
+var PAGE_VERSION = "v1.272.0";
 
 var CFG = window.CONFIG || {};
 var LIVE = String(CFG.liveEndpoint || "").replace(/\/+$/, "");
@@ -1618,6 +1618,11 @@ function sunCard(key, now, cue){
   return h + '</button>';
 }
 
+/* Anybody booked on it (v1.272.0): its Kind is locked then. */
+function spBookedAny(sp){
+  var r = (sp && sp.routes) || {};
+  return Object.keys(r).some(function(k){ return Number(r[k] && r[k].booked) > 0; });
+}
 /* A journey (v1.271.0, Asim, 28 Dec 2026): Bus 1 / Bus 2, a hired Bus 3. */
 function spRt(sp, rt){ return sp && sp.kind === "journey" ? (rt === "South" ? "Bus 2" : rt === "Hired" ? "Bus 3" : "Bus 1") : rt; }
 /* A special service's card (v1.255.0), shaped like the Sunday's. */
@@ -2803,7 +2808,7 @@ function paintBookings(key){
     if(sp) head += ' <button class="mini" type="button" data-go="sunday/'+esc(key)+'">Trips</button>';
     var t2 = sp ? (sp.trip2 || []).map(function(x){ return x.id; }) : [];
     var onT2 = function(s){ return t2.indexOf(s.id) !== -1; };
-    h += '<div class="card"><div class="bk-head"><b>'+esc(rt.route)+'</b>'+head+'</div>';
+    h += '<div class="card"><div class="bk-head"><b>'+esc(rt.label || rt.route)+'</b>'+head+'</div>';
     if(b.mayAct && !rt.off && !rt.ended && bus.seats && bus.booked > bus.seats && !splitCovers(key, rt.route)) h += overFixesHtml(key, rt.route);
     if(!booked.length && !every) h += '<p class="bk-none">Nobody booked.</p>';
     var shown = every ? rt.stops : booked;
@@ -2897,7 +2902,7 @@ function editBooking(id){
   var k = bookingById(id), b = BOOK.data; if(!k || !b) return;
   var cur = k.stopId || "";
   if(!cur) b.routes.forEach(function(r){ r.stops.forEach(function(s){ s.bookings.forEach(function(x){ if(x.id === id) cur = s.id; }); }); });
-  var opts = b.routes.filter(function(r){ return !r.off && !r.ended; }).map(function(r){
+  var opts = b.journey ? journeyOpt(b) : b.routes.filter(function(r){ return !r.off && !r.ended; }).map(function(r){
     return '<optgroup label="'+esc(r.route)+'">' + r.stops.filter(function(s){ return !s.passed; }).map(function(s){
       return '<option value="'+esc(s.id)+'"'+(s.id === cur ? ' selected' : '')+'>'+esc(s.id+"  "+s.time+"  "+s.stop)+'</option>';
     }).join("") + '</optgroup>';
@@ -2938,11 +2943,17 @@ function bookShut(b){
   return on.length === 1 ? "The " + on[0].route + " run is over." : "Both runs are over.";
 }
 
+/* A journey (v1.272.0, audit of PRs 292-297): one Church; the bus is first
+   come first served, as on Church Bus. */
+function journeyOpt(b){
+  var r = (b.routes || []).filter(function(x){ return !x.off; })[0], s = r && r.stops[0];
+  return s ? '<option value="JC" selected>'+esc(s.time+"  Church")+'</option>' : '';
+}
 function bookFor(key){
   var b = BOOK.data; if(!b) return;
   var shut = bookShut(b);
   if(shut){ toast(shut, true); return; }
-  var opts = b.routes.filter(function(r){ return !r.off && !r.ended; }).map(function(r){
+  var opts = b.journey ? journeyOpt(b) : b.routes.filter(function(r){ return !r.off && !r.ended; }).map(function(r){
     return '<optgroup label="'+esc(r.route)+'">' + r.stops.filter(function(s){ return !s.passed; }).map(function(s){
       return '<option value="'+esc(s.id)+'">'+esc(s.id+"  "+s.time+"  "+s.stop)+'</option>';
     }).join("") + '</optgroup>';
@@ -3098,7 +3109,7 @@ function specialEdit(id){
     body: '<div class="field"><label for="spName">Name</label><input id="spName" maxlength="40" autocomplete="off" placeholder="e.g. Crossover" value="'+esc(sp ? sp.name : '')+'"></div>' +
           '<div class="field"><label for="spDate">Date</label><input id="spDate" type="date" value="'+esc(sp ? sp.date : '')+'"></div>' +
           /* v1.271.0 (Asim, 28 Dec 2026): a journey has no pickups. */
-          '<div class="field"><label for="spKind">Kind</label><select id="spKind"><option value="">Service with pickups</option>' +
+          '<div class="field"><label for="spKind">Kind</label><select id="spKind"'+(spBookedAny(sp) ? ' disabled' : '')+'><option value="">Service with pickups</option>' +
             '<option value="journey"'+(jy ? ' selected' : '')+'>Journey from Church</option></select></div>' +
           '<div class="field"><label for="spChurch" id="spChurchL">'+(jy ? 'Depart Church' : 'At Church')+'</label><input id="spChurch" type="time" placeholder="e.g. 21:55" value="'+esc(sp ? sp.church : '')+'"></div>' +
           /* v1.270.0 (Asim, 28 Dec 2026): a Tarry night ends 01:00. */
@@ -5216,7 +5227,7 @@ function busLinkWords(){ return "Book your seat on the Church bus: " + busLink()
 
 function paintLink(){
   var url = busLink();
-  $("reportBody").innerHTML = '<div class="rep"><h1>Bus link for this Sunday</h1>' +
+  $("reportBody").innerHTML = '<div class="rep"><h1>Bus link</h1>' +
     '<ul><li>'+esc(url)+'</li></ul>' +
     '<a class="btn btn-main btn-wide" style="margin-top:14px;text-decoration:none" href="https://wa.me/?text=' +
       encodeURIComponent(busLinkWords()) + '" target="_blank" rel="noopener">Send on WhatsApp</a>' +

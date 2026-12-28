@@ -768,12 +768,16 @@ export default async function (root) {
       a.eq(b3.mine.bus, "Bus 1", "4 still fit on Bus 1");
       const b4 = await J(await bk("d4", "07700 900204", 9));
       a.ok(!b4.ok && b4.error === "Bus full.", JSON.stringify(b4));
+      /* Only once every bus is full (w2.192.0, audit of PRs 292-297). */
+      a.ok(!/Festival of Life: Bus 1 and Bus 2 full/.test(JSON.stringify(db._rows("SELECT v FROM settings"))), "8 left on Bus 2: nobody told");
+      const b6 = await J(await bk("d6", "07700 900206", 8));
+      a.eq(b6.mine && b6.mine.bus, "Bus 2");
       const all = JSON.stringify(db._rows("SELECT v FROM settings"));
       a.ok(/Festival of Life: Bus 1 and Bus 2 full/.test(all), "coordinators told");
       const pid2 = await W.passengerId(env, W.normalisePhone("07700 900202"));
       const mine = await J(await W.default.fetch(new Request("https://worker.test/?bus=1&ref=d2&date=2027-01-08&pid=" + pid2), env, {}));
       a.eq(mine.mine && mine.mine.stopId, "JC"); a.eq(mine.mine && mine.mine.bus, "Bus 2");
-      a.eq(mine.counts.JC, 22);
+      a.eq(mine.counts.JC, 30);
       const sp1 = (await J(await coord(env, { op: "load" }))).specials.find((x) => x.date === "2027-01-08");
       const r3 = await act(env, { kind: "special", op: "save", sid: sp1.id, name: sp1.name, date: sp1.date, church: "07:00",
                                   closeDate: "2027-01-07", close: "18:00", bus3: 12 });
@@ -782,7 +786,7 @@ export default async function (root) {
       const b5 = await J(await bk("d4", "07700 900204", 9));
       a.eq(b5.mine && b5.mine.bus, "Bus 3", JSON.stringify(b5));
       const v = (await J(await coord(env, { op: "load" }))).specials.find((x) => x.date === "2027-01-08");
-      a.eq(v.kind, "journey"); a.eq(v.routes.Hired.booked, 9); a.eq(v.routes.North.booked, 16); a.eq(v.routes.South.booked, 6);
+      a.eq(v.kind, "journey"); a.eq(v.routes.Hired.booked, 9); a.eq(v.routes.North.booked, 16); a.eq(v.routes.South.booked, 14);
       a.eq(W.specialRunning(Date.parse("2027-01-08T08:00:00Z")), null, "no live run for a journey");
     });
   });
