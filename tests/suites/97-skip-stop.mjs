@@ -63,7 +63,7 @@ export default async function (root) {
     db.prepare("UPDATE push_subs SET last=''").run();
   }
 
-  s.test("Skip: off the order, not where the bus has been, and its people are told nothing", async (a) => {
+  s.test("Skip: off the order, not where the bus has been, and its people are told once (w2.184.0)", async (a) => {
     const { db, env } = await fresh();
     await atTime(T("09:52"), () => tap(env, [{ event: "start", at: at("09:52") }]));
     await atTime(T("10:05"), () => tap(env, [{ event: "pickup", stopId: "N01", at: at("10:05") }]));
@@ -73,7 +73,8 @@ export default async function (root) {
     a.ok(st.skipped.N04 && st.skipped.N04.at === at("10:06"), JSON.stringify(st.skipped));
     a.ok(!st.served.N04, "not served");
     a.eq(st.lastStopId, "N01", "the bus is still last seen at Scarisbrick");
-    a.eq(lastOf(db, "N04"), "", "nothing sent on a skip");
+    /* From w2.184.0 (Asim, 28 Dec 2026): told once, "The bus will come back". */
+    a.has(lastOf(db, "N04"), "skip|", "told once at the skip");
   });
 
   s.test("its estimate, and Church's, come after the last booked stop", async (a) => {
