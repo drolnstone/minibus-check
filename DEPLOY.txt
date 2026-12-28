@@ -1,11 +1,34 @@
 MINIBUS
 =======
-  pages v1.277.0 · server w2.199.0 · sheet v1.172.0
+  pages v1.277.0 · server w2.200.0 · sheet v1.172.0
 
-YOU ARE ON   pages v1.276.0 · server w2.198.0 · sheet v1.172.0
+YOU ARE ON   pages v1.277.0 · server w2.199.0 · sheet v1.172.0
 MERGING      takes you to the line above. Nothing to run by hand.
 
-WHAT CHANGES (28 Dec 2026, audit PR 1 to 304)
+WHAT CHANGES (28 Dec 2026, the grid, server only)
+  THE GRID (tests/grid/grid.mjs, suite 119, runs with every test run)
+  Every change x every moment of the day x every kind of day x route on/off,
+  on the real server: answered, sent once, nobody told twice, told or
+  refused, a cover request reaches a coordinator. It found, now fixed:
+  6. A coordinator could not cancel a seat on any special event
+     ("That Sunday has been and gone").
+  7. "Your bus today" (and "No bus") was sent again the minute after any
+     other alert reached that phone. Now once a phone; sent again only when
+     the route is called off and put back.
+  8. A driver's cover or swap request reached the coordinators only through
+     the sheet. If the sheet has not told them within 10 minutes, the server
+     does (Coordinator App, else Driver App, else email).
+  9. A route could be called off after its run was over (Sunday or event):
+     its passengers were told "No bus" after riding. Now refused, as is a
+     seat added to an event's run that is over.
+ 10. A journey could be changed or called off after it had departed. Now
+     refused ("Festival of Life has departed.").
+ 11. After 12:00 on a Sunday, a message to a route still out (Trip 2, a late
+     run) went to nobody. It now goes to today's passengers while a bus is out.
+ 12. A route put back on sent "Your bus today" twice. Now once.
+ 13. An event's passengers can be messaged until 6 hours after it ends.
+
+EARLIER: WHAT CHANGED (28 Dec 2026, audit PR 1 to 304, w2.199.0)
   1. A special event's time at Church changed after bookings close: each
      booked phone gets "New time at <stop>" once, each driver who stays on
      his route "New time: <event>" with his new departure. Refused once a
@@ -17,6 +40,7 @@ WHAT CHANGES (28 Dec 2026, audit PR 1 to 304)
      (was "Change"); the Driver and Bus "Change" buttons stay.
   5. Two coordinators saving events at the same moment: the later one is
      refused ("Changed by <name> just now. Try again."), nothing lost.
+
 
 EARLIER: WHAT CHANGES (28 Dec 2026, audit of PR 303)
   1. The driver's "seat added" line says what changed, not the whole
