@@ -698,14 +698,10 @@ export default async function (root) {
     await atTime("2026-12-31T20:20:00Z", () => run("North", "start", "2026-12-31T20:20:00Z"));
     await atTime("2026-12-31T20:20:30Z", () => run("South", "start", "2026-12-31T20:20:30Z"));
     await atTime("2026-12-31T21:30:00Z", async () => {
-      a.eq((await dates()).date, SP, "a bus still out: the Crossover stands");
+      a.eq((await dates()).date, SP, "the booked bus still out: the Crossover stands");
       await run("North", "end", "2026-12-31T21:30:00Z");
-      a.eq((await dates()).date, SP, "South still out");
-    });
-    await atTime("2026-12-31T21:40:00Z", async () => {
-      await run("South", "end", "2026-12-31T21:40:00Z");
       const d = await dates();
-      a.ok(d.date !== SP && d.sp.indexOf(SP) === -1, "both back: Sunday Bus on the next event, " + JSON.stringify(d));
+      a.ok(d.date !== SP && d.sp.indexOf(SP) === -1, "the booked route back (South has nobody): next event, " + JSON.stringify(d));
     });
     await atTime("2027-01-01T01:30:00Z", async () => {
       const r = await ask();

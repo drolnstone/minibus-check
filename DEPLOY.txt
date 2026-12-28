@@ -9,9 +9,10 @@ WHAT CHANGES (28 Dec 2026)
   1. Driver App: a special service's button and its list (who is booked,
      who is going home) stay after midnight until that driver saves Bus
      used, or 06:00 at the latest.
-  2. Sunday Bus: on a special service's night, once every route not called
-     off has ended its run (Church fence, End it, or the server's close),
-     the page moves on to the next event. Else 00:00 as before.
+  2. Sunday Bus: on a special service's night, as on a Sunday, once every
+     route with somebody booked has ended its run (Church fence, End it,
+     or the server's close), the page moves on to the next event. Else
+     00:00 as before.
      The coordinator's card still stays until 06:00.
 
 CHECK AFTER MERGING

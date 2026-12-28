@@ -2830,16 +2830,24 @@ function specialPublic(now) {
   return s ? specialOne(s) : null;
 }
 /* THE BUSES ARE BACK (w2.188.0, Asim, 28 Dec 2026: "so that the next
-   actual Sunday or the next actual event can go live ASAP"). On its own
-   night, once every route not called off has a run that has ended (Church
-   fence, End it, or the server's close), Sunday Bus moves on to the next
-   event; else it goes at 00:00 as before. Sunday Bus only: bookings, runs
+   actual Sunday or the next actual event can go live ASAP"). As a Sunday
+   does: on its own night, after bookings close, once every route with
+   somebody booked has a run that has ended (Church fence, End it, or the
+   server's close), Sunday Bus moves on to the next event; else 00:00. Sunday Bus only: bookings, runs
    and the coordinator's card keep their own times. */
 async function specialBusesBack(env, sp, now) {
   const t = now || new Date();
-  if (!sp || londonKey(t) !== sp.key) return false;
-  const routes = ["North", "South"].filter((rt) => !routeCancelled({ status: sp.status || "" }, rt));
-  if (!routes.length) return false;
+  if (!sp || londonKey(t) !== sp.key || !bookingsClosed(sp.key)) return false;
+  /* As a Sunday's runComplete: every route with somebody booked on it,
+     and not called off, has started and ended. */
+  const night = await nightStops(env, sp);
+  const counts = bookingCounts(await liveBookings(env, sp.key));
+  const routes = [];
+  for (const s of night) {
+    if (s.arrival || s.depart || !(Number(counts[s.id]) > 0)) continue;
+    if (routeCancelled({ status: sp.status || "" }, s.route)) continue;
+    if (routes.indexOf(s.route) < 0) routes.push(s.route);
+  }
   for (const rt of routes) {
     let tr = null;
     try { tr = await tripState(env, sp.key, rt); } catch (e) { return false; }
