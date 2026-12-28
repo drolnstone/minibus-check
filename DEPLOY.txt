@@ -1,32 +1,17 @@
 MINIBUS
 =======
-  pages v1.272.0 · server w2.192.0 · sheet v1.171.0
+  pages v1.273.0 · server w2.193.0 · sheet v1.171.0
 
-YOU ARE ON   pages v1.271.0 · server w2.191.0 · sheet v1.170.0
+YOU ARE ON   pages v1.272.0 · server w2.192.0 · sheet v1.171.0
 MERGING      takes you to the line above. Nothing to run by hand.
 
-WHAT CHANGES (28 Dec 2026, audit of PRs 292-297)
-  1. Driver App sign-in line names the earliest event: "Crossover,
-     Thu 31 Dec: Bro Asim on North and Pst Kehinde on South." The
-     Vehicles bus label, Church Bus "not running" lines and the
-     Coordinator App "Bus link" title no longer say "this Sunday" on a
-     special.
-  2. A journey has no Start trip in the Driver App (the server refuses one
-     too). Its vehicle check when ticked, then Bus used.
-  3. A journey asks its Bus 1 driver (Bus 2's if booked) to record Bus
-     used at Back at Church; the Driver App leads with Bus used from
-     departure, bus and day filled in.
-  4. Coordinators book and change seats on a journey: Church, bus by
-     first come first served. Bookings lists Bus 1, Bus 2 and Bus 3.
-  5. A special's Kind cannot change once anybody is booked.
-  6. Daytime events: "needs a driver" on the day only for an event after
-     14:00; "You are driving today" when its day starts if bookings closed
-     the day before; Record Bus used an hour after "Service ends" when a
-     drop-off is booked.
-  7. "Bus 1 and Bus 2 full" only when every bus is full.
-  8. Church Bus moves on from a journey once it departs.
-  9. A Saturday special's run report is sent on the Sunday at 08:00.
+WHAT CHANGES (28 Dec 2026)
+  1. Church Bus date list offers the same Sundays a coordinator can book:
+     the coming Sunday and the one after (from Sunday 16:00, the next
+     two), plus any special event, earliest first. The page still opens on
+     the earliest.
 
 CHECK AFTER MERGING
-  A. App info: pages v1.272.0, server w2.192.0, sheet v1.171.0.
-  B. Driver App sign-in: the Crossover line with both drivers.
+  A. App info: pages v1.273.0, server w2.193.0.
+  B. Church Bus: the date list shows Sun 3 Jan and Sun 10 Jan beside the
+     Crossover.
