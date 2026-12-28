@@ -1953,7 +1953,7 @@ var QKEY = "fleet.queue.v1";
    whoever is debugging off after the wrong thing entirely. If these three
    ever disagree again, the highest one is the truth and the others were
    forgotten. */
-var APP_VERSION = "v1.260.0";
+var APP_VERSION = "v1.261.0";
 /* How often an open screen asks the live server again (v1.201.0, Asim
    6 Dec 2026: every app as live as it can be). */
 var POLL_LIVE_MS = 5000;
@@ -6622,6 +6622,8 @@ function tripMayCover(route){
      button a stray thumb away from his own morning. A driver who really does
      change routes is changed on the Rota tab. */
   if(rotaMyRoute()) return false;
+  /* Stops showing a special service that is not running yet (v1.261.0). */
+  if(stopsViewSp() && !spRunning()) return false;
   if(tripOpenBy(route)) return false;         /* somebody is already out */
   if(!tripClosed) return false;               /* bookings still open; too early */
   if(trip.started && !trip.ended) return false;  /* he is out on something already */
@@ -8192,7 +8194,8 @@ function rotaCountsFetch(route,cb){
   callFetch(LIVE_ENDPOINT+"?board=1&route="+encodeURIComponent(route)+
             (who ? "&phone="+encodeURIComponent(myPhone())+"&driver="+encodeURIComponent(who) : "")+
             (who && driverKey(who) ? "&key="+encodeURIComponent(driverKey(who)) : "")+
-            (who ? boardFixPart(route) : ""),
+            (who ? boardFixPart(route) : "")+
+            (stopsDayKey()!==runDayKey() ? "&date="+encodeURIComponent(stopsDayKey()) : ""),
             {method:"GET",redirect:"follow"}, POLL_TIMEOUT)
     .then(function(r){return r.text();})
     .then(function(t){
@@ -8473,6 +8476,25 @@ function sundayIsToday(){
          d.getMonth()===now.getMonth() && d.getDate()===now.getDate();
 }
 function yoursWhen(){ return sundayIsToday() ? "Yours today" : "Yours this Sunday"; }
+function stopsYoursWhen(){
+  var sp=stopsViewSp();
+  if(!sp) return yoursWhen();
+  return sp.date===rotaKey(new Date(tripNow())) ? "Yours today" : "Yours "+rotaDateFromKey(sp.date).toLocaleDateString("en-GB",{weekday:"short",day:"numeric",month:"short"}).replace(",","");
+}
+/* "Crossover · Thu 31 Dec" or "Sun 3 Jan", for the Stops screen's top line. */
+function stopsDayWords(){
+  var sp=stopsViewSp(), k=stopsDayKey();
+  var d=rotaDateFromKey(k).toLocaleDateString("en-GB",{weekday:"short",day:"numeric",month:"short"}).replace(",","").replace("Sept","Sep");
+  return sp && sp.name ? sp.name+" \u00B7 "+d : d;
+}
+/* Whose route on the day shown: a special's named drivers, else the rota. */
+function stopsOnDuty(){
+  var sp=stopsViewSp();
+  if(!sp || spRunning()) return rotaMyRoute();
+  var me=(st.driver||"").trim();
+  if(!me) return null;
+  return sameName(sp.south,me) ? "South" : sameName(sp.north,me) ? "North" : null;
+}
 
 /* THE CLOCK, NOT A WORD.
 
@@ -9123,7 +9145,7 @@ function rotaPaintStops(){
      stops would be worse than showing none at all. */
   /* The run day's (v1.254.0, audit 27 Dec 2026): on a special service's
      night the counts are that night's, not the coming Sunday's. */
-  var showCounts = rotaStopCountsFor && rotaStopCountsFor===runDayKey();
+  var showCounts = rotaStopCountsFor && rotaStopCountsFor===stopsDayKey();
   /* Bookings closed for the Sunday these counts are for (v1.218.0). */
   var dayPlanned = !!(showCounts && tripClosed && tripClosedFor===rotaStopCountsFor);
 
@@ -9142,7 +9164,7 @@ function rotaPaintStops(){
      not driving is worse than no badge: the one man it is aimed at has no
      reason to believe it. */
   var mine=rotaHomeRoute();
-  var onDuty=rotaMyRoute();
+  var onDuty=stopsOnDuty();
 
   var routes=[];
   /* No "North~2" or "North~1" tab (v1.224.0, Asim, 20 Dec 2026): those are
@@ -9185,7 +9207,7 @@ function rotaPaintStops(){
   if(showCounts){
     /* THE LOOK (v1.238.0): "Sun 27 Sep · Updated 09:55." */
     html+='<p class="lede" style="margin:0 0 8px">'+
-          esc(rotaBaseSunday(0).toLocaleDateString("en-GB",{weekday:"short",day:"numeric",month:"short"}).replace(",","").replace("Sept","Sep"))+
+          esc(stopsDayWords())+
           ' \u00B7 <span id="countsAge"'+(rotaCountsLate()?' class="age-late"':'')+
           '>'+esc(rotaCountsWords())+'</span></p>';
   } else {
@@ -9232,7 +9254,7 @@ function rotaPaintStops(){
       html+='<button class="stop-tab'+(rt===route?' is-active':'')+
             (rt===onDuty?' is-mine':'')+'" type="button" '+
             'data-stoproute="'+esc(rt)+'">'+esc(rt)+
-            (rt===onDuty?'<span class="stop-tabmine">'+esc(yoursWhen())+'</span>':'')+
+            (rt===onDuty?'<span class="stop-tabmine">'+esc(stopsYoursWhen())+'</span>':'')+
             '<small>'+tabWords+
             '</small></button>';
     });
@@ -9289,7 +9311,7 @@ function rotaPaintStops(){
               : 'Nobody booked')
           : '')+
         (onDuty===route
-          ? '<span class="stop-yours">'+esc(yoursWhen())+'</span>'
+          ? '<span class="stop-yours">'+esc(stopsYoursWhen())+'</span>'
           /* Not his. Say whose, rather than nothing: a driver checking
              whether it is his turn gets an answer either way, and the badge
              above means something because it is not on every screen. */
@@ -9750,7 +9772,7 @@ function rotaPaintStops(){
    nothing about why he had no button and left every driver guessing whether
    something was broken. */
 function tripWhoDrives(route){
-  var sp=spRunning();
+  var sp=stopsViewSp();
   if(sp) return (route==="South" ? sp.south : sp.north) || "";
   var d=rotaBaseSunday(0), row=rotaRowFor(rotaKey(d));
   if(route==="South"){
@@ -10709,6 +10731,16 @@ function spRunning(){
    Asim, 27 Dec 2026): no parked mileage; "Record Bus used" at 00:00 opens
    Bus used on that night's day and bus (#used/<date>/<reg>). */
 function runDayKey(){ var sp=spRunning(); return sp ? sp.date : rotaKey(rotaBaseSunday(0)); }
+/* The day Stops and bookings shows (v1.261.0, Asim, 28 Dec 2026): the
+   earliest that comes, so a special service before the coming Sunday (the
+   Crossover before Sun 3 Jan) is shown first, its drivers named or not. */
+function stopsViewSp(){
+  var sp=spRunning(); if(sp) return sp;
+  var today=rotaKey(new Date(tripNow())), sun=rotaKey(rotaBaseSunday(0));
+  return (SPECIALS_D||[]).filter(function(x){ return x && x.date>=today && x.date<sun; })
+    .sort(function(a,b){ return a.date<b.date ? -1 : a.date>b.date ? 1 : 0; })[0] || null;
+}
+function stopsDayKey(){ var sp=stopsViewSp(); return sp ? sp.date : rotaKey(rotaBaseSunday(0)); }
 function mySpecial(){
   if(!st || !st.driver || !st.driver.trim()) return null;
   var today = rotaKey(new Date());
