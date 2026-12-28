@@ -24,7 +24,7 @@
    which backend served a page without opening anything.
    ========================================================================== */
 
-const SCRIPT_VERSION = "w2.187.0";
+const SCRIPT_VERSION = "w2.188.0";
 
 /* THE SHEET'S OWN VERSION, so both apps can print all three numbers on one
    line and nobody has to open the spreadsheet to find the third.
@@ -2829,6 +2829,29 @@ function specialPublic(now) {
   const s = specialService(now);
   return s ? specialOne(s) : null;
 }
+/* THE BUSES ARE BACK (w2.188.0, Asim, 28 Dec 2026: "so that the next
+   actual Sunday or the next actual event can go live ASAP"). On its own
+   night, once every route not called off has a run that has ended (Church
+   fence, End it, or the server's close), Sunday Bus moves on to the next
+   event; else it goes at 00:00 as before. Sunday Bus only: bookings, runs
+   and the coordinator's card keep their own times. */
+async function specialBusesBack(env, sp, now) {
+  const t = now || new Date();
+  if (!sp || londonKey(t) !== sp.key) return false;
+  const routes = ["North", "South"].filter((rt) => !routeCancelled({ status: sp.status || "" }, rt));
+  if (!routes.length) return false;
+  for (const rt of routes) {
+    let tr = null;
+    try { tr = await tripState(env, sp.key, rt); } catch (e) { return false; }
+    if (!tr || !tr.started || !tr.ended) return false;
+  }
+  return true;
+}
+async function specialsForPassengers(env, now) {
+  const out = [];
+  for (const s of specialsOpen(now)) if (!(await specialBusesBack(env, s, now))) out.push(s);
+  return out;
+}
 function specialOne(s) {
   return { date: s.key, name: s.name, church: s.church, close: s.close, closeDate: s.closeDate || s.key,
            closed: bookingsClosed(s.key) };
@@ -2847,6 +2870,9 @@ function busDateAllowed(key) {
    ========================================================================== */
 
 async function busPayload(env, keyIn, ref, pid) {
+  /* The specials Sunday Bus shows: open, and buses not yet back (w2.188.0). */
+  let passengerSp = [];
+  try { passengerSp = await specialsForPassengers(env); } catch (e) { passengerSp = specialsOpen(); }
   let all = await getStops(env);
   let stops = pickupsAndArrivals(all);
 
@@ -2857,7 +2883,7 @@ async function busPayload(env, keyIn, ref, pid) {
     rolled = key !== today;
     /* The first date that comes (w2.165.0, Asim 27 Dec 2026): a special
        service before the Sunday is the page a phone opens on. */
-    const sp = specialService();
+    const sp = passengerSp[0] || null;
     if (sp && sp.key < key) { key = sp.key; rolled = false; }
   }
   /* That Sunday's own timetable: a stop moved for one Sunday is moved on
@@ -2929,8 +2955,8 @@ async function busPayload(env, keyIn, ref, pid) {
     trip2,
     /* A special service bookable beside the Sunday (w2.163.0): the page
        offers both in its date line. */
-    special: specialPublic(),
-    specials: specialsOpen().map(specialOne),
+    special: ((x) => x ? specialOne(x) : null)(passengerSp[0]),
+    specials: passengerSp.map(specialOne),
     sunday: specialFor(key) ? await busCurrentSunday(env, pickupsAndArrivals(await getStops(env))) : key
   };
 }
@@ -10618,7 +10644,9 @@ async function handleSpecialPeople(env, body) {
     if (!gate.ok) return json({ ok: false, error: "bad pin" });
   }
   const t = Date.now();
-  const sp = specialList().find((x) => x && x.key === date && !specialOver(x, t)) || null;
+  /* Until 06:00 the morning after (w2.188.0, Asim, 28 Dec 2026): the bus
+     home goes after midnight, and its driver needs who is going home. */
+  const sp = specialList().find((x) => x && x.key === date && !specialOver(x, t - 6 * 3600000)) || null;
   if (!sp) return json({ ok: false, error: "not on the live server" });
   const route = sameName(sp.north, row.name) ? "North" : sameName(sp.south, row.name) ? "South" : "";
   if (!route) return json({ ok: false, error: "not your run" });
