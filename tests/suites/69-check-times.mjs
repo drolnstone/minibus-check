@@ -37,6 +37,9 @@ export default async function (root) {
     }
     await W.cachePut(env, "auth_rules", { roles: ["Coordinator"], sameHandBothWays: true }).run();
     await seedSunday(db, KEY, { north: (o && o.north) || "Bro Adrian" });
+    /* One seat on North, so the morning line is about a route somebody booked
+       ("Nobody booked." otherwise, w2.180.0). */
+    await seedBookings(db, KEY, [{ route: "North", stopId: "N01", seats: 1 }]);
     await db.prepare(
       "INSERT INTO push_subs (endpoint, p256dh, auth, role, driver, route, made, last, app) " +
       "VALUES (?,?,?,?,?,?,?,'',?)")

@@ -565,7 +565,7 @@ export default async function (root) {
        true all week and reads as a detail; inside the final day the same
        information is the whole message. */
     const out = await words(WHEN.saturdayEvening, async () => {});
-    a.eq(out.title, "Last chance to book for Sunday", "got: " + out.title);
+    a.eq(out.title, "Book your seat(s) for Sunday", "got: " + out.title);  /* calm, week audit 28 Dec 2026 */
     a.has(out.body, "06:00", "got: " + out.body);
     a.has(out.body, "tomorrow", "got: " + out.body);
   });
@@ -574,7 +574,7 @@ export default async function (root) {
     /* From the record, never from the tag. A Saturday push that sat in a
        tunnel until twenty to six on Sunday must not still be saying tomorrow. */
     const out = await words("2026-10-04T05:40:00+01:00", async () => {});
-    a.eq(out.title, "Last chance to book for Sunday", "got: " + out.title);
+    a.eq(out.title, "Book your seat(s) for Sunday", "got: " + out.title);  /* calm, week audit 28 Dec 2026 */
     a.has(out.body, "today", "got: " + out.body);
     a.hasnt(out.body, "tomorrow", "got: " + out.body);
   });
@@ -583,6 +583,7 @@ export default async function (root) {
     /* Every message being urgent is the same as none of them being urgent. */
     const out = await words(WHEN.wednesdayEvening, async () => {});
     a.hasnt(out.title, "Last chance", "got: " + out.title);
+    a.hasnt(out.body, "tomorrow", "got: " + out.body);
   });
 
   s.test("somebody who booked in the four minutes since the nudge is not asked again", async (a) => {

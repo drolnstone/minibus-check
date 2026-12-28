@@ -1,18 +1,26 @@
 MINIBUS
 =======
-  pages v1.261.0 · server w2.179.0 · sheet v1.170.0
+  pages v1.261.0 · server w2.180.0 · sheet v1.170.0
 
-YOU ARE ON   pages v1.260.0 · server w2.178.0 · sheet v1.170.0
+YOU ARE ON   pages v1.261.0 · server w2.179.0 · sheet v1.170.0
 MERGING      takes you to the line above. Nothing to run by hand.
 
-WHAT CHANGES (28 Dec 2026, Driver App Stops and bookings)
-  Stops and bookings opens on the earliest day that comes: a special
-  service before the coming Sunday (the Crossover before Sun 3 Jan)
-  comes first, with its own stops, times and booking numbers. The top
-  line reads "Crossover · Thu 31 Dec". Its drivers show on the route
-  tabs once the coordinator names them, else no name. The Sunday
-  shows again once the special has gone.
+WHAT CHANGES (28 Dec 2026, week audit, server only)
+  1. A special service route with no driver named: every coordinator
+     gets "Crossover: North needs a driver" at 12:00 the day before and
+     at 12:00 on the day. Opens that night's page.
+  2. Each named driver of a special: "You are driving tonight / North.
+     Leave Church 20:20. 3 booked." once, when bookings close (18:00).
+     Tap opens Stops and bookings.
+  3. "Not started yet" on a special night opens that night's page.
+  4. Saturday 18:00 passenger nudge reads "Book your seat(s) for Sunday"
+     (was "Last chance to book for Sunday").
+  5. Sunday, a route with nobody booked: coordinators get
+     "North: nobody booked" at 06:00; the driver's 07:00 "You are
+     driving today" says "Nobody booked."
+  6. "Parked mileage not received" is a plain title, no red mark.
 
 CHECK AFTER MERGING
-  A. App info: pages v1.261.0.
-  B. Driver App, Stops and bookings: "Crossover · Thu 31 Dec" on top.
+  A. App info: server w2.180.0.
+  B. Name the Crossover drivers on its page. A route still blank at
+     12:00 on Wed 30 Dec gives every coordinator "needs a driver".
