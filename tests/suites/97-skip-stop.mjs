@@ -107,6 +107,14 @@ export default async function (root) {
     await atTime(T("10:40"), () => tap(env, [{ event: "pickup", stopId: "N06", at: at("10:40") }]));
     await atTime(T("10:41"), () => tap(env, [{ event: "tochurch", stopId: "N04", at: at("10:41") }]));
     a.eq(lastOf(db, "N04"), "tochurch|" + KEY + "|N04");
+    /* Coordinators told once (w2.185.0, Asim, 28 Dec 2026: yes). */
+    const log = ((await W.cacheGet(env, "calert_log")) || []).filter((x) => /left behind/.test(x.title));
+    a.eq(log.length, 1, "one coordinator line");
+    a.has(log[0] && log[0].title, "North: ");
+    a.has(log[0] && log[0].title, " left behind");
+    a.has(log[0] && log[0].body, " booked.");
+    await atTime(T("10:41"), () => tap(env, [{ event: "tochurch", stopId: "N04", at: at("10:41") }]));
+    a.eq(((await W.cacheGet(env, "calert_log")) || []).filter((x) => /left behind/.test(x.title)).length, 1, "once");
     const p = await atTime(T("10:42"), () => pax(env, "N04"));
     a.eq(p.mine, "church");
     const w = await atTime(T("10:42"), () => W.pushWhat(env, "https://push.test/N04"));
@@ -258,6 +266,32 @@ export default async function (root) {
     a.eq(r1, null, "still at Halsbury: Hannan stays skipped");
     const r2 = stopAt(HANN.lat, HANN.lng);
     a.ok(r2 && r2.id === "S04", "stopped at Hannan: it comes back");
+  });
+
+  /* Asim, 28 Dec 2026 (w2.187.0): "please skip me", from Sunday Bus. */
+  s.test("Skip my stop from Sunday Bus: the stop goes to the end, its people told, the driver told; refused once passed", async (a) => {
+    const { db, env } = await fresh();
+    const me = (id) => W.handleSkipMe(env, { ref: "dev-" + id, pid: "pid-" + id });
+    const before = await atTime(T("09:40"), () => me("N04"));
+    a.ok(!before.ok && /not on its way/.test(before.error), JSON.stringify(before));
+    await atTime(T("09:52"), () => tap(env, [{ event: "start", at: at("09:52") }]));
+    await atTime(T("10:05"), () => tap(env, [{ event: "pickup", stopId: "N01", at: at("10:05") }]));
+    db.prepare("UPDATE push_subs SET last=''").run();
+    const r = await atTime(T("10:06"), () => me("N04"));
+    a.ok(r.ok, JSON.stringify(r));
+    const st = await atTime(T("10:07"), () => W.tripState(env, KEY, "North"));
+    a.ok(st.skipped.N04 && !st.served.N04, JSON.stringify(st.skipped));
+    a.has(lastOf(db, "N04"), "skip|", "its people told");
+    const p = await atTime(T("10:07"), () => pax(env, "N04"));
+    a.ok(p.skipped, "the page knows");
+    const again = await atTime(T("10:08"), () => me("N04"));
+    a.ok(again.ok && again.already, JSON.stringify(again));
+    await atTime(T("10:20"), () => tap(env, [{ event: "pickup", stopId: "N05", at: at("10:20") }]));
+    await atTime(T("10:30"), () => tap(env, [{ event: "pickup", stopId: "N06", at: at("10:30") }]));
+    const late = await atTime(T("10:31"), () => me("N06"));
+    a.ok(!late.ok && /Too late/.test(late.error), JSON.stringify(late));
+    const none = await atTime(T("10:31"), () => W.handleSkipMe(env, { ref: "nobody", pid: "" }));
+    a.ok(!none.ok, JSON.stringify(none));
   });
 
   return s;
