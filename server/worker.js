@@ -24,7 +24,7 @@
    which backend served a page without opening anything.
    ========================================================================== */
 
-const SCRIPT_VERSION = "w2.192.0";
+const SCRIPT_VERSION = "w2.193.0";
 
 /* THE SHEET'S OWN VERSION, so both apps can print all three numbers on one
    line and nobody has to open the spreadsheet to find the third.
@@ -3056,11 +3056,21 @@ async function busPayload(env, keyIn, ref, pid) {
        offers both in its date line. */
     special: ((x) => x ? specialOne(x) : null)(passengerSp[0]),
     specials: passengerSp.map(specialOne),
-    sunday: specialFor(key) ? await busCurrentSunday(env, pickupsAndArrivals(await getStops(env))) : key
+    sunday: specialFor(key) ? await busCurrentSunday(env, pickupsAndArrivals(await getStops(env))) : key,
+    /* THE SUNDAYS A PASSENGER MAY BOOK (w2.193.0, Asim, 28 Dec 2026: "just
+       matching up against what the coordinator can do on their behalf"):
+       the coming Sunday and the one after, as busDateAllowed lets a
+       coordinator, earliest first. */
+    sundays: await busSundays(env)
   };
   const jy = specialFor(key);
   if (isJourney(jy)) journeyPublic(out, jy, rows, mine);
   return out;
+}
+async function busSundays(env) {
+  let cur = sundayKeyOf(new Date());
+  try { cur = await busCurrentSunday(env, pickupsAndArrivals(await getStops(env))); } catch (e) {}
+  return [cur, keyAddWeeks(cur, 1)].filter((k) => busDateAllowed(k));
 }
 /* A journey on Church Bus (w2.191.0): one Church to book at, the bus named
    on the booking, no route split and no Sunday bus-full words. */
