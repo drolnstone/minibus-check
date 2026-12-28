@@ -1,11 +1,43 @@
 MINIBUS
 =======
-  pages v1.277.0 · server w2.200.0 · sheet v1.172.0
+  pages v1.278.0 · server w2.201.0 · sheet v1.172.0
 
-YOU ARE ON   pages v1.277.0 · server w2.199.0 · sheet v1.172.0
+YOU ARE ON   pages v1.277.0 · server w2.200.0 · sheet v1.172.0
 MERGING      takes you to the line above. Nothing to run by hand.
 
-WHAT CHANGES (28 Dec 2026, the grid, server only)
+WHAT CHANGES (28 Dec 2026, the grid part two)
+  THE GRID NOW COVERS hand over during a run, vehicle checks and defects,
+  the rota plan, cover and swap requests, and the three apps' screens.
+  Two new checks on every cell: the person a change is about is told
+  (sheet or no sheet), and the three apps show the same as the server.
+  The screens are opened for real in a browser after each change, at every
+  moment of every kind of day (tests/browser/screens-grid.mjs, Browser
+  checks). It found, now fixed:
+  1. A walkaround that stopped the bus, found a defect, an advisory or a
+     job reached the coordinators only through the sheet. If the sheet has
+     not told them within 5 minutes, the server does. When the sheet comes
+     back it wakes no phone again; its email still goes.
+  2. The answer to a driver's cover or swap request (and "You are now
+     driving" to the cover) went only through the sheet. If the sheet has
+     not taken the decision within 10 minutes, the Driver App is told. The
+     sheet's own, later, is not sent again.
+  3. A driver tapping "Hand over" twice sent the coordinators the ask twice.
+     Now once.
+  4. On a special event's day the Driver App's Sunday card showed that
+     night's times under the Sunday's date ("Sunday 3 Jan, Check 19:57,
+     Depart 20:17"). It shows the Sunday's own.
+  5. The Sunday card said "Vehicle check done" in green on a bus that check
+     had stopped. It now says "YS70 PWE stopped" in red.
+  6. A "stopped by today's check" alert on a special event's day read
+     "Nothing outstanding". It says the bus is stopped.
+  7. On a called-off Sunday afternoon, a driver due parked mileage was sent
+     "North is not running today" again every 15 minutes. Now once.
+  8. Refusals on a weekday event said "that Sunday". Now "that day".
+  ASKED OF ASIM (the grid lists it and does not count it until answered):
+  - A journey with Bus 1 called off: its passengers are told "No bus to
+    Church", but Church Bus still shows them booked on Bus 1.
+
+EARLIER: WHAT CHANGED (28 Dec 2026, the grid, server only, w2.200.0)
   THE GRID (tests/grid/grid.mjs, suite 119, runs with every test run)
   Every change x every moment of the day x every kind of day x route on/off,
   on the real server: answered, sent once, nobody told twice, told or

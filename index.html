@@ -1953,7 +1953,7 @@ var QKEY = "fleet.queue.v1";
    whoever is debugging off after the wrong thing entirely. If these three
    ever disagree again, the highest one is the truth and the others were
    forgotten. */
-var APP_VERSION = "v1.277.0";
+var APP_VERSION = "v1.278.0";
 /* How often an open screen asks the live server again (v1.201.0, Asim
    6 Dec 2026: every app as live as it can be). */
 var POLL_LIVE_MS = 5000;
@@ -6878,7 +6878,10 @@ function dutyHtml(){
   var big = d.check ? "Check "+esc(d.check)+" · Depart "+esc(d.depart) : esc(d.route);
   var cls = "", sub = "";
   var state = today ? d.state : "";
-  if(state === "done"){ cls = "dw-go"; sub = "Vehicle check done ✓"; }
+  /* His bus stopped by today's check (v1.278.0, grid test part two): it
+     read "Vehicle check done" in green. */
+  if(state === "stopped"){ cls = "dw-now"; sub = "<b>"+esc(d.reg || "Bus")+" stopped</b>"; }
+  else if(state === "done"){ cls = "dw-go"; sub = "Vehicle check done ✓"; }
   else if(state === "going"){ sub = "Vehicle check in progress"; }
   else if(state === "late"){ cls = "dw-now"; sub = "<b>Vehicle check not started</b>"; }
   else if(state === "due"){ cls = "dw-now"; sub = "<b>Vehicle check due</b>"; }

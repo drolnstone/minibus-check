@@ -1,16 +1,22 @@
-/* THE GRID, ON EVERY RUN. 28 December 2026, audit PR 1-304.
+/* THE GRID, ON EVERY RUN. 28 December 2026, audit PR 1-304; part two the
+   same night (hand over, checks and defects, the rota, the apps agreeing).
 
    Asim: "My goal is about anytime, anywhere, any route, any setting." Every
    change, at every point of the day, on every kind of day, both routes or
    North called off: answered, sent once, nobody told twice, told or
-   refused, a cover request reaches a coordinator. See tests/grid/grid.mjs.
-   The five days run side by side, one process each. */
+   refused, a driver's ask reaches a coordinator and the answer reaches the
+   driver, sheet or no sheet, and the three apps show the same thing. See
+   tests/grid/grid.mjs. The five days run side by side, one process each. */
 
 import { join } from "node:path";
 import { spawn } from "node:child_process";
 import { readFileSync, mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { Suite } from "../lib/t.mjs";
+
+const CHECKS = ["A", "B", "C", "D", "E", "F", "G"];
+const WHAT = { A: "answered in words", B: "sent once", C: "nobody told twice", D: "told or refused", E: "a driver's ask reaches a coordinator",
+               F: "the apps agree with the server", G: "whoever it is about is told" };
 
 export default async function (root) {
   const s = new Suite("the grid: every change x every moment x every kind of day");
@@ -28,18 +34,31 @@ export default async function (root) {
       done({ day: d, code, err, cells });
     });
   })));
+  const { ASKED, AREAS } = await import(join(root, "tests", "grid", "grid.mjs"));
+  const asked = {};
   for (const r of runs) {
     s.test("grid " + r.day + ": ran", (a) => {
       a.ok(r.code === 0 && Array.isArray(r.cells) && r.cells.length > 50, "exit " + r.code + " " + r.err.split("\n").filter((l) => !/Experimental|trace-warnings/.test(l)).join(" ").slice(0, 400));
     });
     if (!r.cells) continue;
-    for (const k of ["A", "B", "C", "D", "E"]) {
-      s.test("grid " + r.day + ": check " + k + " holds in every cell", (a) => {
-        const bad = r.cells.filter((c) => !c[k]).map((c) => c.day + (c.off ? "/N-off" : "") + " " + c.phase + " " + c.action +
-          (k === "A" ? " (" + c.error.slice(0, 80) + ")" : k === "C" ? " (" + c.twice.join(" / ").slice(0, 120) + ")" : ""));
-        a.eq(bad.length, 0, bad.join("; "));
-      });
+    for (const c of r.cells) for (const q of c.asked || []) asked[q] = (asked[q] || 0) + 1;
+    for (const [area, ids] of Object.entries(AREAS)) {
+      const cells = r.cells.filter((c) => ids.indexOf(c.action) !== -1);
+      if (!cells.length) continue;
+      for (const k of CHECKS) {
+        s.test("grid " + r.day + " " + area + ": " + WHAT[k] + ", every cell", (a) => {
+          const bad = cells.filter((c) => c[k] === false).map((c) => c.day + (c.off ? "/N-off" : "") + " " + c.phase + " " + c.action +
+            (k === "A" ? " (" + c.error.slice(0, 80) + ")" : k === "C" ? " (" + c.twice.join(" / ").slice(0, 120) + ")" :
+             k === "F" ? " (" + (c.disagree || []).join("; ").slice(0, 160) + ")" : k === "G" ? " (not told: " + (c.notTold || []).join(", ") + ")" : ""));
+          a.eq(bad.length, 0, bad.join("; "));
+        });
+      }
     }
+  }
+  /* Each question put to Asim is still found: one that no longer turns up
+     has been fixed or changed, and comes off the list. */
+  for (const q of ASKED) {
+    s.test("grid: asked of Asim, still open: " + q.id, (a) => { a.ok((asked[q.id] || 0) > 0, q.id + " no longer found; take it off ASKED"); });
   }
   return s;
 }
