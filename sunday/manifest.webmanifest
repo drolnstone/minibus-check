@@ -1,7 +1,7 @@
 {
-  "name": "RCCG Dominion Assembly Liverpool — Sunday Bus",
-  "short_name": "Sunday Bus",
-  "description": "Book a seat on the RCCG Dominion Assembly Liverpool Sunday minibus.",
+  "name": "RCCG Dominion Assembly Liverpool — Church Bus",
+  "short_name": "Church Bus",
+  "description": "Book a seat on the RCCG Dominion Assembly Liverpool Church minibus.",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",

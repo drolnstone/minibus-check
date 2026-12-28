@@ -362,7 +362,7 @@ export default async function (root) {
     });
   });
 
-  /* Asim, 18 Oct 2026: his Sunday Bus app gave another person's number,
+  /* Asim, 18 Oct 2026: his Church Bus app gave another person's number,
      booked for them, then went back to his own. The booking kept his phone's
      handle in its device column, and the alerts matched on that handle while
      his page, rightly, showed no booking. */

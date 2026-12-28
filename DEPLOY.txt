@@ -1,23 +1,25 @@
 MINIBUS
 =======
-  pages v1.267.0 · server w2.187.0 · sheet v1.170.0
+  pages v1.269.0 · server w2.189.0 · sheet v1.170.0
 
-YOU ARE ON   pages v1.265.0 · server w2.184.0 · sheet v1.170.0
+YOU ARE ON   pages v1.267.0 · server w2.187.0 · sheet v1.170.0
+             (or v1.268.0 · w2.188.0 if PR #294 merged first)
 MERGING      takes you to the line above. Nothing to run by hand.
 
 WHAT CHANGES (28 Dec 2026)
-  1. Go to Church on a skipped stop with seats booked: coordinators get
-     one line, "North: (stop) left behind / 1 booked.", once. Not the
-     driver. Opens the day's page.
-  2. A skipped stop cancelled in Sunday Bus mid-run: the driver gets
-     "(stop): cancelled", as for any stop not yet reached.
-  3. Driver App: a skipped stop with no seats left is not asked about
-     (Continue to / Go to Church).
-  4. Sunday Bus: "Skip my stop" on a booked passenger's live panel once the
-     bus is on its way (one confirm). The stop goes to the end as a driver's
-     Skip; the driver gets "(stop): skipped / Asked from Sunday Bus."; the
-     panel says "The bus will come back / About 10:58". "Not coming" still
-     cancels the seat.
+  1. The passenger app is called Church Bus, not Sunday Bus: the app's
+     top line, the browser tab, its install name (manifest and iPhone
+     Home Screen title), the share text ("Book your seat on the Church
+     bus"), the message to a driver ("I am booked on the Church bus"),
+     the phone alerts' fallback title, the Driver App's "Asked from
+     Church Bus." line, the README, the manual source and the video
+     scripts.
+  2. Its address stays the same (.../minibus-check/sunday/), so every
+     phone that already has it keeps working and keeps its alerts.
+  3. A phone that already has it on the Home Screen keeps the old icon
+     name "Sunday Bus" until it is added again. Inside, it says Church Bus.
+     Android may rename the icon by itself within a day or so.
 
 CHECK AFTER MERGING
-  A. App info: pages v1.267.0, server w2.187.0.
+  A. App info: pages v1.269.0, server w2.189.0.
+  B. The passenger app opened on a phone: top line reads Church Bus.

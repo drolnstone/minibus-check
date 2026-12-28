@@ -772,7 +772,7 @@ add(table(["Notification", "When"], [
     ["**Alerts are working** · **Nothing has happened to the bus.**", "The test from the bell (section 1.5)."],
     ["**Your run is running** · **Nothing outstanding.**", "Opened during your run, when there is nothing to say."],
     ["**Dominion Transport** · **Nothing outstanding.**", "Opened when there is nothing to say."],
-    ["**Sunday Bus** · **Open the app for the latest.**", "The phone could not reach the record when it arrived."]], [1.7, 1.2]))
+    ["**Church Bus** · **Open the app for the latest.**", "The phone could not reach the record when it arrived."]], [1.7, 1.2]))
 p("**Time to set off** is the moment to tap Start as you pull away. It is what tells the passengers the bus has left: "
   "until Start is tapped, the record has the bus still at church, and five minutes after the departure time everybody "
   "booked on your route is told there is no word yet that it has left.")
@@ -1060,7 +1060,7 @@ AZ = [
  ("Still no connection.", "Send now", "Nothing went. It tries again later."),
  ("Still running — due at church 11:00. End trip when you are back.", "Stops, during the run", "End the run once parked. §5.6"),
  ("Still sending.", "Send now", "Already busy."),
- ("Sunday Bus · Open the app for the latest.", "Phone notification", "The phone could not fetch the message. Open the app."),
+ ("Church Bus · Open the app for the latest.", "Phone notification", "The phone could not fetch the message. Open the app."),
  ("Swap sent. The coordinator decides; neither Sunday has changed yet.", "Swap request", "Wait for his answer."),
  ("Taken on trust: no signal to check against.", "PIN sheet", "No signal; you are let through."),
  ("Tap each stop as you pull away.", "Start buttons", "How the run works."),

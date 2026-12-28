@@ -496,7 +496,7 @@ export default async function (root) {
     a.eq(list[0].back, "Bro Adrian"); a.eq(list[0].to, "Bro Moses");
   });
 
-  s.test("a Start trip sent on \"North~2\" is the North run (w2.139.0); no \"~\" tab in the Driver App or Sunday Bus", async (a) => {
+  s.test("a Start trip sent on \"North~2\" is the North run (w2.139.0); no \"~\" tab in the Driver App or Church Bus", async (a) => {
     const { env, db } = await fresh();
     await atTime(T("06:01"), () => W.sweepTripSplit(env));
     await atTime(T("09:52"), () => W.handleTrip(env, { trip: "t9", route: "North~2", driver: "Bro Adrian", reg: "YS70 PWE",
@@ -510,7 +510,7 @@ export default async function (root) {
     a.has(sun, "STOPS=baseStops(out.stops||[])");
   });
 
-  s.test("Sunday Bus is told Trip 2's Church time until Trip 1 ends; both apps list Trip 2 after Church (w2.140.0)", async (a) => {
+  s.test("Church Bus is told Trip 2's Church time until Trip 1 ends; both apps list Trip 2 after Church (w2.140.0)", async (a) => {
     const { env } = await fresh();
     await atTime(T("06:01"), () => W.sweepTripSplit(env));
     const rec = (await W.splitDay(env, KEY)).North;

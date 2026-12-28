@@ -18,7 +18,7 @@
   const CX = 30, CY = 96;
   const PH = { x: 135, y: 322, w: 270 };
   const NAVY = "#1E3260", INDIGO = "#4b3fa8";
-  const P = { app: "Sunday Bus", icon: "../icon-sunday-180.png" };
+  const P = { app: "Church Bus", icon: "../icon-sunday-180.png" };
   const DR = { app: "Driver App", icon: "../icon-driver-180.png" };
 
   let title = "";
@@ -33,7 +33,7 @@
     A.write([right[1]], 398, 790, { size: 26, anchor: "middle", color: right[2] });
     return [a, b];
   }
-  const DRV = (n) => [n, "Driver App", NAVY], CO = (n) => [n, "Coordinator App", INDIGO], PA = (n) => [n, "Sunday Bus", A.GREEN];
+  const DRV = (n) => [n, "Driver App", NAVY], CO = (n) => [n, "Coordinator App", INDIGO], PA = (n) => [n, "Church Bus", A.GREEN];
   function lock(clock, day) {
     A.draw(D.phone(70, 300, 400, 610), 0.8);
     A.label(clock, 270, 400, { size: 64, font: "Barlow", color: A.INK, weight: 300 });
@@ -50,7 +50,7 @@
       a.write(["RCCG Dominion Assembly", "Liverpool"], 270, 170, { size: 48, anchor: "middle", lh: 56 });
       a.write(["Transportation", "Management System"], 270, 320, { size: 44, anchor: "middle", color: a.BLUE, lh: 52 });
       a.draw(D.underline(90, 450, 390), 0.5, { pen: false });
-      a.write(["Sunday Bus  ·  Driver App  ·  Coordinator App"], 270, 450, { size: 24, anchor: "middle", color: a.SOFT });
+      a.write(["Church Bus  ·  Driver App  ·  Coordinator App"], 270, 450, { size: 24, anchor: "middle", color: a.SOFT });
       a.hold(1.9);
     });
 
@@ -87,7 +87,7 @@
       title = "How it fits together";
       head();
       cap(["Three apps, each added to", "the phone's Home Screen.", "No app store."]);
-      const icons = [["../icon-sunday-180.png", "Sunday Bus", a.GREEN, "Passengers"], ["../icon-driver-180.png", "Driver App", NAVY, "Drivers"],
+      const icons = [["../icon-sunday-180.png", "Church Bus", a.GREEN, "Passengers"], ["../icon-driver-180.png", "Driver App", NAVY, "Drivers"],
                      ["../alt-indigo-180.png", "Coordinator App", INDIGO, "Coordinators"]];
       icons.forEach((ic, i) => {
         const x = 50 + i * 165;
@@ -163,7 +163,7 @@
     scene((a) => {
       title = "The week  ·  passengers";
       head();
-      cap(["Passengers open Sunday Bus:", "both routes, every stop and", "how many are booked."]);
+      cap(["Passengers open Church Bus:", "both routes, every stop and", "how many are booked."]);
       phone("p-first");
       a.hold(1.8);
     });

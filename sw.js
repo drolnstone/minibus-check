@@ -1,7 +1,7 @@
 /* Offline shell for the minibus check.
    BUMP THIS after editing index.html or config.js, or phones keep the old copy. */
 const CACHE_PREFIX = "minibus-check-";
-const CACHE = CACHE_PREFIX + "v1.267.0";
+const CACHE = CACHE_PREFIX + "v1.269.0";
 
 /* config.js is precached deliberately. Without it, a phone that had never
    fetched it successfully would fall through to the index.html fallback and
@@ -267,7 +267,7 @@ const LIVE_API = "https://minibus-api.asimbassey.workers.dev";
 
 self.addEventListener("push", (e) => {
   e.waitUntil((async () => {
-    let say = { title: "Sunday Bus", body: "Open the app for the latest.", tag: "bus", url: "./" };
+    let say = { title: "Church Bus", body: "Open the app for the latest.", tag: "bus", url: "./" };
     try {
       const sub = await self.registration.pushManager.getSubscription();
       if (sub) {
@@ -345,7 +345,7 @@ self.addEventListener("notificationclick", (e) => {
     const place = new URL(want, self.registration.scope).href;
     const elsewhere = want !== "./";
     /* The Driver App's own window for its own alerts (v1.235.0): an open
-       Coordinator App or Sunday Bus sits inside this scope too, and was
+       Coordinator App or Church Bus sits inside this scope too, and was
        brought to the front with the driver's screen sent to it. */
     const other = (u) => /^(coord|sunday)\//.test(u.slice(self.registration.scope.length));
     for (const c of all) {

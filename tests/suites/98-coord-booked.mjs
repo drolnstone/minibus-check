@@ -1,7 +1,7 @@
 /* BOOKED FOR THEM. 29 November 2026. server w2.117.0.
 
    Asim: a coordinator books a seat for somebody, and that person's own
-   Sunday Bus says so: "A seat has been booked for you", the Sunday, the
+   Church Bus says so: "A seat has been booked for you", the Sunday, the
    stop, its time and the seats. Once per booking; the usual alerts follow.
    The clock is fixed in every check. */
 

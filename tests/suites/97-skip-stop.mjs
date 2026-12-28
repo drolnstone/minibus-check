@@ -268,8 +268,8 @@ export default async function (root) {
     a.ok(r2 && r2.id === "S04", "stopped at Hannan: it comes back");
   });
 
-  /* Asim, 28 Dec 2026 (w2.187.0): "please skip me", from Sunday Bus. */
-  s.test("Skip my stop from Sunday Bus: the stop goes to the end, its people told, the driver told; refused once passed", async (a) => {
+  /* Asim, 28 Dec 2026 (w2.187.0): "please skip me", from Church Bus. */
+  s.test("Skip my stop from Church Bus: the stop goes to the end, its people told, the driver told; refused once passed", async (a) => {
     const { db, env } = await fresh();
     const me = (id) => W.handleSkipMe(env, { ref: "dev-" + id, pid: "pid-" + id });
     const before = await atTime(T("09:40"), () => me("N04"));

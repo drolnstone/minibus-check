@@ -1,6 +1,6 @@
 # The doodle videos
 
-The scripts that make the three Sunday Bus doodle videos for passengers, the
+The scripts that make the three Church Bus doodle videos for passengers, the
 one for drivers and the overview of the whole system: photographs of the real
 pages, the animation, and a check that holds the words to the code. One
 command turns this folder into the MP4s.
