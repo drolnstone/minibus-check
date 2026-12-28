@@ -24,7 +24,7 @@
    which backend served a page without opening anything.
    ========================================================================== */
 
-const SCRIPT_VERSION = "w2.182.0";
+const SCRIPT_VERSION = "w2.183.0";
 
 /* THE SHEET'S OWN VERSION, so both apps can print all three numbers on one
    line and nobody has to open the spreadsheet to find the third.
@@ -1911,8 +1911,10 @@ async function getRotaRow(env, key) {
   /* A special service's night (w2.170.0): its own drivers, named on its
      card, and no bus of its own, so each route takes the usual one. */
   const sp = specialList().find((s) => s && s.key === key);
-  if (sp) return { sunday: key, north: String(sp.north || ""), north_cover: "", north_bus: "",
-                   south: String(sp.south || ""), south_cover: "", south_bus: "",
+  /* Its own bus per route when chosen on its page (w2.183.0, Asim, 28 Dec
+     2026); blank = the monthly bus. */
+  if (sp) return { sunday: key, north: String(sp.north || ""), north_cover: "", north_bus: String(sp.northBus || ""),
+                   south: String(sp.south || ""), south_cover: "", south_bus: String(sp.southBus || ""),
                    /* North off / South off on its own page (w2.176.0, audit 27 Dec 2026). */
                    status: String(sp.status || ""), notes: sp.name || "" };
   return await env.DB.prepare(
@@ -16769,6 +16771,50 @@ async function actSpecial(env, me, act) {
           if (!nowOff && wasOff) tell.push({ name, title: "You are driving: " + had.name, body: shortDay(had.key) + ", " + rt + "." });
         }
         if (tell.length) await tellDriversEach(env, me, tell, "spoff", false, true);
+      } catch (e) {}
+      return 0;
+    };
+    return r;
+  }
+  /* THE BUS ON A ROUTE (w2.183.0, Asim, 28 Dec 2026: "what if it is just
+     an event with one bus?"). Any active bus, or "" for the monthly bus; the
+     bus already on the other route swaps over. Its named driver is told
+     "Bus changed", as on a Sunday. Not once that route's run has started. */
+  if (op === "bus") {
+    if (!had) return { ok: false, error: "Choose a special service." };
+    const rt = String(act.route || "");
+    if (["North", "South"].indexOf(rt) === -1) return { ok: false, error: "Choose North or South." };
+    const ot = rt === "North" ? "South" : "North";
+    const buses = await getBuses(env);
+    const want = String(act.reg || "").trim().toUpperCase();
+    const hit = want ? buses.find((b) => b && b.active && String(b.reg).toUpperCase() === want) : null;
+    if (want && !hit) return { ok: false, error: "Choose a bus from the list." };
+    for (const x of [rt, ot]) {
+      try { const tr = await tripState(env, had.key, x); if (tr && tr.started) return { ok: false, error: "The " + x + " run has started." }; } catch (e) {}
+    }
+    const field = (x) => x === "North" ? "northBus" : "southBus";
+    const regOf = async (x) => { try { return (await busFor(env, had.key, x, buses, await getRotaRow(env, had.key))).reg || ""; } catch (e) { return ""; } };
+    const before = { North: await regOf("North"), South: await regOf("South") };
+    if (hit && before[ot] && before[ot].toUpperCase() === hit.reg.toUpperCase()) had[field(ot)] = before[rt] || "";
+    had[field(rt)] = hit ? hit.reg : "";
+    SPECIALS = list;
+    const after = { North: await regOf("North"), South: await regOf("South") };
+    if (after.North === before.North && after.South === before.South) {
+      SPECIALS = null; await loadSpecials(env);
+      return { ok: false, error: "No change." };
+    }
+    const words = had.name + ", " + shortDay(had.key) + ": " +
+      ["North", "South"].filter((x) => after[x] !== before[x]).map((x) => x + " " + (after[x] || "no bus")).join(", ") + ".";
+    const r = put(words, had.key);
+    r.after = async () => {
+      try {
+        const tell = [];
+        for (const x of ["North", "South"]) {
+          const name = x === "North" ? had.north : had.south;
+          if (!name || after[x] === before[x] || routeCancelled({ status: had.status || "" }, x)) continue;
+          tell.push({ name, title: BUS_TELL_TITLE, body: had.name + ", " + shortDay(had.key) + ", " + x + ": " + (after[x] || "no bus") + "." });
+        }
+        if (tell.length) await tellDriversEach(env, me, tell, "spbus", false, true);
       } catch (e) {}
       return 0;
     };
