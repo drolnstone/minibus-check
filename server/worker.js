@@ -24,7 +24,7 @@
    which backend served a page without opening anything.
    ========================================================================== */
 
-const SCRIPT_VERSION = "w2.182.0";
+const SCRIPT_VERSION = "w2.183.0";
 
 /* THE SHEET'S OWN VERSION, so both apps can print all three numbers on one
    line and nobody has to open the spreadsheet to find the third.
@@ -1911,7 +1911,7 @@ async function getRotaRow(env, key) {
   /* A special service's night (w2.170.0): its own drivers, named on its
      card, and no bus of its own, so each route takes the usual one. */
   const sp = specialList().find((s) => s && s.key === key);
-  /* Its own bus per route when chosen on its page (w2.182.0, Asim, 28 Dec
+  /* Its own bus per route when chosen on its page (w2.183.0, Asim, 28 Dec
      2026); blank = the monthly bus. */
   if (sp) return { sunday: key, north: String(sp.north || ""), north_cover: "", north_bus: String(sp.northBus || ""),
                    south: String(sp.south || ""), south_cover: "", south_bus: String(sp.southBus || ""),
@@ -2337,6 +2337,22 @@ function tripProjectable(state, set) {
   const leftEarly = (typeof state.startOff === "number" && state.startOff < 0) ? state.startOff : 0;
   if (state.offset - leftEarly < -TRIP_MAX_EARLY) return { ok: false, why: "wild" };
   return { ok: true };
+}
+
+/* AN EARLY BUS THAT IS BEING HEARD FROM (w2.182.0, Asim, 28 Dec 2026). He
+   drove South on 27 Dec well ahead of the timetable and passengers had no
+   minutes. The early limit above guards against a stop tapped before the bus
+   reached it; while the driving phone's live location is answering, the
+   estimate comes from where the bus really is, so it is kept however early. */
+async function tripProjectableNow(env, key, route, all, state, set, booked) {
+  const can = tripProjectable(state, set);
+  if (can.ok || can.why !== "wild" || !(Number(state.offset) < 0)) return can;
+  try {
+    const bk = booked || await bookedStopIds(env, key, route);
+    const m = await liveEtaMap(env, key, route, all, state, bk, set);
+    if (m && Object.keys(m).length) return { ok: true, live: true };
+  } catch (e) {}
+  return can;
 }
 
 async function routeOver(env, key, route, stops) {
@@ -3130,7 +3146,7 @@ async function tripPayload(env, ref, want, askedStop, pid, viewRoute) {
   }
 
   const set = await etaSettings(env);
-  const can = tripProjectable(state, set);
+  const can = await tripProjectableNow(env, key, myStop.route, all, state, set);
   if (!can.ok) { out.mine = can.why; return out; }
 
   const sched = londonMoment(key, myStop.time);
@@ -3183,7 +3199,7 @@ async function tripPayload(env, ref, want, askedStop, pid, viewRoute) {
    Church, gets the same estimate the Driver App shows. { id: "HH:MM" }. */
 async function liveAhead(env, key, rt, all, state, booked, set) {
   const out = {};
-  if (!state || !state.started || state.ended || !tripProjectable(state, set).ok) return out;
+  if (!state || !state.started || state.ended || !(await tripProjectableNow(env, key, rt, all, state, set, booked)).ok) return out;
   let live = null;
   try { live = await liveEtaMap(env, key, rt, all, state, booked, set); } catch (e) {}
   /* Every stop not yet marked, booked or not, then Church (Asim, 20 Dec
@@ -3279,7 +3295,7 @@ async function routeView(env, key, all, stops, rt) {
   out.bus = "running";
   out.next = { stop: next.stop, id: next.id, words: "" };
   const set = await etaSettings(env);
-  if (tripProjectable(state, set).ok) {
+  if ((await tripProjectableNow(env, key, rt, all, state, set, booked)).ok) {
     try {
       const eta = await stopEtaMs(env, key, rt, all, state, next.id, booked, set);
       out.next.words = londonHHMM(new Date(Math.round(eta / 60000) * 60000));
@@ -3832,6 +3848,8 @@ async function boardPayload(env, route, phone, driver, fix, ctx, keyIn, dateIn) 
             const set = await etaSettings(env);
             const booked = await bookedStopIds(env, key, r);
             await liveRoute(env, key, r, runAll, t, booked, set, Date.now());
+            /* Be at your stop, from where the bus is (w2.182.0). */
+            await wakeNear(env, key, r, runAll, t, booked, set);
           } catch (e) {}
         })();
         if (ctx && typeof ctx.waitUntil === "function") ctx.waitUntil(go); else await go;
@@ -7333,7 +7351,15 @@ async function wakeNotLeft(env) {
 async function wakeDeparture(env, key, route, stops) {
   let n = 0;
   for (const s of stops.filter((x) => x.route === route && !x.arrival)) {
-    n += await wake(env, await subsAtStop(env, key, s.id), "left|" + key + "|" + route + (s.leg === 2 ? "|2" : ""),
+    const subs = await subsAtStop(env, key, s.id);
+    /* A NEW RUN, A CLEAN SLATE (w2.182.0, Asim, 28 Dec 2026). The estimate
+       each phone was last told was never cleared, so a figure from last
+       Sunday could hold back this Sunday's first "Be at your stop". */
+    for (const sub of subs) {
+      try { await env.DB.prepare("UPDATE push_subs SET last_eta=NULL WHERE id=?").bind(sub.id).run(); } catch (e) {}
+      sub.last_eta = null;
+    }
+    n += await wake(env, subs, "left|" + key + "|" + route + (s.leg === 2 ? "|2" : ""),
                   { route, stop: s.stop });
   }
   return n;
@@ -7414,6 +7440,23 @@ async function wakeAfterTap(env, key, route, all, stops, stopId, marked, kind) {
                     { route, stop: line[at].stop });
   }
 
+  /* THE NEXT BOOKED STOP, not the next stop on the timetable (w2.182.0,
+     Asim, 28 Dec 2026). The driver marks booked stops only, so the stop just
+     after a marked one is often a stop nobody booked; the man at the booked
+     stop beyond it then lost his cue to the resend rule, and on 27 Dec a bus
+     running steadily early told him nothing. A stop skipped for later is not
+     next: the bus comes back to it at the end. */
+  let nextBooked = -1;
+  try {
+    const bk = await bookedStopIds(env, key, route);
+    const sk = (state && state.skipped) || {}, sv = (state && state.served) || {};
+    for (let i = at + 1; i < line.length; i++) {
+      const id = line[i].id;
+      if (marked[id] || sv[id] || (sk[id] && !sk[id].gone)) continue;
+      if (bk.has(String(id))) { nextBooked = i; break; }
+    }
+  } catch (e) { nextBooked = at + 1; }
+
   for (let i = at + 1; i < line.length; i++) {
     /* Answered already: the bus went back for a skipped stop (w2.116.0). */
     if (marked[line[i].id]) continue;
@@ -7421,10 +7464,10 @@ async function wakeAfterTap(env, key, route, all, stops, stopId, marked, kind) {
     if (!subs.length) continue;
 
     const mins = await minutesToStop(env, key, route, all, state, line[i].id);
-    /* The stop immediately after the one just marked is, from the point of
+    /* The next booked stop after the one just marked is, from the point of
        view of whoever is standing at it, the stop before his own having been
        served. That is his cue to be at the kerb. */
-    const always = (i === at + 1);
+    const always = (i === nextBooked);
 
     for (const sub of subs) {
       if (!always && mins !== null && sub.last_eta !== null && sub.last_eta !== undefined) {
@@ -7493,6 +7536,45 @@ async function wakeAfterTap(env, key, route, all, stops, stopId, marked, kind) {
     }
   }
   return n;
+}
+
+/* BE AT YOUR STOP, FROM WHERE THE BUS IS (w2.182.0, Asim, 28 Dec 2026).
+
+   Every other passenger alert waits for a tap. On 27 Dec the buses ran well
+   ahead of the timetable and people were not told to be at the kerb. Now,
+   once the driving phone's live location puts the bus NEAR_MINUTES or less
+   from the next booked stop it has not marked, the phones booked there are
+   woken once. Only from the live estimate (fresh fix and a Google answer),
+   never from the timetable, so it cannot fire for a bus that is not there.
+   The words are pushWhat's, read when the phone asks: "Be at your stop now"
+   or "Be at your stop in about 2 min". Once per stop per run. */
+const NEAR_MINUTES = 2;
+
+async function wakeNear(env, key, route, all, state, booked, set) {
+  if (!state || !state.trip || !state.started || state.ended) return 0;
+  const live = await liveEtaMap(env, key, route, all, state, booked, set);
+  if (!live) return 0;
+  const ordered = stopsOnRoute(all, route);
+  const sv = state.served || {}, sk = state.skipped || {};
+  const from = liveFrom(ordered, state.lastStopId);
+  let next = null;
+  for (let i = from + 1; i < ordered.length; i++) {
+    const s = ordered[i];
+    if (String(s.kind || "pickup") !== "pickup" || s.arrival || s.depart) continue;
+    if (!booked.has(String(s.id)) || sv[s.id] || sk[s.id]) continue;
+    next = s; break;
+  }
+  if (!next || live[next.id] === undefined) return 0;
+  const now = Date.now();
+  if (Number(live[next.id]) - now > NEAR_MINUTES * 60000) return 0;
+  const subs = await subsAtStop(env, key, next.id);
+  if (!subs.length) return 0;
+  const ok = "near:" + key + ":" + state.trip + ":" + next.id;
+  const once = await env.DB.prepare("INSERT OR IGNORE INTO settings (k, v) VALUES (?, ?)")
+    .bind(ok, JSON.stringify({ at: now })).run();
+  if (once && once.meta && typeof once.meta.changes === "number" && once.meta.changes === 0) return 0;
+  return await wakeOnce(env, ok, subs, "near|" + key + "|" + next.id + "|" + state.trip,
+                        { route, stop: next.stop });
 }
 
 /* AN UNDO PUTS RIGHT WHAT IT TOLD, from w2.57.0 (Asim, 11 Oct 2026).
@@ -8733,6 +8815,7 @@ function sentGroup(tag, where) {
   const p = String(tag || "").split("|");
   return p[0] + "|" + (p[1] || "") + "|" + ((where && where.route) || p[2] || "") +
          (p[0] === "next" ? "|" + (p[4] || "") : "") +
+         (p[0] === "near" ? "|" + (p[2] || "") : "") +
          /* One line for each booking a coordinator made (w2.120.0). */
          (p[0] === "cbooked" ? "|" + (p[2] || "") + "|" + (p[3] || "") : "");
 }
@@ -9088,6 +9171,7 @@ function sentTitle(tag, driver, where) {
   if (k === "late") return pre("No word yet that the bus has left Church");
   if (k === "left") return pre("The bus has left Church");
   if (k === "next") return pre("Be at your stop");
+  if (k === "near") return pre("Be at your stop now");
   if (k === "past") return pre("The bus has gone past");
   if (k === "empty") return pre("Nobody there");
   if (k === "fix") return pre("Corrected after an Undo");
@@ -16692,7 +16776,7 @@ async function actSpecial(env, me, act) {
     };
     return r;
   }
-  /* THE BUS ON A ROUTE (w2.182.0, Asim, 28 Dec 2026: "what if it is just
+  /* THE BUS ON A ROUTE (w2.183.0, Asim, 28 Dec 2026: "what if it is just
      an event with one bus?"). Any active bus, or "" for the monthly bus; the
      bus already on the other route swaps over. Its named driver is told
      "Bus changed", as on a Sunday. Not once that route's run has started. */
