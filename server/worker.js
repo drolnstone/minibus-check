@@ -24,7 +24,7 @@
    which backend served a page without opening anything.
    ========================================================================== */
 
-const SCRIPT_VERSION = "w2.185.0";
+const SCRIPT_VERSION = "w2.186.0";
 
 /* THE SHEET'S OWN VERSION, so both apps can print all three numbers on one
    line and nobody has to open the spreadsheet to find the third.
@@ -4097,7 +4097,9 @@ async function tellRunDriverGone(env, key, b, byName) {
   if (!route || !stopId) return 0;
   const t = await tripState(env, key, route);
   if (!t || !t.started || t.ended || !t.driver) return 0;
-  if ((t.served && t.served[stopId]) || (t.skipped && t.skipped[stopId])) return 0;
+  /* A skipped stop the bus may still go back to is told too (w2.186.0,
+     Asim, 28 Dec 2026); only one answered by Go to Church is not. */
+  if ((t.served && t.served[stopId]) || (t.skipped && t.skipped[stopId] && t.skipped[stopId].gone)) return 0;
   const sp = await splitDay(env, key);
   const rec = sp && sp[route];
   if (rec && rec.on !== false && (rec.t2 || []).indexOf(stopId) !== -1) return 0;

@@ -713,5 +713,24 @@ export default async function (root) {
     a.eq((await box()).length, 1, "a stop already passed is not told");
   });
 
+  /* Asim, 28 Dec 2026 (w2.186.0): a skipped stop the bus may go back to is told too. */
+  s.test("a skipped stop cancelled mid-run: the driver gets \"<stop>: cancelled\"", async (a) => {
+    const { db, env, pid } = await fresh([{ route: "South", stopId: "S03", seats: 1 }]);
+    await seedBookings(db, KEY, [{ route: "South", stopId: "S02", seats: 2, pid, device: "dev" }]);
+    await db.prepare("INSERT INTO push_subs (endpoint, p256dh, auth, role, ref, pid, driver, made) VALUES (?,?,?,?,?,?,?,?)")
+      .bind("https://push.test/t", "p", "a", "driver", "", "", "Bro Trevor", Date.now()).run();
+    const box = async () => ((await W.cacheGet(env, W.coordBoxKey("https://push.test/t"))) || []).map((x) => x.title);
+    const names = await W.getStops(env, KEY, { noSplit: true });
+    const nm = (id) => names.find((x) => x.id === id).stop;
+    const trip = (t, ev) => atTime(T(t), () => W.handleTrip(env, { trip: "ts", route: "South", driver: "Bro Trevor", reg: "NH56 FWP", sunday: KEY, phone: "p2",
+      events: [Object.assign({ at: at(t) }, ev)] }));
+    await trip("09:50", { event: "start" });
+    await trip("09:58", { event: "skip", stopId: "S02" });
+    await atTime(T("10:00"), () => W.handleBooking(env, { date: KEY, ref: "dev", phone: PH, stopId: "S02", seats: 0 }));
+    const got = await box();
+    a.eq(got.length, 1, JSON.stringify(got));
+    a.ok(String(got[0]).indexOf(nm("S02") + ": cancelled") === 0, got[0]);
+  });
+
   return s;
 }
