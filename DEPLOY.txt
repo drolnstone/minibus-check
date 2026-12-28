@@ -1,25 +1,36 @@
 MINIBUS
 =======
-  pages v1.276.0 · server w2.197.0 · sheet v1.172.0
+  pages v1.276.0 · server w2.198.0 · sheet v1.172.0
 
-YOU ARE ON   pages v1.275.0 · server w2.196.0 · sheet v1.171.0
+YOU ARE ON   pages v1.276.0 · server w2.197.0 · sheet v1.172.0
 MERGING      takes you to the line above. Nothing to run by hand.
 
-WHAT CHANGES (28 Dec 2026, independent audit PR 1-302)
-  1. A special's drop-off passenger whose stop was marked Nobody there is
-     still sent "Remember your bus immediately after service" (they may have
-     got a lift to Church and still be going home on the bus).
-  2. Sundays: a stop moved to the other route and marked Nobody there on that
-     route's run is not sent "Remember your bus".
-  3. Driver App: Cover and Start are hidden on a route called off for every
-     driver, not only the one rostered on it.
-  4. The sheet watches a special's "Your bus tonight" the way it watches the
-     Sunday 07:00 message: if it has not gone 10 minutes after it is due,
-     the coordinators are told once ("18:00 message not sent").
-  5. A seat a coordinator adds after bookings close is told to that route's
-     driver: "Scarisbrick Dr: 1 seat added / North. 3 booked." (Sunday from
-     07:00, once his own 07:00 line has gone). Not to the coordinator who
-     added it. A "cancelled" line to the driver now opens Stops.
+WHAT CHANGES (28 Dec 2026, audit of PR 303)
+  1. The driver's "seat added" line says what changed, not the whole
+     booking. More seats for a number already booked: only the extra seats
+     ("Scarisbrick Dr: 1 seat added"). Moved to another stop on the same
+     route: "Scarisbrick Dr: 2 seats, moved from Breck Rd". Moved to the
+     other route: that route's driver told it is added; the old route's
+     driver hears "cancelled" if he is out. Same seats, fewer seats or a
+     retried tap: nothing.
+  2. That line is emailed to a driver when no Driver App of his takes it,
+     like "Bus changed".
+
+  RESILIENCE (Thursday run with failures put in)
+  3. "Your bus tonight" and "You are driving tonight" are sent late if the
+     server was stopped at close: up to 15 min before the night's first
+     departure (Crossover: 20:02), no longer lost after 90 min.
+  4. "Remember your bus" is sent up to 30 min late (was 10). A missed
+     Bus used ask catches up: the first up to 20 min late, the second up to
+     2 hours, while the bus is still unsaved.
+  5. A push the push service refuses with a server error (or no answer) is
+     tried once more half a second later (at most 10 a minute).
+
+  FAILURE TEST, SUNDAY 3 JAN
+  6. Sunday "Your bus today" and "You are driving today" are sent late up
+     to 09:30 if the server was stopped at 07:00 (was lost after 08:30).
+  7. "Trip 1 ended" names only Trip 2's booked stops, as the 07:00 line and
+     "Time for Trip 2" do.
 
 CHECK AFTER MERGING
-  A. App info: pages v1.276.0 · server w2.197.0 · sheet v1.172.0.
+  A. App info: pages v1.276.0 · server w2.198.0 · sheet v1.172.0.

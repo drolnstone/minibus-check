@@ -24,7 +24,7 @@
    which backend served a page without opening anything.
    ========================================================================== */
 
-const SCRIPT_VERSION = "w2.197.0";
+const SCRIPT_VERSION = "w2.198.0";
 
 /* THE SHEET'S OWN VERSION, so both apps can print all three numbers on one
    line and nobody has to open the spreadsheet to find the third.
@@ -2508,8 +2508,13 @@ async function runEndedToday(env, key, driver, stops) {
   if (split) {
     const runs = await splitPhase(env, key, lastRoute);
     if (runs.t1 === String(last.trip) && !runs.t2) {
+      /* Booked stops only (w2.198.0, failure test): it listed every stop
+         after the cut, where 07:00 and "Time for Trip 2" name the booked. */
+      let counts = null;
+      try { counts = bookingCounts(await liveBookings(env, key)); } catch (e) { counts = null; }
       const names = stopsOnRoute(await getStops(env, key, { noSplit: true }), lastRoute)
-        .filter((s) => (split.t2 || []).indexOf(s.id) !== -1 && !s.depart && !s.arrival).map((s) => s.stop);
+        .filter((s) => (split.t2 || []).indexOf(s.id) !== -1 && !s.depart && !s.arrival &&
+                       (!counts || Number(counts[s.id]) > 0)).map((s) => s.stop);
       return { ok: true, tag: "ended", url: "./#stops", title: "Trip 1 ended",
                body: lastRoute + " Trip 1 ended at " + londonHHMM(new Date(Number(last.ended))) + ". Trip 2: " +
                      (names.join(", ") || "none") + "." };
@@ -4307,10 +4312,22 @@ async function tellRunDriverGone(env, key, b, byName) {
    before his line has gone (it counts the seat), not to the coordinator who
    added it, not for a stop already done or on Trip 2 (the split sweep says
    those). */
+/* WHAT CHANGED, NOT THE WHOLE BOOKING (w2.198.0, audit of PR 303, Asim:
+   "Go"). A seat added for a number already booked replaces that booking:
+   b.prev is it as it stood. Same stop: only the extra seats are told, and
+   nothing when there are none (a retried tap included). Another stop on the
+   same route: "<stop>: 2 seats, moved from <old stop>". Another route: told
+   as added here; the old route's driver hears "cancelled" if he is out. */
 async function tellRunDriverAdded(env, key, b, byName) {
   const route = baseRoute(String((b && b.route) || ""));
   const stopId = String((b && b.stopId) || "");
   if (!route || !stopId || !bookingsClosed(key)) return 0;
+  const prev = b && b.prev && Number(b.prev.seats) > 0 ? b.prev : null;
+  const prevRoute = prev ? baseRoute(String(prev.route || "")) : "";
+  const sameStop = !!prev && String(prev.stopId || "") === stopId;
+  const moved = !!prev && !sameStop && prevRoute === route;
+  const told = sameStop ? (Number(b.seats) || 0) - (Number(prev.seats) || 0) : (Number(b.seats) || 0);
+  if (told <= 0) return 0;
   const sp = specialFor(key);
   if (sp && isJourney(sp)) return 0;
   if (!sp) {
@@ -4342,9 +4359,16 @@ async function tellRunDriverAdded(env, key, b, byName) {
     for (const y of pickupsAndArrivals(all)) if (baseRoute(y.route) === route) total += Number(counts[y.id]) || 0;
   } catch (e) {}
   if (!stop) stop = stopId;
-  const msg = { title: stop + ": " + seatWord(Number(b.seats) || 0) + " added", body: route + ". " + total + " booked." };
+  let from = "";
+  if (moved) {
+    from = String(prev.stop || "") || String(prev.stopId || "");
+    try { const all = await getStops(env, key); const x = all.find((y) => y.id === String(prev.stopId)); if (x && x.stop) from = x.stop; } catch (e) {}
+  }
+  const msg = { title: stop + ": " + seatWord(told) + (moved ? ", moved from " + from : " added"),
+                body: route + ". " + total + " booked." };
   try {
-    await tellDriversEach(env, { name: byName || "" }, [Object.assign({ name: who }, msg)], "added", true, true);
+    /* Driver App, else email, as "Bus changed" (w2.198.0, audit of PR 303). */
+    await tellDriversEach(env, { name: byName || "" }, [Object.assign({ name: who }, msg)], "added", false, true);
   } catch (e) { return 0; }
   return 1;
 }
@@ -6398,6 +6422,7 @@ async function wakeParkAsk(env) {
    (Service ends, 00:00 when none is set; a journey's Back at Church), and
    once more 30 minutes later while Bus used is still not on the Vehicle Log. */
 const USED_ASK_AGAIN_MS = 30 * 60000;
+const USED_ASK_FIRST_LATE_MS = 20 * 60000, USED_ASK_AGAIN_LATE_MS = 2 * 3600000;
 async function wakeUsedAsk(env) {
   const now = Date.now();
   let n = 0;
@@ -6405,9 +6430,11 @@ async function wakeUsedAsk(env) {
     if (!sp || !sp.key) continue;
     const e = specialEnd(sp);
     if (!e) continue;
-    for (const [lag, mark] of [[0, ""], [USED_ASK_AGAIN_MS, "@30"]]) {
+    /* Late, not lost (w2.198.0, resilience pass on PR 303): the first ask up
+       to 20 minutes late, the second up to two hours, while still unsaved. */
+    for (const [lag, mark, late] of [[0, "", USED_ASK_FIRST_LATE_MS], [USED_ASK_AGAIN_MS, "@30", USED_ASK_AGAIN_LATE_MS]]) {
       const at = e.getTime() + lag;
-      if (now < at || now - at >= PARKED_ASK_LATE_MS) continue;
+      if (now < at || now - at >= late) continue;
       n += await usedAskOne(env, sp, now, mark);
     }
   }
@@ -6480,18 +6507,21 @@ async function usedAskOne(env, sp, now, mark) {
    (Service ends, else 00:00), only those who asked for the drop-off. Not a
    journey: its end is the bus back at Church. */
 const SUNDAY_SERVICE_ENDS = "13:00";
+/* Up to 30 minutes late (w2.198.0, resilience pass on PR 303, Asim: "Go"):
+   a server stopped for ten minutes at service end lost it. */
+const AFTER_LATE_MS = 30 * 60000;
 async function wakeAfterService(env) {
   const now = Date.now();
   const today = londonKey(new Date(now));
   const jobs = [];
   if (isSundayKey(today)) {
     const at = londonMoment(today, SUNDAY_SERVICE_ENDS);
-    if (at && now >= at.getTime() && now - at.getTime() < PARKED_ASK_LATE_MS) jobs.push({ key: today, sp: null });
+    if (at && now >= at.getTime() && now - at.getTime() < AFTER_LATE_MS) jobs.push({ key: today, sp: null });
   }
   for (const sp of specialList()) {
     if (!sp || !sp.key || isJourney(sp) || String(sp.status || "") === "Cancelled/declined") continue;
     const e = specialEnd(sp);
-    if (e && now >= e.getTime() && now - e.getTime() < PARKED_ASK_LATE_MS) jobs.push({ key: sp.key, sp });
+    if (e && now >= e.getTime() && now - e.getTime() < AFTER_LATE_MS) jobs.push({ key: sp.key, sp });
   }
   let n = 0;
   for (const job of jobs) {
@@ -7394,9 +7424,22 @@ async function vapidAuth(env, endpoint, keys) {
    uninstalled, permission revoked, browser data cleared. The row goes rather
    than being retried for ever. Anything else is left alone: a 500 from Google
    on a Sunday morning is Google's problem and the row is still good. */
+/* ONE MORE TRY (w2.198.0, resilience pass on PR 303, Asim: "Go"). A push
+   service that answers with a server error, a 429 or not at all is tried
+   once more half a second later. At most PUSH_RETRY_MAX of these a minute,
+   so a push service that is down for good cannot slow a driver's taps. */
+const PUSH_RETRY_WAIT_MS = 500, PUSH_RETRY_MAX = 10;
+let pushRetries = { at: 0, n: 0 };
+function pushRetryAllowed() {
+  const now = Date.now();
+  if (now - pushRetries.at > 60000) pushRetries = { at: now, n: 0 };
+  if (pushRetries.n >= PUSH_RETRY_MAX) return false;
+  pushRetries.n++;
+  return true;
+}
 async function pushOne(env, sub, keys) {
   try {
-    const res = await fetch(sub.endpoint, {
+    const send = async () => fetch(sub.endpoint, {
       method: "POST",
       headers: {
         "Authorization": await vapidAuth(env, sub.endpoint, keys),
@@ -7405,6 +7448,13 @@ async function pushOne(env, sub, keys) {
         "Urgency": "high"
       }
     });
+    let res = null;
+    try { res = await send(); } catch (e) { res = null; }
+    if ((!res || res.status === 429 || res.status >= 500) && pushRetryAllowed()) {
+      await new Promise((r) => setTimeout(r, PUSH_RETRY_WAIT_MS));
+      res = await send();
+    }
+    if (!res) throw new Error("no answer");
     if (res.status === 404 || res.status === 410) {
       await env.DB.prepare("DELETE FROM push_subs WHERE id=?").bind(sub.id).run();
       return false;
@@ -8221,6 +8271,23 @@ async function wakeBookingReminders(env) {
    earliest, when its night becomes the run day). */
 const SP_NUDGE_FROM = 12 * 60, SP_NUDGE_TO = 14 * 60;
 const SP_TONIGHT_MS = 90 * 60000;
+/* LATE, NOT LOST (w2.198.0, resilience pass on PR 303, Asim: "Go"). With
+   the server stopped for longer than the 90 minutes after close, "Your bus
+   tonight" and "You are driving tonight" never went. Now either is still
+   sent late, up to 15 minutes before the night's first departure (a
+   journey: its Church time), whichever is later. */
+const SP_LATE_BEFORE_MS = 15 * 60000;
+function spSendUntil(sp, all, from) {
+  let first = NaN;
+  if (isJourney(sp)) first = hhmmMin(sp.church);
+  else for (const x of (all || [])) {
+    if (!x || !x.depart || !x.time) continue;
+    const m = hhmmMin(x.time);
+    if (!isNaN(m) && (isNaN(first) || m < first)) first = m;
+  }
+  const dep = isNaN(first) ? null : londonMoment(sp.key, minHHMM(first));
+  return Math.max(from + SP_TONIGHT_MS, dep ? dep.getTime() - SP_LATE_BEFORE_MS : 0);
+}
 async function wakeSpecialPassengers(env) {
   const now = Date.now();
   const p = londonParts(new Date(now));
@@ -8261,7 +8328,8 @@ async function wakeSpecialPassengers(env) {
     /* A journey (w2.191.0): two hours before it departs Church. */
     const jFrom = isJourney(sp) ? londonMoment(sp.key, minHHMM(Math.max(0, hhmmMin(sp.church) - 120))).getTime() : 0;
     const from = Math.max(close.getTime(), jFrom || specialStart(sp).getTime());
-    if (now < from || now - from >= SP_TONIGHT_MS || today !== sp.key) continue;
+    if (now < from || today !== sp.key) continue;
+    if (now >= spSendUntil(sp, await nightStops(env, sp), from)) continue;
     const once = await env.DB.prepare("INSERT OR IGNORE INTO settings (k, v) VALUES (?, ?)")
       .bind("sptonight|" + sp.key, JSON.stringify({ at: now })).run();
     if (once && once.meta && typeof once.meta.changes === "number" && once.meta.changes === 0) continue;
@@ -8326,8 +8394,12 @@ async function specialNudgeWords(env, sub, key, which) {
 /* 07:00 from w2.134.0 (Asim, 19 Dec 2026): bookings close at 06:00 and the
    day plan is made in the minute after, so the morning message and "You are
    driving today" go at 07:00, not 07:30. Until 08:30 as before. */
+/* Until 09:30 (w2.198.0, failure test on Sunday 3 Jan, Asim: "I want to be
+   sure that nothing will fail abruptly"): with the server stopped from
+   06:58 to 08:40 neither message went at all. Late is still worth sending
+   until 15 minutes before the first bus leaves (09:45). */
 const MORNING_FROM_MIN = 7 * 60;
-const MORNING_TO_MIN = 8 * 60 + 30;
+const MORNING_TO_MIN = 9 * 60 + 30;
 
 async function wakeMorning(env) {
   const rules = await passengerRules(env);
@@ -8858,7 +8930,7 @@ async function wakeSpecialDuty(env) {
        before (a journey: two hours before it departs, as its passengers). */
     const dayFrom = isJourney(sp) ? londonMoment(sp.key, minHHMM(Math.max(0, hhmmMin(sp.church) - 120))).getTime() : specialStart(sp).getTime();
     const dutyFrom = Math.max(close.getTime(), dayFrom);
-    if (now < dutyFrom || now - dutyFrom >= SP_TONIGHT_MS) continue;
+    if (now < dutyFrom || now >= spSendUntil(sp, all, dutyFrom)) continue;
     const list = [];
     for (const rt of routes) {
       const who = String((rt === "North" ? sp.north : rt === "South" ? sp.south : rotaDriverFor(row, rt)) || "").trim();
@@ -16940,6 +17012,8 @@ async function actBooking(env, me, act, actionId) {
     const again = await env.DB.prepare("SELECT id FROM bookings WHERE device=?").bind(device).first();
     const rows = await liveBookings(env, key);
     const existing = again ? { row: Number(again.id) } : (pid ? rows.find((b) => b.pid === pid) : null);
+    /* The booking as it stood, for the driver's line (w2.198.0). */
+    const before = existing ? rows.find((b) => Number(b.row) === Number(existing.row)) || null : null;
     if (existing) {
       bid = Number(existing.row);
       await env.DB.prepare(
@@ -16973,7 +17047,13 @@ async function actBooking(env, me, act, actionId) {
       } catch (e) { /* the seat is booked; this was only the alert */ }
     }
     /* The driver too, once his day's line has gone (w2.197.0, audit PR 1-302). */
-    try { await tellRunDriverAdded(env, key, { route: stop.route, stopId: stop.id, stop: stop.stop, seats: seats }, me.name); } catch (e) {}
+    const prev = before && Number(before.seats) > 0
+      ? { route: before.route, stopId: before.stopId, stop: before.stop, seats: Number(before.seats) } : null;
+    try { await tellRunDriverAdded(env, key, { route: stop.route, stopId: stop.id, stop: stop.stop, seats: seats, prev: prev }, me.name); } catch (e) {}
+    /* Moved to the other route: the old route's driver, if he is out (w2.198.0). */
+    if (prev && baseRoute(String(prev.route || "")) !== baseRoute(String(stop.route || ""))) {
+      try { await tellRunDriverGone(env, key, prev, me.name); } catch (e) {}
+    }
     const after = await liveBookings(env, key);
     const buses = await getBuses(env);
     const f = await seatsFor(env, key, stop.route, stops, buses, rotaRow, after);

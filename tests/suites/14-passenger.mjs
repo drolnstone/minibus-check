@@ -214,7 +214,7 @@ export default async function (root) {
   });
 
   s.test("and not before it, or after it, or on a weekday", async (a) => {
-    for (const when of [WHEN.sundayEarly, WHEN.sundayLate, WHEN.thursdayEvening]) {
+    for (const when of [WHEN.sundayEarly, "2026-09-27T09:31:00+01:00" /* after the window (09:30 from w2.198.0) */, WHEN.thursdayEvening]) {
       const { db, env, key } = await fresh({ at: when });
       await seedBookings(db, key, [{ route: "North", stopId: "N03" }]);
       await sub(db, "N03");
