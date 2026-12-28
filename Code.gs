@@ -47,7 +47,7 @@
    script the copy I last pasted? Both apps print it beside their own.
 
    Reported by "Is everything working?" and stamped on every reply. */
-var SCRIPT_VERSION = "v1.170.0";
+var SCRIPT_VERSION = "v1.171.0";
 
 var TOKEN = "minibusapp";                   // must match config.js
 
@@ -6297,17 +6297,23 @@ function runReportSpecial(now, props) {
 function runReport(nowMs) {
   var now = new Date(nowMs || Date.now()), tz = "Europe/London";
   var props = PropertiesService.getScriptProperties();
-  var special = null, key;
   if (Utilities.formatDate(now, tz, "EEE d MMM").indexOf("Sun") !== 0) {
-    special = runReportSpecial(now, props);
+    var special = runReportSpecial(now, props);
     if (!special) return null;
-    key = special.key;
-  } else {
-    if (Utilities.formatDate(now, tz, "HH:mm") < RUN_REPORT_FROM) return null;
-    key = Utilities.formatDate(now, tz, "yyyy-MM-dd");
+    return runReportFor(props, special.key, special, "runReportSent");
   }
+  /* A SATURDAY SPECIAL'S REPORT (v1.171.0, audit of PRs 292-297, Asim:
+     build all): on a Sunday the special of the day before is reported too,
+     kept apart from the Sunday's own so neither sends twice. */
+  var sent = [];
+  var spSat = runReportSpecial(now, props);
+  if (spSat) sent = sent.concat(runReportFor(props, spSat.key, spSat, "runReportSentSp") || []);
+  if (Utilities.formatDate(now, tz, "HH:mm") < RUN_REPORT_FROM) return spSat ? sent : null;
+  return sent.concat(runReportFor(props, Utilities.formatDate(now, tz, "yyyy-MM-dd"), null, "runReportSent") || []);
+}
+function runReportFor(props, key, special, doneProp) {
   var done = {};
-  try { done = JSON.parse(props.getProperty("runReportSent") || "{}"); } catch (e) { done = {}; }
+  try { done = JSON.parse(props.getProperty(doneProp) || "{}"); } catch (e) { done = {}; }
   if (done.key !== key) done = { key: key, routes: [] };
   var to = safetyTo();
   if (!to) return null;
@@ -6327,7 +6333,7 @@ function runReport(nowMs) {
        email." alert is gone. */
     sendMail({ to: to, subject: r.route + " run, " + (special ? special.name + ", " : "") + ukDay(key), body: runReportText(r, key), buzz: true });
     done.routes.push(r.route);
-    props.setProperty("runReportSent", JSON.stringify(done));
+    props.setProperty(doneProp, JSON.stringify(done));
     sent.push(r.route);
   });
   return sent;

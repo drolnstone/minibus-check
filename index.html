@@ -1953,7 +1953,7 @@ var QKEY = "fleet.queue.v1";
    whoever is debugging off after the wrong thing entirely. If these three
    ever disagree again, the highest one is the truth and the others were
    forgotten. */
-var APP_VERSION = "v1.271.0";
+var APP_VERSION = "v1.272.0";
 /* How often an open screen asks the live server again (v1.201.0, Asim
    6 Dec 2026: every app as live as it can be). */
 var POLL_LIVE_MS = 5000;
@@ -2065,6 +2065,16 @@ function busRoutesFor(reg){
 
 /* The words on the chip, or "" when the record does not say. */
 function busTagFor(reg){
+  /* The earliest event's buses (v1.272.0): a special before the Sunday. */
+  var ev = (typeof stopsViewSp === "function") ? stopsViewSp() : null;
+  if(ev && (ev.northBus || ev.southBus)){
+    var want = String(reg||"").trim().toUpperCase(), jy = ev.kind==="journey", hits = [];
+    if(want && String(ev.northBus||"").toUpperCase()===want) hits.push(jy ? "Bus 1" : "North");
+    if(want && String(ev.southBus||"").toUpperCase()===want) hits.push(jy ? "Bus 2" : "South");
+    if(!hits.length) return "";
+    var today = ev.date === rotaKey(new Date(tripNow()));
+    return hits.join(" and ") + (today ? " today" : " " + rotaDateFromKey(ev.date).toLocaleDateString("en-GB",{weekday:"short",day:"numeric",month:"short"}).replace(",","").replace("Sept","Sep"));
+  }
   var on = busRoutesFor(reg);
   if(!on.length) return "";
   return on.join(" and ") + (sundayIsToday() ? " today" : " this Sunday");
@@ -5562,7 +5572,7 @@ function rotaFetch(fromDate,weeks,cb,fresh){
       throw new Error("rota unavailable");
     }
     scriptSeen(out);
-    if(Array.isArray(out.specials)){ SPECIALS_D = out.specials; try{ localStorage.setItem("drv.specials.v1", JSON.stringify(SPECIALS_D)); }catch(e){} paintLinks(); }
+    if(Array.isArray(out.specials)){ SPECIALS_D = out.specials; try{ localStorage.setItem("drv.specials.v1", JSON.stringify(SPECIALS_D)); }catch(e){} paintLinks(); try{ paintRotaHint(); }catch(e){} }
     var incoming=out.rows||[];
     var before=JSON.stringify(rotaRows);
 
@@ -6633,6 +6643,8 @@ function tripMayCover(route){
 function tripMayTap(route){
   var me=(st.driver||"").trim();
   if(!me) return false;
+  /* A journey has no run (v1.272.0, Asim, 28 Dec 2026): a Bus used. */
+  if(spJourneyView()) return false;
   if(tripRostered(me,route)) return true;
   /* A claim made on this phone, a moment ago, by this man. It unlocks nothing
      more than the ordinary Start trip flow: he still picks his bus, still
@@ -7296,6 +7308,12 @@ function usedOpen(){
      usedDayList().some(function(x){ return x.key===tk.day; })){
     USED.reg = tk.reg; USED.day = tk.day; USED.taken = String(tk.miles);
   }
+  /* A journey (v1.272.0): its day and his bus. */
+  var jd=spJourneyDue();
+  if(jd && !USED.taken && usedDayList().some(function(x){ return x.key===jd.date; })){
+    USED.day = jd.date;
+    USED.reg = (sameName(jd.south, st.driver) ? jd.southBus : jd.northBus) || USED.reg;
+  }
   show("used");
 }
 /* The day, from a drop-down (v1.192.0, Asim, 25 Nov 2026): today first,
@@ -7605,6 +7623,7 @@ function tripFetch(route,cb){ rotaCountsFetch(route,cb); }
    So it is his start button. One tap, the one he was going to make anyway. */
 function tripStart(route, reg, anyway){
   route=String(route||"").split("~")[0]||"North";
+  if(spJourneyView()) return;
   if(!tripClosed){ toast("Bookings close "+(tripCutoff||"06:00")+".", true); return; }
   if(tripMoving()){ toast("Not while the bus is moving.", true); return; }
   /* The buttons are off rather than disabled now, so they can say why. That
@@ -9814,6 +9833,13 @@ function tripHeaderHtml(route,mayTap,onThis,queued,view){
      thing the board said about the other one. */
   var t = view || trip;
 
+  /* A journey (v1.272.0): no Start trip, no run. */
+  var jv = spJourneyView();
+  if(jv && !t.started){
+    h+='<p class="trip-note"><b>Journey.</b> Depart Church '+esc(jv.church||"")+'.</p>';
+    return tripStripEnd(h);
+  }
+
   if(!t.started){
 
     /* It names the bus now, because it can. And it says the same words
@@ -10729,7 +10755,7 @@ function spRunning(){
   /* Its own day from the server (v1.270.0): a morning event, or one past midnight. */
   var t=now.getTime();
   return (SPECIALS_D||[]).filter(function(x){
-    if(!x) return false;
+    if(!x || x.kind==="journey") return false;
     if(x.from && x.end) return t>=x.from && t<x.end;
     return x.date===today && h>=12;
   })[0] || null;
@@ -10744,9 +10770,12 @@ function runDayKey(){ var sp=spRunning(); return sp ? sp.date : rotaKey(rotaBase
 function stopsViewSp(){
   var sp=spRunning(); if(sp) return sp;
   var today=rotaKey(new Date(tripNow())), sun=rotaKey(rotaBaseSunday(0));
-  return (SPECIALS_D||[]).filter(function(x){ return x && x.date>=today && x.date<sun; })
+  var tn=tripNow();
+  return (SPECIALS_D||[]).filter(function(x){ return x && x.date>=today && x.date<sun && !(x.end && tn>=x.end); })
     .sort(function(a,b){ return a.date<b.date ? -1 : a.date>b.date ? 1 : 0; })[0] || null;
 }
+/* The day shown is a journey (v1.272.0, Asim, 28 Dec 2026): no Start trip. */
+function spJourneyView(){ var sp=stopsViewSp(); return sp && sp.kind==="journey" ? sp : null; }
 function stopsDayKey(){ var sp=stopsViewSp(); return sp ? sp.date : rotaKey(rotaBaseSunday(0)); }
 function mySpecial(){
   if(!st || !st.driver || !st.driver.trim()) return null;
@@ -10774,7 +10803,12 @@ function spHubPrimary(){
   var y=new Date(now.getTime()); y.setDate(y.getDate()-1); var yest=rotaKey(y);
   var mine=function(x){ return x && (sameName(x.north, st.driver) || sameName(x.south, st.driver)); };
   var ranOn=function(day){ return !!(trip && trip.started && trip.ended && rotaKey(new Date(trip.started))===day && sameName(trip.driver||"", st.driver)); };
+  /* A journey (v1.272.0, Asim, 28 Dec 2026): its check when ticked, then
+     Bus used from when it departs Church until saved; never a run. */
+  var jd=spJourneyDue();
+  if(jd) return "used";
   var sp=(SPECIALS_D||[]).filter(function(x){ return mine(x) && x.date===today; })[0] || null;
+  if(sp && sp.kind==="journey") return sp.check && !myCheckHtml() ? "check" : "special";
   if(!sp){
     var last=(SPECIALS_D||[]).filter(function(x){ return mine(x) && x.date===yest; })[0] || null;
     return last && ranOn(last.date) && !spUsedSaved(last.date) ? "used" : "";
@@ -10784,10 +10818,27 @@ function spHubPrimary(){
   if(sp.check && !myCheckHtml()) return "check";
   return "special";
 }
+/* His journey waiting for Bus used (v1.272.0): departed Church, not yet six
+   hours past its Back at Church, Bus used not saved on this phone. */
+function spDepartAt(x){
+  var d=rotaDateFromKey(x.date), m=String(x.church||"00:00").split(":");
+  d.setHours(Number(m[0])||0, Number(m[1])||0, 0, 0); return d.getTime();
+}
+function spJourneyDue(){
+  if(!st || !st.driver || !st.driver.trim()) return null;
+  var t=Date.now();
+  return (SPECIALS_D||[]).filter(function(x){
+    if(!x || x.kind!=="journey" || x.status==="Cancelled/declined") return false;
+    if(!(sameName(x.north, st.driver) || sameName(x.south, st.driver))) return false;
+    var end=Number(x.end)||spDepartAt(x)+18*3600000;
+    return t>=spDepartAt(x) && t<end+6*3600000 && !spUsedSaved(x.date);
+  })[0] || null;
+}
 /* The service's button (v1.260.0): once its bookings have closed, that
    night's Stops and bookings, where Start trip is; before, who is booked. */
 function spGo(){
   var sp=mySpecial(); if(!sp) return;
+  if(sp.kind==="journey"){ spOpen(); return; }
   if(sp.date===rotaKey(new Date()) && tripClosed && tripClosedFor===sp.date){ rotaOpenStops(); return; }
   spOpen();
 }
@@ -11609,7 +11660,26 @@ function paintRotaHint(){
   if(!el) return;
   el.textContent=""; el.style.display="none";
   var me=st.driver.trim();
-  if(!me || !rotaRows.length) return;
+  if(!me) return;
+  /* THE EARLIEST EVENT (v1.272.0, Asim, 28 Dec 2026: "No account of the
+     next actual task"): a special service before the coming Sunday is named
+     with its drivers, his own name included. */
+  var ev=stopsViewSp();
+  if(ev && String(ev.status||"")!=="Cancelled/declined"){
+    if(trip.started && !trip.ended && tripMayTap(trip.route)) return;
+    var jy=ev.kind==="journey", stt=String(ev.status||"").toLowerCase();
+    var bits=[];
+    [["North", jy ? "Bus 1" : "North", ev.north], ["South", jy ? "Bus 2" : "South", ev.south]].forEach(function(r){
+      if(stt===r[0].toLowerCase()+" cancelled") return;
+      bits.push((String(r[2]||"").trim() || "Nobody")+" on "+r[1]);
+    });
+    if(!bits.length) return;
+    var dw=rotaDateFromKey(ev.date).toLocaleDateString("en-GB",{weekday:"short",day:"numeric",month:"short"}).replace(",","").replace("Sept","Sep");
+    el.textContent = String(ev.name||"")+", "+dw+": "+bits.join(" and ")+".";
+    el.style.display="";
+    return;
+  }
+  if(!rotaRows.length) return;
   var d=rotaBaseSunday(0);
   var row=rotaRowFor(rotaKey(d));
   if(!row) return;

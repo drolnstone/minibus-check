@@ -19,7 +19,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="Church Bus">
-<!-- BUILD v1.271.0 · keep in step with CACHE in sw.js and APP_VERSION in the
+<!-- BUILD v1.272.0 · keep in step with CACHE in sw.js and APP_VERSION in the
      driver app. Up here so a raw fetch of this file answers "which copy is
      live?" without running a line of it. -->
 <title>Church Bus · RCCG Dominion Assembly Liverpool</title>
@@ -830,7 +830,7 @@ button,.btn,a{-webkit-tap-highlight-color:transparent}
    Bump alongside CACHE in sw.js and APP_VERSION in the driver app. All three
    are one number. It is also in a comment in the head of this file, so it can
    be read from the raw source without running anything. */
-var PAGE_VERSION = "v1.271.0";
+var PAGE_VERSION = "v1.272.0";
 
 /* THE OTHER TWO NUMBERS, so all three read at one glance and nobody has to
    open the spreadsheet to find the third.
@@ -1177,6 +1177,12 @@ function baseStops(list){
 }
 /* Routes the coordinator has marked off in the Rota. Usually empty. */
 var OFF=[];
+/* The day's words (v1.272.0, audit 28 Dec 2026): "this Sunday", or the
+   special service by name. */
+function dayOffWords(){
+  var sp = isSpecialDay(DATE) ? SPECIAL.filter(function(x){ return x.date===DATE; })[0] : null;
+  return sp ? "for "+String(sp.name||"") : "this Sunday";
+}
 function routeOff(rt){ return OFF.indexOf(String(rt||"")) !== -1; }
 /* seats is null until the passenger says. It used to start at 1 and then
    keep whatever the last answer was, which on a phone handed round a family
@@ -2322,7 +2328,7 @@ function paintLive(){
           '<p class="live-eyebrow">Not running</p>'+
           '<h2>No bus to '+esc(live.stop||"your stop")+' today</h2>'+
           '<p class="live-sub">The '+esc(live.route||"")+' bus is not running '+
-            'this Sunday.</p>'+
+            esc(dayOffWords())+'.</p>'+
           callButton()+
         '</div>';
       paintStopTimes();
@@ -2896,7 +2902,7 @@ function paint(){
 
   if(off){
     html+='<p class="summary summary-off"><b>'+esc(route)+' Liverpool is not '+
-          'running this Sunday.</b> No seats can be booked.</p>'+
+          'running '+esc(dayOffWords())+'.</b> No seats can be booked.</p>'+
           '<p class="summary">'+callButton()+'</p>';
   }
 
