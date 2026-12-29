@@ -1,10 +1,31 @@
 MINIBUS
 =======
-  pages v1.278.0 · server w2.201.0 · sheet v1.172.0
+  pages v1.278.0 · server w2.202.0 · sheet v1.172.0
 
-YOU ARE ON   pages v1.277.0 · server w2.200.0 · sheet v1.172.0
+YOU ARE ON   pages v1.278.0 · server w2.201.0 · sheet v1.172.0
 MERGING      takes you to the line above. Nothing to run by hand.
 
+WHAT CHANGES (29 Dec 2026, audit of PR 306, Asim: "Yes, build all")
+  1. A driver's cover or swap request the server told the coordinators
+     (the sheet silent for 10 minutes): when the sheet catches up it wakes
+     no phone again, but its full request email now still goes. It did not.
+  2. A route called off and put back on after 09:30 on a Sunday: every
+     phone told "No bus" gets "Your bus today" again, once, until the run
+     starts or "No word yet" takes over. The same for a special event's
+     route put back on after its "Your bus tonight" has gone. Phones never
+     told "No bus" are not woken.
+  3. A journey that has left can still have its "Back at Church" / Service
+     ends time moved, so "Remember your bus" and the Bus used ask follow
+     an event that overruns. Nothing else can change once it has left.
+  4. Audit of PR 307 (Asim: "Yes. Yes"): a journey's "All off" is the whole
+     journey off. Nobody is moved to another bus; every booked phone, the
+     hired Bus 3's too, is told "No bus" ("Festival of Life is called off.").
+     Put back on, they hear their bus again.
+  5. A driver told "Not running today", then told he drives after it was
+     put back on, is told "Not running today" again if it is called off a
+     second time. Still never twice for the same calling off.
+
+PREVIOUSLY
 WHAT CHANGES (28 Dec 2026, the grid part two)
   THE GRID NOW COVERS hand over during a run, vehicle checks and defects,
   the rota plan, cover and swap requests, and the three apps' screens.
