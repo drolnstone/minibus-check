@@ -144,9 +144,18 @@ export default async function (root) {
     a.ok((await box(env, "Bro Moses")).some((x) => /You are driving tonight/.test(x.title)), "driver told late");
   });
 
-  s.test("Back only after 20:02 (15 min before first departure): not sent", async (a) => {
+  s.test("Back only within 15 min of the first (planned) departure: not sent", async (a) => {
     const { env, db } = await booked();
-    await atTime("2026-12-31T20:03:01Z", () => tick(env));
+    /* The night's plan from booked stops (w2.209.0) sets the departure. */
+    let at = "";
+    await atTime("2026-12-31T18:00:30Z", async () => {
+      await W.sweepDayPlan(env);
+      const sp = W.specialList().find((x) => x.key === SP);
+      const dep = (await W.nightStops(env, sp)).find((x) => x.route === "North" && x.depart).time;
+      const m = Number(dep.slice(0, 2)) * 60 + Number(dep.slice(3)) - 14;
+      at = "2026-12-31T" + String(Math.floor(m / 60)).padStart(2, "0") + ":" + String(m % 60).padStart(2, "0") + ":01Z";
+    });
+    await atTime(at, () => tick(env));
     a.eq(lastOf(db, "https://push.example/p1"), "", "passenger not told");
     a.ok(!(await box(env, "Bro Moses")).some((x) => /You are driving tonight/.test(x.title)), "driver not told");
   });
