@@ -6577,12 +6577,14 @@ async function tellParked(env, pk) {
    p.m. will be a good time", as the afternoon run sets off. Not in the half
    hour after his Trip ended, which said the same.
    From w2.94.0 (Asim, 16 Nov 2026, after the South bus's parked reading
-   never came on 15 Nov): again every quarter of an hour, 14:00, 14:15,
-   14:30, 14:45 and 15:00, while the reading is still to be keyed, and
+   never came on 15 Nov): again every quarter of an hour (half hour since w2.205.0, below),
+   while the reading is still to be keyed, and
    nothing after 15:00: "after 3 o'clock, the alert should stop". Each one
    only in the ten minutes after its time, so a Worker that was down does
    not send a late one. The coordinators' Alerts list has the first. */
-const PARKED_ASK_TIMES = ["14:00", "14:15", "14:30", "14:45", "15:00"];
+/* Every half hour (w2.205.0, Asim, 29 Dec 2026: "every 15 minutes ... is
+   perhaps too much. Maybe every 30 minutes is fine"): 14:00, 14:30, 15:00. */
+const PARKED_ASK_TIMES = ["14:00", "14:30", "15:00"];
 const PARKED_ASK_LATE_MS = 10 * 60000;
 async function wakeParkAsk(env) {
   const now = new Date();

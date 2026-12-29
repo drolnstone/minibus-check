@@ -489,7 +489,7 @@ export async function runGrid(root, opts) {
           for (const mm of msgs) { const k = mm.to + "|" + mm.title + "|" + mm.body; const i = left.indexOf(k); if (i >= 0) left.splice(i, 1); else own.push(mm); }
           /* Reminders Asim set to repeat are not "told twice": a hand over
              asked, 5, 10 and 15 minutes on (3 Nov 2026); the parked mileage,
-             every 15 minutes from 14:00 until keyed (#158). */
+             every 30 minutes from 14:00 until keyed (#158, half-hourly from w2.205.0). */
           const REPEATS = /^Reminder: |^(North|South): Parked mileage not received$|^Parked mileage not received$/;
           const seen = {}, twice = [];
           for (const mm of msgs) { const k = mm.to + "|" + mm.title + "|" + mm.body; if (seen[k] && !REPEATS.test(mm.title)) twice.push(k); seen[k] = 1; }
