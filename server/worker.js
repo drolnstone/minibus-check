@@ -24,7 +24,7 @@
    which backend served a page without opening anything.
    ========================================================================== */
 
-const SCRIPT_VERSION = "w2.205.0";
+const SCRIPT_VERSION = "w2.206.0";
 
 /* THE SHEET'S OWN VERSION, so both apps can print all three numbers on one
    line and nobody has to open the spreadsheet to find the third.
@@ -3114,7 +3114,7 @@ async function busPayload(env, keyIn, ref, pid) {
        the coming Sunday and the one after, as busDateAllowed lets a
        coordinator, earliest first. */
     sundays: await busSundays(env),
-    /* A Sunday with both buses off (w2.205.0, audit PR 310): the date list
+    /* A Sunday with both buses off (w2.206.0, audit PR 310): the date list
        says "Called off", as it does an event. */
     sundaysOff: await busSundaysOff(env)
   };
@@ -4215,7 +4215,7 @@ async function handleBooking(env, b) {
   }
 
   let stop = stops.find((s) => s.id === stopId && !s.arrival) || null;
-  /* FEWER SEATS ON A BUS THAT IS OFF (w2.205.0, audit PR 310): the same as
+  /* FEWER SEATS ON A BUS THAT IS OFF (w2.206.0, audit PR 310): the same as
      the Coordinator App's Edit. The same stop, fewer seats, still goes, so
      the list is right if it is put back on; more, or another stop, are
      refused as before. */
@@ -7407,7 +7407,7 @@ async function forgetOldNumbers(env) {
       .bind(Date.now() - PIN_KNOWN_DAYS * 86400000, Date.now() - KEY_REFUSED_DAYS * 86400000,
             Date.now() - COORD_LOG_AGE_MS, Date.now() - 90 * 86400000).run();
   } catch (e) {}
-  /* Once-keys for a day that has gone (w2.205.0, audit PR 310): never
+  /* Once-keys for a day that has gone (w2.206.0, audit PR 310): never
      tidied before. Keyed by date, so a range read finds them. */
   try {
     for (const pre of ["spoff|", "bon1|", "jmove|"]) {
@@ -8826,7 +8826,7 @@ async function wakePutBack(env) {
   if (sk > today) days[sk] = null;
   for (const sp of specialsOpen()) if (sp.key > today) days[sp.key] = sp;
   /* Every "No bus" a day's route has had, by phone, from two indexed range
-     reads (w2.205.0, audit PR 310): the Sunday sweep's wk|off marks and a
+     reads (w2.206.0, audit PR 310): the Sunday sweep's wk|off marks and a
      special's spoff keys. A route nobody was told "No bus" for costs
      nothing more; it used to read the whole settings table per phone. */
   const range = async (pre) => (await env.DB.prepare("SELECT k, v FROM settings WHERE k >= ? AND k < ?")
@@ -8861,7 +8861,7 @@ async function wakePutBack(env) {
           const at = offAt[String(sub.id)] || 0;
           if (!at) continue;
           if (at <= Math.max(await wkAt(env, "morn|" + key + "|" + route, sub.id), await wkAt(env, "bon|" + key + "|" + route, sub.id))) continue;
-          /* ONCE PER CALLING OFF, FOR GOOD (w2.205.0, audit PR 310): the wk|
+          /* ONCE PER CALLING OFF, FOR GOOD (w2.206.0, audit PR 310): the wk|
              marks above are tidied after 7 days, and an event put back on
              weeks ahead was told again every week. This key is kept until
              its day has gone. Given back if the send fails. */
@@ -8891,7 +8891,7 @@ async function backOnWords(env, sub, key, route) {
   let mine = null;
   try { mine = bookingFor(await liveBookings(env, key), sub.pid || "", sub.ref || ""); } catch (e) {}
   const day = sp ? shortDay(key) : "Sunday";
-  /* One fact per line (w2.205.0, audit PR 310): it said Sunday twice. */
+  /* One fact per line (w2.206.0, audit PR 310): it said Sunday twice. */
   if (isJourney(sp)) {
     const rt = mine ? (mine.stopId === JOURNEY_BUS3 ? "Hired" : mine.stopId === JOURNEY_PICK.South ? "South" : "North") : route;
     return { ok: true, tag: "bus", url: "./", title: "Bus back on",
