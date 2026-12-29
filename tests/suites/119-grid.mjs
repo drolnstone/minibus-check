@@ -25,7 +25,11 @@ export default async function (root) {
   /* Each day twice: as it is, and with every alert's first push failing
      for a minute (H, audit PR 313): it must still arrive, once. */
   const days = ["sun", "split", "night", "day", "journey"];
-  const jobs = days.map((d) => ({ d, fail: false })).concat(days.map((d) => ({ d, fail: true })));
+  /* GRID_MODES=plain or fail runs one of the two (CI runs them as two jobs
+     side by side); unset, both. */
+  const modes = String(process.env.GRID_MODES || "plain,fail").split(",");
+  const jobs = (modes.indexOf("plain") !== -1 ? days.map((d) => ({ d, fail: false })) : [])
+    .concat(modes.indexOf("fail") !== -1 ? days.map((d) => ({ d, fail: true })) : []);
   const runs = await Promise.all(jobs.map(({ d, fail }) => new Promise((done) => {
     const out = join(dir, d + (fail ? "-fail" : "") + ".json");
     const p = spawn(process.execPath, [join(root, "tests", "grid", "grid.mjs"), d],

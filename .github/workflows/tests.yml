@@ -11,7 +11,7 @@ on:
 jobs:
   tests:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -22,3 +22,19 @@ jobs:
       - run: node tests/run-tests.mjs
         env:
           TZ: Europe/London
+          GRID_MODES: plain       # the grid with pushes failing runs beside this, below
+
+  # The grid again, with every alert's first push failing for a minute
+  # (audit PR 313): its own job, so the two run side by side.
+  grid-failing-pushes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node tests/run-tests.mjs 119
+        env:
+          TZ: Europe/London
+          GRID_MODES: fail
