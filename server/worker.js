@@ -24,7 +24,7 @@
    which backend served a page without opening anything.
    ========================================================================== */
 
-const SCRIPT_VERSION = "w2.204.0";
+const SCRIPT_VERSION = "w2.205.0";
 
 /* THE SHEET'S OWN VERSION, so both apps can print all three numbers on one
    line and nobody has to open the spreadsheet to find the third.
@@ -3113,10 +3113,20 @@ async function busPayload(env, keyIn, ref, pid) {
        matching up against what the coordinator can do on their behalf"):
        the coming Sunday and the one after, as busDateAllowed lets a
        coordinator, earliest first. */
-    sundays: await busSundays(env)
+    sundays: await busSundays(env),
+    /* A Sunday with both buses off (w2.205.0, audit PR 310): the date list
+       says "Called off", as it does an event. */
+    sundaysOff: await busSundaysOff(env)
   };
   const jy = specialFor(key);
   if (isJourney(jy)) journeyPublic(out, jy, rows, mine, rotaRow);
+  return out;
+}
+async function busSundaysOff(env) {
+  const out = [];
+  for (const k of await busSundays(env)) {
+    try { if (String(((await getRotaRow(env, k)) || {}).status || "").trim().toLowerCase() === "cancelled/declined") out.push(k); } catch (e) {}
+  }
   return out;
 }
 async function busSundays(env) {
@@ -4205,14 +4215,27 @@ async function handleBooking(env, b) {
   }
 
   let stop = stops.find((s) => s.id === stopId && !s.arrival) || null;
+  /* FEWER SEATS ON A BUS THAT IS OFF (w2.205.0, audit PR 310): the same as
+     the Coordinator App's Edit. The same stop, fewer seats, still goes, so
+     the list is right if it is put back on; more, or another stop, are
+     refused as before. */
+  let ownNow = null;
+  if (seats > 0 && (pid || ref)) { try { ownNow = bookingFor(await liveBookings(env, key), pid, ref); } catch (e) {} }
+  const fewerAt = (id) => !!(ownNow && ownNow.stopId === id && seats < (Number(ownNow.seats) || 0));
   /* A journey (w2.191.0): one Church, the bus chosen here, first come first served. */
   if (seats > 0 && isJourney(special)) {
     let jRow = null;
     try { jRow = await getRotaRow(env, key); } catch (e) {}
-    if (journeyOff(special, jRow)) return json({ ok: false, error: journeyOffWords(special) });
-    const pick = await journeyPick(env, special, seats, pid, ref);
-    if (!pick) return json({ ok: false, error: "Bus full." });
-    stop = pick;
+    const ownStop = ownNow ? { id: ownNow.stopId, route: ownNow.route, stop: "Church", time: special.church } : null;
+    if (journeyOff(special, jRow)) {
+      if (!(ownStop && fewerAt(ownStop.id))) return json({ ok: false, error: journeyOffWords(special) });
+      stop = ownStop;
+    } else {
+      const pick = await journeyPick(env, special, seats, pid, ref);
+      /* Left on a bus that is off with no room elsewhere: fewer still go. */
+      if (!pick && !(ownStop && fewerAt(ownStop.id))) return json({ ok: false, error: "Bus full." });
+      stop = pick || ownStop;
+    }
   }
   if (seats > 0 && !stop) return json({ ok: false, error: "unknown stop" });
 
@@ -4225,7 +4248,7 @@ async function handleBooking(env, b) {
   if (seats > 0 && stop) {
     let rotaRow = null;
     try { rotaRow = await getRotaRow(env, key); } catch (e) {}
-    if (routeCancelled(rotaRow, stop.route)) {
+    if (routeCancelled(rotaRow, stop.route) && !fewerAt(stop.id)) {
       const sp = specialFor(key);
       return json({ ok: false, error: "The " + stop.route +
                     (sp ? " bus is not running for " + String(sp.name || "") + "." : " bus is not running this Sunday.") });
@@ -7384,6 +7407,13 @@ async function forgetOldNumbers(env) {
       .bind(Date.now() - PIN_KNOWN_DAYS * 86400000, Date.now() - KEY_REFUSED_DAYS * 86400000,
             Date.now() - COORD_LOG_AGE_MS, Date.now() - 90 * 86400000).run();
   } catch (e) {}
+  /* Once-keys for a day that has gone (w2.205.0, audit PR 310): never
+     tidied before. Keyed by date, so a range read finds them. */
+  try {
+    for (const pre of ["spoff|", "bon1|", "jmove|"]) {
+      await env.DB.prepare("DELETE FROM settings WHERE k >= ? AND k < ?").bind(pre, pre + keyAddWeeks(today, -1)).run();
+    }
+  } catch (e) {}
   await cachePut(env, "forgot", { day: today, at: Date.now() }).run();
   return Number((r && r.meta && r.meta.changes) || 0);
 }
@@ -8795,6 +8825,12 @@ async function wakePutBack(env) {
   const sk = runSunday();
   if (sk > today) days[sk] = null;
   for (const sp of specialsOpen()) if (sp.key > today) days[sp.key] = sp;
+  /* Every "No bus" a day's route has had, by phone, from two indexed range
+     reads (w2.205.0, audit PR 310): the Sunday sweep's wk|off marks and a
+     special's spoff keys. A route nobody was told "No bus" for costs
+     nothing more; it used to read the whole settings table per phone. */
+  const range = async (pre) => (await env.DB.prepare("SELECT k, v FROM settings WHERE k >= ? AND k < ?")
+    .bind(pre, pre + "\uffff").all()).results || [];
   let n = 0;
   for (const key of Object.keys(days)) {
     const sp = days[key] || specialFor(key) || null;
@@ -8804,28 +8840,42 @@ async function wakePutBack(env) {
     if (isJourney(sp) && Number(sp.bus3) > 0 && !journeyOff(sp, rotaRow)) stops.push({ id: JOURNEY_BUS3, route: "Hired", stop: "Church", arrival: false });
     for (const route of routeNames(stops)) {
       if (route !== "Hired" && routeCancelled(rotaRow, route)) continue;
+      const offAt = {};
+      for (const x of await range("wk|off|" + key + "|" + route + "|")) {
+        let at = 1; try { at = Number(JSON.parse(x.v).at) || 1; } catch (e) {}
+        const id = String(x.k).split("|").slice(4).join("|");
+        offAt[id] = Math.max(offAt[id] || 0, at);
+      }
+      for (const x of await range("spoff|" + key + "|" + route + "|")) {
+        const b = String(x.k).split("|");
+        const id = b.slice(4).join("|");
+        offAt[id] = Math.max(offAt[id] || 0, Number(b[3]) || 0);
+      }
+      if (!Object.keys(offAt).length) continue;
       let r = 0;
       const seen = {};
       for (const s of stops.filter((x) => x.route === route && !x.arrival)) {
         for (const sub of await subsAtStop(env, key, s.id)) {
           if (seen[sub.id]) continue;
           seen[sub.id] = 1;
-          /* When it was told "No bus": the Sunday sweep marks it; a special's
-             is in its spoff key. */
-          let at = await wkAt(env, "off|" + key + "|" + route, sub.id);
-          if (sp) {
-            const q = await env.DB.prepare("SELECT k FROM settings WHERE k LIKE ?")
-              .bind("spoff|" + key + "|" + route + "|%|" + sub.id).all();
-            for (const x of (q.results || [])) at = Math.max(at, Number(String(x.k).split("|")[3]) || 0);
-          }
+          const at = offAt[String(sub.id)] || 0;
           if (!at) continue;
           if (at <= Math.max(await wkAt(env, "morn|" + key + "|" + route, sub.id), await wkAt(env, "bon|" + key + "|" + route, sub.id))) continue;
+          /* ONCE PER CALLING OFF, FOR GOOD (w2.205.0, audit PR 310): the wk|
+             marks above are tidied after 7 days, and an event put back on
+             weeks ahead was told again every week. This key is kept until
+             its day has gone. Given back if the send fails. */
+          const onceK = "bon1|" + key + "|" + route + "|" + at + "|" + sub.id;
+          const once = await env.DB.prepare("INSERT OR IGNORE INTO settings (k, v) VALUES (?, ?)").bind(onceK, "1").run();
+          if (once && once.meta && typeof once.meta.changes === "number" && once.meta.changes === 0) continue;
           /* Its last line may be an older "Bus back on": cleared, so this one goes. */
           if (sub.last === "bon|" + key + "|" + route) {
             await env.DB.prepare("UPDATE push_subs SET last='' WHERE id=? AND last=?").bind(sub.id, sub.last).run();
             sub.last = "";
           }
-          r += await wake(env, [sub], "bon|" + key + "|" + route, { route, stop: s.stop }, undefined, true);
+          const got = await wake(env, [sub], "bon|" + key + "|" + route, { route, stop: s.stop }, undefined, true);
+          if (!got) { try { await env.DB.prepare("DELETE FROM settings WHERE k=?").bind(onceK).run(); } catch (e) {} }
+          r += got;
         }
       }
       n += r;
@@ -8840,15 +8890,23 @@ async function backOnWords(env, sub, key, route) {
   const sp = specialFor(key);
   let mine = null;
   try { mine = bookingFor(await liveBookings(env, key), sub.pid || "", sub.ref || ""); } catch (e) {}
+  const day = sp ? shortDay(key) : "Sunday";
+  /* One fact per line (w2.205.0, audit PR 310): it said Sunday twice. */
   if (isJourney(sp)) {
     const rt = mine ? (mine.stopId === JOURNEY_BUS3 ? "Hired" : mine.stopId === JOURNEY_PICK.South ? "South" : "North") : route;
-    return { ok: true, tag: "bus", url: "./", title: String(sp.name || "") + " is running",
-             body: shortDay(key) + ", " + String(sp.church || "") + ", Church. " + journeyBusName(rt) + "." };
+    return { ok: true, tag: "bus", url: "./", title: "Bus back on",
+             body: String(sp.name || "") + ". " + day + " " + String(sp.church || "") + ", Church. " + journeyBusName(rt) + "." };
   }
-  const stop = String((mine && mine.stop) || "your stop");
-  return { ok: true, tag: "bus", url: "./",
-           title: "Bus to " + stop + " on " + (sp ? shortDay(key) : "Sunday"),
-           body: "The " + String(route || "") + " bus is running" + (sp ? " for " + String(sp.name || "") : " this Sunday") + "." };
+  let time = "";
+  if (mine) {
+    try {
+      const st = (sp ? await nightStops(env, sp) : await getStops(env, key)).find((x) => x && x.id === mine.stopId);
+      time = st ? String(st.time || "") : "";
+    } catch (e) {}
+  }
+  const stop = String((mine && mine.stop) || "");
+  return { ok: true, tag: "bus", url: "./", title: "Bus back on",
+           body: (sp ? String(sp.name || "") + ". " : "") + (stop ? stop + ", " : "") + day + (time ? " " + time : "") + "." };
 }
 async function wakeMorning(env) {
   const rules = await passengerRules(env);
