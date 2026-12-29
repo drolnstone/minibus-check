@@ -83,8 +83,8 @@ export default async function (root) {
     a.eq(await minutes(env, db, ep, tag, "2027-01-05T09:00:30Z", 4), 1, "once");
     const sub = db._one("SELECT * FROM push_subs WHERE endpoint=?", ep);
     const w = await atTime("2027-01-05T09:05:00Z", () => W.backOnWords(env, sub, JD, "North"));
-    a.eq(w.title, "Festival of Life is running");
-    a.eq(w.body, "Sat 9 Jan, 07:00, Church. Bus 1.");
+    a.eq(w.title, "Bus back on");
+    a.eq(w.body, "Festival of Life. Sat 9 Jan 07:00, Church. Bus 1.");
     /* Called off and put back again: told again, once. */
     a.ok((await atTime("2027-01-05T10:00:00Z", () => act(env, { kind: "special", op: "status", sid: jy.id, mode: "all" }))).ok);
     await atTime("2027-01-05T10:00:30Z", () => tick(env));
@@ -128,8 +128,8 @@ export default async function (root) {
     a.eq(await minutes(env, db, ep, tag, "2027-01-02T09:00:30Z", 4), 1, "once");
     const sub = db._one("SELECT * FROM push_subs WHERE endpoint=?", ep);
     const w = await atTime("2027-01-02T09:06:00Z", () => W.backOnWords(env, sub, SUN, "North"));
-    a.ok(/^Bus to .+ on Sunday$/.test(w.title), w.title);
-    a.eq(w.body, "The North bus is running this Sunday.");
+    a.eq(w.title, "Bus back on");
+    a.ok(/^[^.]+, Sunday \d\d:\d\d\.$/.test(w.body), w.body);
     /* Called off again: No bus goes again. */
     await atTime("2027-01-02T10:00:00Z", () => act(env, { kind: "rota", sunday: SUN, set: { status: "North cancelled" } }));
     await atTime("2027-01-02T10:00:30Z", () => tick(env));
