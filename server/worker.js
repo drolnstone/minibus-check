@@ -24,7 +24,7 @@
    which backend served a page without opening anything.
    ========================================================================== */
 
-const SCRIPT_VERSION = "w2.206.0";
+const SCRIPT_VERSION = "w2.207.0";
 
 /* THE SHEET'S OWN VERSION, so both apps can print all three numbers on one
    line and nobody has to open the spreadsheet to find the third.
@@ -6734,7 +6734,7 @@ async function usedAskOne(env, sp, now, mark) {
         if (msg) { await contactMail(env, { name: "Minibus" }, msg, [leg.driver]); mailed = true; }
       } catch (e) {}
     }
-    await trail(env, { once: "d|usedask|" + sp.key + "|" + reg + mark, title: reg + ": Record Bus used",
+    await trail(env, { once: "d|usedask|" + sp.key + "|" + reg + mark, title: reg + ": " + USED_ASK_TITLE,
                        body: String(sp.name || "") + ", " + shortDay(sp.key) + ". To " + leg.driver + ": " + (mailed ? "by email" : trailPhones(r)) + ".",
                        not: [leg.driver] });
   }
@@ -8779,6 +8779,11 @@ async function wakeSpecialBackOn(env) {
     for (const route of routeNames(stops).concat(hired && routeNames(stops).indexOf("Hired") === -1 ? ["Hired"] : [])) {
       if (route === "Hired" ? journeyAllOff(sp, rotaRow) : routeCancelled(rotaRow, route)) continue;
       if (!isJourney(sp)) { try { if (notLeftFrom(all, sp.key, route, now)) continue; } catch (e) {} try { const tr = await tripState(env, sp.key, route); if (tr && tr.started) continue; } catch (e) { continue; } }
+      /* Every "No bus" this route has had, by phone, from two indexed range
+         reads (w2.207.0, audit PRs 311-312), as wakePutBack: it read the
+         whole settings table once per booked phone every minute. */
+      const offAt = await noBusTold(env, sp.key, route);
+      if (!Object.keys(offAt).length) continue;
       let r = 0;
       const seen = {};
       for (const s of stops.filter((x) => x.route === route && !x.arrival)) {
@@ -8787,11 +8792,7 @@ async function wakeSpecialBackOn(env) {
           seen[sub.id] = 1;
           /* When it was told "No bus": the calling off it answered (a day
              before), or the moment the day's own sweep told it (its day). */
-          let at = 0;
-          const q = await env.DB.prepare("SELECT k FROM settings WHERE k LIKE ?")
-            .bind("spoff|" + sp.key + "|" + route + "|%|" + sub.id).all();
-          for (const x of (q.results || [])) at = Math.max(at, Number(String(x.k).split("|")[3]) || 0);
-          at = Math.max(at, await wkAt(env, "off|" + sp.key + "|" + route, sub.id));
+          const at = offAt[String(sub.id)] || 0;
           /* Not if its bus has been told since (the tonight line, or this). */
           if (!at || at <= Math.max(await wkAt(env, "morn|" + sp.key + "|" + route, sub.id), await wkAt(env, "bon|" + sp.key + "|" + route, sub.id))) continue;
           const once = await env.DB.prepare("INSERT OR IGNORE INTO settings (k, v) VALUES (?, ?)")
@@ -8819,6 +8820,26 @@ async function wakeSpecialBackOn(env) {
   }
   return n;
 }
+/* WHEN EACH PHONE WAS TOLD "NO BUS" for a day's route, by push sub id
+   (w2.206.0, moved here w2.207.0 so the day itself uses it too): the
+   Sunday sweep's wk|off marks and a special's spoff keys, from two indexed
+   range reads. Empty when nobody was told. */
+async function noBusTold(env, key, route) {
+  const range = async (pre) => (await env.DB.prepare("SELECT k, v FROM settings WHERE k >= ? AND k < ?")
+    .bind(pre, pre + "\uffff").all()).results || [];
+  const offAt = {};
+  for (const x of await range("wk|off|" + key + "|" + route + "|")) {
+    let at = 1; try { at = Number(JSON.parse(x.v).at) || 1; } catch (e) {}
+    const id = String(x.k).split("|").slice(4).join("|");
+    offAt[id] = Math.max(offAt[id] || 0, at);
+  }
+  for (const x of await range("spoff|" + key + "|" + route + "|")) {
+    const b = String(x.k).split("|");
+    const id = b.slice(4).join("|");
+    offAt[id] = Math.max(offAt[id] || 0, Number(b[3]) || 0);
+  }
+  return offAt;
+}
 /* PUT BACK ON, ANY DAY BEFORE (w2.204.0, audit PR 309, Asim: "All please").
    A Sunday route, a special's route or a journey's bus called off and put
    back on before its day: each phone told "No bus" hears "Bus back on" at
@@ -8835,8 +8856,6 @@ async function wakePutBack(env) {
      reads (w2.206.0, audit PR 310): the Sunday sweep's wk|off marks and a
      special's spoff keys. A route nobody was told "No bus" for costs
      nothing more; it used to read the whole settings table per phone. */
-  const range = async (pre) => (await env.DB.prepare("SELECT k, v FROM settings WHERE k >= ? AND k < ?")
-    .bind(pre, pre + "\uffff").all()).results || [];
   let n = 0;
   for (const key of Object.keys(days)) {
     const sp = days[key] || specialFor(key) || null;
@@ -8846,17 +8865,7 @@ async function wakePutBack(env) {
     if (isJourney(sp) && Number(sp.bus3) > 0 && !journeyOff(sp, rotaRow)) stops.push({ id: JOURNEY_BUS3, route: "Hired", stop: "Church", arrival: false });
     for (const route of routeNames(stops)) {
       if (route !== "Hired" && routeCancelled(rotaRow, route)) continue;
-      const offAt = {};
-      for (const x of await range("wk|off|" + key + "|" + route + "|")) {
-        let at = 1; try { at = Number(JSON.parse(x.v).at) || 1; } catch (e) {}
-        const id = String(x.k).split("|").slice(4).join("|");
-        offAt[id] = Math.max(offAt[id] || 0, at);
-      }
-      for (const x of await range("spoff|" + key + "|" + route + "|")) {
-        const b = String(x.k).split("|");
-        const id = b.slice(4).join("|");
-        offAt[id] = Math.max(offAt[id] || 0, Number(b[3]) || 0);
-      }
+      const offAt = await noBusTold(env, key, route);
       if (!Object.keys(offAt).length) continue;
       let r = 0;
       const seen = {};
@@ -8910,7 +8919,9 @@ async function backOnWords(env, sub, key, route) {
       time = st ? String(st.time || "") : "";
     } catch (e) {}
   }
-  const stop = String((mine && mine.stop) || "");
+  /* No booking read (w2.207.0, audit PRs 311-312): the route instead of
+     the stop, so the line still says which bus. */
+  const stop = String((mine && mine.stop) || "") || (route ? String(route) + " bus" : "");
   return { ok: true, tag: "bus", url: "./", title: "Bus back on",
            body: (sp ? String(sp.name || "") + ". " : "") + (stop ? stop + ", " : "") + day + (time ? " " + time : "") + "." };
 }

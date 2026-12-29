@@ -1,10 +1,22 @@
 MINIBUS
 =======
-  pages v1.281.0 · server w2.206.0 · sheet v1.172.0
+  pages v1.281.0 · server w2.207.0 · sheet v1.172.0
 
-YOU ARE ON   pages v1.280.0 · server w2.205.0 · sheet v1.172.0
+YOU ARE ON   pages v1.281.0 · server w2.206.0 · sheet v1.172.0
 MERGING      takes you to the line above. Nothing to run by hand.
 
+WHAT CHANGES (29 Dec 2026, audit of PRs 311 and 312, Asim: "Yes")
+  1. On an event's own day, the "back on" minute check reads two small
+     lists per route, as the days before do, not the whole settings table
+     once per booked phone.
+  2. "Bus back on" with no booking found names the route: "North bus,
+     Sunday." It said only "Sunday."
+  3. Coordinators' Alerts list: "YS70 ABC: Record Bus used after
+     drop-offs", the same words the driver gets.
+  4. README and HANDOVER: "Record Bus used after drop-offs" at the
+     service's end and 30 minutes later (they said 00:00).
+
+PREVIOUSLY
 WHAT CHANGES (29 Dec 2026, audit of PR 310, Asim: "Build all")
   1. "Bus back on" for an event put back on more than a week ahead: told
      once. It was told again every week until the day (the 3am tidy-up
