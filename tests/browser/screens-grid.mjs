@@ -141,6 +141,10 @@ await runGrid(ROOT, { days: days.length ? days : Object.keys(DAYS), only: ACTS, 
       bad.push("Church Bus: P1 is on " + bus.mine.bus + ", page does not say so");
     }
     if (bus.date === d.key && d.kind === "journey" && offN && bus.mine && bus.mine.bus === "Bus 1") bad.push("Church Bus: P1 left on Bus 1, called off");
+    /* A journey all off says so on the page (v1.279.0), and only then. */
+    if (bus.date === d.key && d.kind === "journey" && /is called off\./.test(cbt) !== !!bus.journeyOff) {
+      bad.push("Church Bus: journey " + (bus.journeyOff ? "all off but not shown" : "shown called off while on"));
+    }
     await cb.ctx.close();
 
     /* The Coordinator App, signed in. */

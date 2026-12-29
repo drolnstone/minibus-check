@@ -19,7 +19,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="Church Bus">
-<!-- BUILD v1.278.0 · keep in step with CACHE in sw.js and APP_VERSION in the
+<!-- BUILD v1.279.0 · keep in step with CACHE in sw.js and APP_VERSION in the
      driver app. Up here so a raw fetch of this file answers "which copy is
      live?" without running a line of it. -->
 <title>Church Bus · RCCG Dominion Assembly Liverpool</title>
@@ -830,7 +830,7 @@ button,.btn,a{-webkit-tap-highlight-color:transparent}
    Bump alongside CACHE in sw.js and APP_VERSION in the driver app. All three
    are one number. It is also in a comment in the head of this file, so it can
    be read from the raw source without running anything. */
-var PAGE_VERSION = "v1.278.0";
+var PAGE_VERSION = "v1.279.0";
 
 /* THE OTHER TWO NUMBERS, so all three read at one glance and nobody has to
    open the spreadsheet to find the third.
@@ -1193,6 +1193,13 @@ function routeOff(rt){ return OFF.indexOf(String(rt||"")) !== -1; }
    to somebody else. Nothing carries over now: a new stop is a new question. */
 var booked=null, chosen=null, seats=null, saving=false, route="North", ROUTES=[];
 var JOURNEY=false, BUSNAME="";
+/* A journey called off, and this phone's own bus off (v1.279.0). */
+var JOFF=false, BUSOFF=false;
+/* This phone's bus, as one fact: "Bus 1." or "Bus 1 is not running." */
+function busWords(){
+  if(!(JOURNEY && BUSNAME) || JOFF) return '';
+  return ' '+esc(BUSNAME)+(BUSOFF ? ' is not running.' : '.');
+}
 /* BUS HOME TOO? (v1.250.0, Asim 27 Dec 2026): asked on a special service's
    booking, unanswered until tapped, like How many of you. */
 var home=null, HOMEASK=false, RUNDAY="";
@@ -1273,6 +1280,7 @@ function applyBus(out){
   seats  = booked ? booked.seats : null;
   HOMEASK = !!out.homeAsk; RUNDAY = String(out.runDay||"");
   JOURNEY = !!out.journey; BUSNAME = (out.mine && out.mine.bus) ? String(out.mine.bus) : "";
+  JOFF = !!out.journeyOff; BUSOFF = !!(out.mine && out.mine.busOff);
   home   = booked ? booked.home : null;
   cancelAsk = false;        /* a fresh load is never mid-question */
   DRIVER = (out.driver && out.driver.wa) ? out.driver : null;
@@ -2812,7 +2820,7 @@ function paint(){
     /* A journey (v1.278.0): the bus a booked phone is on, which can change
        after close when a bus is called off. */
     html+='<div class="note note-warn"><b>Bookings have closed.</b>'+
-          (booked && JOURNEY && BUSNAME ? ' '+esc(BUSNAME)+'.' : '')+
+          (booked ? busWords() : '')+
           (booked ? '' : callButton())+
           '</div>';
 
@@ -2877,8 +2885,10 @@ function paint(){
       var tk = lkJustBooked ? '<span class="lk-tick lk-tick-s" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span>' : '';
       lkJustBooked = false;
       /* A journey (v1.271.0): the bus it is on. */
+      /* A journey called off (v1.279.0): the line above the list says so. */
+      if(!(JOURNEY && JOFF))
       mineNote = '<div class="note note-go">'+tk+'<b>You are booked.</b> '+
-                 mineSeats+(mineSeats===1?' seat':' seats')+'.'+(JOURNEY && BUSNAME ? ' '+esc(BUSNAME)+'.' : '')+'</div>';
+                 mineSeats+(mineSeats===1?' seat':' seats')+'.'+busWords()+'</div>';
     }
     /* There is nothing to warn about now. A booking belongs to a number, the
        number is asked for before a seat is taken, and a second device finds
@@ -2911,8 +2921,10 @@ function paint(){
   var off = routeOff(route);
 
   if(off){
-    html+='<p class="summary summary-off"><b>'+esc(route)+' Liverpool is not '+
-          'running '+esc(dayOffWords())+'.</b> No seats can be booked.</p>'+
+    /* A journey has no route to name (v1.279.0): the journey is called off. */
+    var jName = JOURNEY ? String(((SPECIAL||[]).filter(function(x){ return x.date===DATE; })[0]||{}).name||"") : "";
+    html+='<p class="summary summary-off"><b>'+(JOURNEY && jName ? esc(jName)+' is called off.' :
+          esc(route)+' Liverpool is not running '+esc(dayOffWords())+'.')+'</b> No seats can be booked.</p>'+
           '<p class="summary">'+callButton()+'</p>';
   }
 
@@ -3065,7 +3077,8 @@ function paint(){
      to take away, and Confirm dead until a number exists. Minus stops at one
      rather than emptying the box again — once it has been answered there is
      no sense in a way back to unanswered. */
-  if(chosen && !CLOSED && !cancelAsk){
+  /* Not on a journey called off (v1.279.0): nothing to change, only Not coming. */
+  if(chosen && !CLOSED && !cancelAsk && !(JOURNEY && JOFF)){
     var n = seats || 0;
     html+='<div class="seats'+(seats?'':' is-asking')+'" id="seatsBox">'+
           '<h2>How many of you?</h2>'+
@@ -3667,11 +3680,17 @@ function applyShared(out){
      screen). A seat count, a stop's time, or a seat a coordinator booked,
      moved or gave up for this number, each redrawn on the next answer. */
   var sig = function(){ return OFF.join(",") + "|" + JSON.stringify(COUNTS) + "|" + JSON.stringify(SEATS) +
-                               "|" + JSON.stringify(STOPS) + "|" + JSON.stringify(ARRIVALS) + "|" + JSON.stringify(booked); };
+                               "|" + JSON.stringify(STOPS) + "|" + JSON.stringify(ARRIVALS) + "|" + JSON.stringify(booked) +
+                               "|" + JOFF + "|" + BUSOFF + "|" + BUSNAME; };
   var before = sig();
   if(out.counts) COUNTS = out.counts;
   if(out.seats)  SEATS  = out.seats;
   OFF = (out.off && out.off.length) ? out.off : [];
+  /* A journey called off, or this phone's bus, redrawn on the next answer (v1.279.0). */
+  if(out.journey){
+    JOFF = !!out.journeyOff;
+    if(out.mine !== undefined){ BUSNAME = (out.mine && out.mine.bus) ? String(out.mine.bus) : ""; BUSOFF = !!(out.mine && out.mine.busOff); }
+  }
   /* Never under a thumb: only while nothing is half chosen on this page. */
   var still = !saving && !cancelAsk &&
               chosen === (booked ? booked.stopId : null) &&
