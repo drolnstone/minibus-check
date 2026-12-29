@@ -98,5 +98,28 @@ export default async function (root) {
     a.ok(p.mine.busOff, "its bus is off");
   });
 
+  s.test("Audit PR 308 point 1: All off, then only Bus 1 off: Bus 1's passengers move to Bus 2", async (a) => {
+    const { env, db, jy } = await journey(0);
+    await atTime("2027-01-04T12:00:00Z", () => book(env, "dev1", "07700 900111"));
+    const rowOf = async () => (await atTime("2027-01-04T12:30:00Z", () => W.liveBookings(env, JD))).find((r) => r.pid);
+    a.eq((await rowOf()).stopId, "JB1");
+    a.ok((await atTime("2027-01-04T12:02:00Z", () => act(env, { kind: "special", op: "status", sid: jy.id, mode: "all" }))).ok);
+    a.eq((await rowOf()).stopId, "JB1", "All off moves nobody");
+    a.ok((await atTime("2027-01-04T12:05:00Z", () => act(env, { kind: "special", op: "status", sid: jy.id, mode: "North" }))).ok);
+    a.eq((await rowOf()).stopId, "JB2", "moved to Bus 2");
+  });
+
+  s.test("Audit PR 308 point 2: no Bus 3, All off: \"<name> is called off.\"", async (a) => {
+    const { env, db, jy } = await journey(0);
+    await atTime("2027-01-04T12:00:00Z", () => book(env, "dev1", "07700 900111"));
+    const pid = await W.passengerId(env, W.normalisePhone("07700 900111"));
+    await db.prepare("INSERT INTO push_subs (endpoint, role, ref, pid, made) VALUES (?,'passenger',?,?,?)")
+      .bind("https://push.example/dev1", "dev1", pid, Date.now()).run();
+    a.ok((await atTime("2027-01-04T12:02:00Z", () => act(env, { kind: "special", op: "status", sid: jy.id, mode: "all" }))).ok);
+    const sub = db._one("SELECT * FROM push_subs WHERE endpoint=?", "https://push.example/dev1");
+    const w = await atTime("2027-01-04T12:03:00Z", () => W.specialOffWords(env, sub, JD, "North"));
+    a.eq(w.body, "Festival of Life is called off.");
+  });
+
   return s;
 }

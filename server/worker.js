@@ -7977,7 +7977,7 @@ async function wakeSpecialOff(env, skip) {
        journey is off, the hired Bus 3 with it. Its phones are told too, on
        its own day as on any other (the Sunday sweep knows only two routes). */
     const routes = sp.key === skip ? [] : cancelledRoutes(rotaRow, stops);
-    if (journeyAllOff(sp, rotaRow)) {
+    if (journeyAllOff(sp, rotaRow) && Number(sp.bus3) > 0) {
       routes.push("Hired");
       stops.push({ id: JOURNEY_BUS3, route: "Hired", stop: "Church", arrival: false });
     }
@@ -8001,9 +8001,8 @@ async function wakeSpecialOff(env, skip) {
   return n;
 }
 /* A journey with every bus called off, its hired Bus 3 included. */
-function journeyAllOff(sp, rotaRow) {
-  return isJourney(sp) && Number(sp.bus3) > 0 && routeCancelled(rotaRow, "North") && routeCancelled(rotaRow, "South");
-}
+/* With or without a Bus 3 (w2.203.0, audit PR 308): the whole journey off. */
+function journeyAllOff(sp, rotaRow) { return journeyOff(sp, rotaRow); }
 
 /* What a phone booked on a special service's called-off route reads. */
 async function specialOffWords(env, sub, key, route) {
@@ -18091,7 +18090,9 @@ async function actSpecial(env, me, act) {
       /* All off is the whole journey off (w2.202.0, Asim): nobody moves. */
       if (isJourney(had) && want !== "Cancelled/declined") {
         for (const rt of after) {
-          if (before.indexOf(rt) !== -1) continue;
+          /* From All off to one bus off (w2.203.0, audit PR 308): that bus's
+             passengers move now, as if it had been called off alone. */
+          if (before.indexOf(rt) !== -1 && was !== "Cancelled/declined") continue;
           try { await journeyMoveOff(env, had, rt); } catch (e) {}
         }
       }
