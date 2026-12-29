@@ -6600,12 +6600,14 @@ async function tellParked(env, pk) {
    p.m. will be a good time", as the afternoon run sets off. Not in the half
    hour after his Trip ended, which said the same.
    From w2.94.0 (Asim, 16 Nov 2026, after the South bus's parked reading
-   never came on 15 Nov): again every quarter of an hour, 14:00, 14:15,
-   14:30, 14:45 and 15:00, while the reading is still to be keyed, and
+   never came on 15 Nov): again every quarter of an hour (half hour since w2.205.0, below),
+   while the reading is still to be keyed, and
    nothing after 15:00: "after 3 o'clock, the alert should stop". Each one
    only in the ten minutes after its time, so a Worker that was down does
    not send a late one. The coordinators' Alerts list has the first. */
-const PARKED_ASK_TIMES = ["14:00", "14:15", "14:30", "14:45", "15:00"];
+/* Every half hour (w2.205.0, Asim, 29 Dec 2026: "every 15 minutes ... is
+   perhaps too much. Maybe every 30 minutes is fine"): 14:00, 14:30, 15:00. */
+const PARKED_ASK_TIMES = ["14:00", "14:30", "15:00"];
 const PARKED_ASK_LATE_MS = 10 * 60000;
 async function wakeParkAsk(env) {
   const now = new Date();
@@ -6657,6 +6659,10 @@ async function wakeParkAsk(env) {
    30 minutes after. Anything outside that is not necessary"). At its end
    (Service ends, 00:00 when none is set; a journey's Back at Church), and
    once more 30 minutes later while Bus used is still not on the Vehicle Log. */
+/* The words (w2.205.0, Asim, 29 Dec 2026: "the notification should say
+   record bus used after drop-offs"). Sent when it was, at the end and 30
+   minutes later: how long the drop-offs take is not known. */
+const USED_ASK_TITLE = "Record Bus used after drop-offs";
 const USED_ASK_AGAIN_MS = 30 * 60000;
 const USED_ASK_FIRST_LATE_MS = 20 * 60000, USED_ASK_AGAIN_LATE_MS = 2 * 3600000;
 async function wakeUsedAsk(env) {
@@ -6724,7 +6730,7 @@ async function usedAskOne(env, sp, now, mark) {
     if (!r) {
       try {
         const msg = coordAlertOf({ id: "usedask-" + sp.key + "-" + reg.replace(/[^A-Z0-9]/g, "") + (mark ? "-30" : ""), kind: "change",
-                                   title: "Record Bus used", body: reg + ", " + String(sp.name || "") + " " + shortDay(sp.key) + "." });
+                                   title: USED_ASK_TITLE, body: reg + ", " + String(sp.name || "") + " " + shortDay(sp.key) + "." });
         if (msg) { await contactMail(env, { name: "Minibus" }, msg, [leg.driver]); mailed = true; }
       } catch (e) {}
     }
@@ -10265,7 +10271,7 @@ function sentTitle(tag, driver, where) {
     if (k === "chkl") return rt + ": Vehicle check not started";
     if (k === "ended") return rt + ": Trip ended";
     if (k === "parkask") return rt + ": Parked mileage not received";
-    if (k === "usedask") return rt + ": Record Bus used";
+    if (k === "usedask") return rt + ": " + USED_ASK_TITLE;
     if (k === "church") return rt + ": Are you at Church?";
     if (k === "hidden") return rt + ": Open the Driver App";
     if (k === "parkok") return rt + ": Parked mileage received";
@@ -10760,7 +10766,7 @@ async function pushWhat(env, endpoint, opts) {
       const bits = String(sub.last).split("|");
       const sp = specialList().find((x) => x && x.key === bits[1]) || null;
       return { ok: true, tag: "usedask", url: "./#used/" + bits[1] + "/" + encodeURIComponent(bits[2] || ""),
-               title: "Record Bus used",
+               title: USED_ASK_TITLE,
                body: (bits[2] || "") + ", " + (sp && sp.name ? sp.name + " " : "") + shortDay(bits[1]) + "." };
     }
     try {
