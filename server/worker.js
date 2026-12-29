@@ -24,7 +24,7 @@
    which backend served a page without opening anything.
    ========================================================================== */
 
-const SCRIPT_VERSION = "w2.207.0";
+const SCRIPT_VERSION = "w2.208.0";
 
 /* THE SHEET'S OWN VERSION, so both apps can print all three numbers on one
    line and nobody has to open the spreadsheet to find the third.
@@ -7426,6 +7426,7 @@ async function forgetOldNumbers(env) {
 
 async function clockTick(env) {
   try { await cachePut(env, "clock", { at: Date.now() }).run(); } catch (e) {}
+  try { await pushAgain(env); } catch (e) {}
   await sweeps(env);
   try { await pokeIfWaiting(env); } catch (e) {}
   try { await releaseCoordAlerts(env); } catch (e) {}
@@ -7692,7 +7693,61 @@ function pushRetryAllowed() {
   pushRetries.n++;
   return true;
 }
-async function pushOne(env, sub, keys) {
+/* A PUSH THAT FAILED IS TRIED AGAIN (w2.208.0, audit PR 313, Asim:
+   "proceed"). The grid, with every alert's first push failing for a
+   minute, found most alerts were never tried again: the coordinators'
+   lines, messages, driver alerts, "The bus has left Church", booking
+   reminders. Now a push the service did not answer (or answered busy) is
+   put on a list, one entry per phone, and the clock pushes that phone again
+   each minute for up to 30 minutes, until it takes. A push carries no
+   words; the phone reads what is true when it wakes, so a later try shows
+   the same line. Not if the phone has been woken since (it has read it),
+   nor if a newer alert has taken its line's place. tag = the line wake()
+   set on the phone, kept there meanwhile (marked when it lands, as wake
+   marks it). */
+const PUSH_AGAIN_MS = 30 * 60000;
+async function pushLater(env, sub, tag) {
+  try {
+    const k = "pr|" + sub.id;
+    const had = await env.DB.prepare("SELECT v FROM settings WHERE k=?").bind(k).first();
+    let old = null; try { old = had ? JSON.parse(had.v) : null; } catch (e) {}
+    const row = await env.DB.prepare("SELECT last FROM push_subs WHERE id=?").bind(sub.id).first();
+    const keep = tag || (old && old.tag && row && row.last === old.tag ? old.tag : "");
+    await env.DB.prepare("INSERT OR REPLACE INTO settings (k, v) VALUES (?, ?)")
+      .bind(k, JSON.stringify({ at: Date.now(), first: (old && old.first) || Date.now(), tag: keep })).run();
+    sub._later = true;
+  } catch (e) {}
+}
+async function pushAgain(env) {
+  const due = (await env.DB.prepare("SELECT k, v FROM settings WHERE k >= 'pr|' AND k < 'pr|\uffff'").all()).results || [];
+  if (!due.length) return 0;
+  const keys = await vapidKeys(env);
+  let n = 0;
+  for (const x of due) {
+    let it = null; try { it = JSON.parse(x.v); } catch (e) {}
+    const id = String(x.k).slice(3);
+    const sub = await env.DB.prepare("SELECT * FROM push_subs WHERE id=?").bind(id).first();
+    const drop = async () => env.DB.prepare("DELETE FROM settings WHERE k=?").bind(x.k).run();
+    if (!it || !sub) { await drop(); continue; }
+    if (Date.now() - (Number(it.first) || 0) > PUSH_AGAIN_MS) {
+      /* Given up: its line is given back, so a sweep that sends it again
+         while it is still due can (as before w2.208.0). */
+      if (it.tag && sub.last === it.tag) { try { await env.DB.prepare("UPDATE push_subs SET last='' WHERE id=? AND last=?").bind(sub.id, it.tag).run(); } catch (e) {} }
+      await drop(); continue;
+    }
+    if ((Number(sub.seen) || 0) >= (Number(it.at) || 0)) { await drop(); continue; }
+    if (it.tag && sub.last !== it.tag) { await drop(); continue; }
+    if (await pushOne(env, sub, keys, it.tag || "", true)) {
+      n++;
+      await drop();
+      if (it.tag) {
+        try { await env.DB.prepare("INSERT OR REPLACE INTO settings (k, v) VALUES (?, ?)").bind("wk|" + it.tag + "|" + sub.id, JSON.stringify({ at: Date.now() })).run(); } catch (e) {}
+      }
+    }
+  }
+  return n;
+}
+async function pushOne(env, sub, keys, tag, again) {
   try {
     const send = async () => fetch(sub.endpoint, {
       method: "POST",
@@ -7709,7 +7764,8 @@ async function pushOne(env, sub, keys) {
       await new Promise((r) => setTimeout(r, PUSH_RETRY_WAIT_MS));
       res = await send();
     }
-    if (!res) throw new Error("no answer");
+    if (!res) { if (!again && tag !== null) await pushLater(env, sub, tag); throw new Error("no answer"); }
+    if (res.status === 429 || res.status >= 500) { if (!again && tag !== null) await pushLater(env, sub, tag); }
     if (res.status === 404 || res.status === 410) {
       await env.DB.prepare("DELETE FROM push_subs WHERE id=?").bind(sub.id).run();
       return false;
@@ -7782,15 +7838,16 @@ async function wake(env, subs, tag, where, kept, markOnly) {
         .bind(tag, s.id, tag).run();
       if (r && r.meta && typeof r.meta.changes === "number" && r.meta.changes === 0) continue;
     }
-    if (await pushOne(env, s, keys)) {
+    if (await pushOne(env, s, keys, tag || "")) {
       sent++; heard.push(s);
       if (tag && (kept || markOnly)) {
         try { await env.DB.prepare("INSERT OR REPLACE INTO settings (k, v) VALUES (?, ?)").bind("wk|" + tag + "|" + s.id, JSON.stringify({ at: Date.now() })).run(); } catch (e) {}
       }
     }
-    else if (tag) {
+    else if (tag && !s._later) {
       /* Not delivered (w2.120.0, audit 30 Nov 2026): the tag is given back,
-         so the next sweep can try that phone again. */
+         so the next sweep can try that phone again. Kept when the clock
+         will push it again (w2.208.0): the line is still the one to show. */
       try {
         await env.DB.prepare("UPDATE push_subs SET last=? WHERE id=? AND last=?")
           .bind(s.last || "", s.id, tag).run();
@@ -8030,7 +8087,20 @@ async function wakeSpecialOff(env, skip) {
           const once = await env.DB.prepare("INSERT OR IGNORE INTO settings (k, v) VALUES (?, ?)")
             .bind("spoff|" + sp.key + "|" + route + "|" + (Number(sp.statusAt) || 0) + "|" + sub.id, "1").run();
           if (once && once.meta && typeof once.meta.changes === "number" && once.meta.changes === 0) continue;
-          r += await wake(env, [sub], "off|" + sp.key + "|" + route, { route, stop: s.stop });
+          const tag = "off|" + sp.key + "|" + route;
+          const got = await wake(env, [sub], tag, { route, stop: s.stop });
+          /* NOT DELIVERED (w2.208.0, audit PR 313, Asim: "proceed"): the key
+             is given back, so the next minute tries again, as a Sunday's
+             "No bus" does. It was kept, and the phone never heard. Not when
+             the phone already has this line (wake sent nothing new). */
+          if (!got) {
+            try {
+              const row = await env.DB.prepare("SELECT last FROM push_subs WHERE id=?").bind(sub.id).first();
+              if (row && row.last !== tag) await env.DB.prepare("DELETE FROM settings WHERE k=?")
+                .bind("spoff|" + sp.key + "|" + route + "|" + (Number(sp.statusAt) || 0) + "|" + sub.id).run();
+            } catch (e) {}
+          }
+          r += got;
         }
       }
       n += r;
@@ -8625,9 +8695,21 @@ async function wakeSpecialPassengers(env) {
     if (now >= spSendUntil(sp, await nightStops(env, sp), from)) continue;
     const once = await env.DB.prepare("INSERT OR IGNORE INTO settings (k, v) VALUES (?, ?)")
       .bind("sptonight|" + sp.key, JSON.stringify({ at: now })).run();
-    if (once && once.meta && typeof once.meta.changes === "number" && once.meta.changes === 0) continue;
+    /* TRIED AGAIN (w2.208.0, audit PR 313, Asim: "proceed"): after the
+       first sweep, every minute of the window, a booked phone on a running
+       route that has never had the line (a push that failed, a seat added
+       since) gets it, as a Sunday's 07:00 line does. Once per phone: the
+       line marks each phone that got it. */
+    const again = once && once.meta && typeof once.meta.changes === "number" && once.meta.changes === 0;
+    const owed = async (list, route) => {
+      if (!again) return list;
+      const out = [];
+      for (const sub of list) if (!(await wkAt(env, "morn|" + sp.key + "|" + route, sub.id))) out.push(sub);
+      return out;
+    };
     const stops = pickupsAndArrivals(await nightStops(env, sp));
     const words = [];
+    let late = 0;
     const offRow = await getRotaRow(env, sp.key);
     for (const route of routeNames(stops)) {
       /* A route called off (w2.176.0) has had its own words. */
@@ -8635,16 +8717,17 @@ async function wakeSpecialPassengers(env) {
       let r = 0;
       for (const s of stops.filter((x) => x.route === route && !x.arrival)) {
         /* Marked per phone (w2.202.0), so a "No bus" after it can be told apart. */
-        r += await wake(env, await subsAtStop(env, sp.key, s.id), "morn|" + sp.key + "|" + route, { route, stop: s.stop }, "off|" + sp.key + "|" + route);
+        r += await wake(env, await owed(await subsAtStop(env, sp.key, s.id), route), "morn|" + sp.key + "|" + route, { route, stop: s.stop }, "off|" + sp.key + "|" + route);
       }
-      n += r;
+      n += r; late += r;
       words.push((isJourney(sp) ? journeyBusName(route) : route) + ": " + trailPhones(r, "passenger") + ".");
     }
     if (isJourney(sp) && Number(sp.bus3) > 0 && !journeyAllOff(sp, offRow)) {
-      const r = await wake(env, await subsAtStop(env, sp.key, JOURNEY_BUS3), "morn|" + sp.key + "|Hired", { route: "Hired", stop: "Church" }, "off|" + sp.key + "|Hired");
-      n += r;
+      const r = await wake(env, await owed(await subsAtStop(env, sp.key, JOURNEY_BUS3), "Hired"), "morn|" + sp.key + "|Hired", { route: "Hired", stop: "Church" }, "off|" + sp.key + "|Hired");
+      n += r; late += r;
       words.push("Bus 3: " + trailPhones(r, "passenger") + ".");
     }
+    if (again) { if (late) await trail(env, { title: "Your bus " + spDayWord(sp.key), body: "Sent late: " + trailPhones(late, "passenger") + "." }); continue; }
     if (words.length) await trail(env, { once: "p|morn|" + sp.key, title: "Your bus " + spDayWord(sp.key), body: words.join(" ") });
   }
   return n;
@@ -8850,8 +8933,16 @@ async function wakePutBack(env) {
   const today = londonKey(new Date());
   const days = {};
   const sk = runSunday();
-  if (sk > today) days[sk] = null;
-  for (const sp of specialsOpen()) if (sp.key > today) days[sp.key] = sp;
+  /* THE DAY ITSELF TOO, until its own line has gone (w2.208.0, audit PR
+     313, Asim: "proceed"): a Sunday before 07:00, an event before its
+     "Your bus tonight". Put back on at 09:00 on an event's day, its
+     passengers heard nothing until 18:00. */
+  const lp = londonParts(new Date());
+  if (sk > today || (sk === today && lp.hh * 60 + lp.mi < MORNING_FROM_MIN)) days[sk] = null;
+  for (const sp of specialsOpen()) {
+    if (sp.key > today) days[sp.key] = sp;
+    else if (sp.key === today && !(await env.DB.prepare("SELECT k FROM settings WHERE k=?").bind("sptonight|" + sp.key).first())) days[sp.key] = sp;
+  }
   /* Every "No bus" a day's route has had, by phone, from two indexed range
      reads (w2.206.0, audit PR 310): the Sunday sweep's wk|off marks and a
      special's spoff keys. A route nobody was told "No bus" for costs
@@ -8863,8 +8954,19 @@ async function wakePutBack(env) {
     try { rotaRow = await getRotaRow(env, key); } catch (e) { continue; }
     const stops = pickupsAndArrivals(sp ? await nightStops(env, sp) : await getStops(env, key));
     if (isJourney(sp) && Number(sp.bus3) > 0 && !journeyOff(sp, rotaRow)) stops.push({ id: JOURNEY_BUS3, route: "Hired", stop: "Church", arrival: false });
+    let all = null;
     for (const route of routeNames(stops)) {
       if (route !== "Hired" && routeCancelled(rotaRow, route)) continue;
+      /* On the day itself, not once its bus is due away or has started:
+         "No word yet that your bus has left" says it is on (the grid found
+         both going in one minute), and a journey has gone. */
+      if (key === today) {
+        if (isJourney(sp)) { const dep = londonMoment(key, sp.church); if (dep && Date.now() >= dep.getTime()) continue; }
+        else {
+          try { if (!all) all = await getStops(env, key); if (notLeftFrom(all, key, route, Date.now())) continue; } catch (e) {}
+          try { const tr = await tripState(env, key, route); if (tr && tr.started) continue; } catch (e) { continue; }
+        }
+      }
       const offAt = await noBusTold(env, key, route);
       if (!Object.keys(offAt).length) continue;
       let r = 0;
@@ -9140,18 +9242,22 @@ async function handleDuty(env, body) {
   const out = { ok: true, sunday: key, route, hand,
                 depart: ck ? ck.depart : "", check: ck ? ck.check : "", state: "" };
   const p = londonParts(new Date());
-  if (key === londonKey(new Date()) && p.hh * 60 + p.mi >= 7 * 60 + 31) {
+  const today = key === londonKey(new Date());
+  const early = today && p.hh * 60 + p.mi < 7 * 60 + 31;
+  if (today) {
     let reg = "";
     try { reg = (await busFor(env, key, route, await getBuses(env), rotaRow)).reg || ""; } catch (e) {}
-    const prog = await checkProgress(env, who, reg);
+    const prog = early ? "" : await checkProgress(env, who, reg);
     if (prog) out.state = prog;
-    else if (ck) {
+    else if (ck && !early) {
       const at = londonMoment(key, ck.check);
       if (at && Date.now() >= at.getTime() + 10 * 60000) out.state = "late";
       else if (at && Date.now() >= at.getTime()) out.state = "due";
     }
     /* His bus stopped by today's check (w2.201.0, grid test part two): the
-       card said "Vehicle check done" in green. */
+       card said "Vehicle check done" in green. At any hour of the day
+       (w2.208.0, grid at 03:00 and 06:30): before 07:31 it said nothing
+       while the Coordinator App said stopped. */
     try {
       const checks = await checksToday(env);
       const rec = Object.keys(checks).find((r) => reg && r.toUpperCase() === reg.toUpperCase());
@@ -10509,7 +10615,8 @@ async function boxAndPush(env, sub, msg, keys) {
   box.push(msg);
   while (box.length > COORD_BOX_MAX) box.shift();
   await cachePut(env, k, box).run();
-  if (await pushOne(env, sub, keys)) return true;
+  /* Not tried again: refused, the message comes out of the box and goes by email. */
+  if (await pushOne(env, sub, keys, null)) return true;
   const left = ((await cacheGet(env, k)) || []).filter((m) => m && m.id !== msg.id);
   if (left.length) await cachePut(env, k, left).run();
   else await env.DB.prepare("DELETE FROM settings WHERE k=?").bind(k).run();
@@ -15970,6 +16077,28 @@ async function contactMail(env, me, msg, names) {
     .bind(msg.id + "-mail", "mail", "",
           JSON.stringify({ names: names, title: msg.title, body: msg.body || "" }),
           me.name, Date.now(), "Email to " + names.join(", ") + ": " + msg.title + ".").run();
+  /* Emailed because no phone took it (w2.208.0, grid with pushes failing
+     first): the phone is not pushed again for it as well. Only a push of
+     its box: a line of its own (tagged) still has to arrive. */
+  for (const n of names || []) {
+    try {
+      const { results } = await env.DB.prepare("SELECT id FROM push_subs WHERE " + DRIVER_SUB_MATCH).bind(n).all();
+      const { results: rows } = await env.DB.prepare("SELECT id, endpoint FROM push_subs WHERE " + DRIVER_SUB_MATCH).bind(n).all();
+      /* Out of the phone's box as well, as boxAndPush does: emailed, so
+         the next thing that phone is woken for is not this too. */
+      for (const r of rows || []) {
+        const bk = coordBoxKey(r.endpoint);
+        const box = (await cacheGet(env, bk)) || [];
+        const left = box.filter((m) => m && m.id !== msg.id);
+        if (left.length !== box.length) await cachePut(env, bk, left).run();
+      }
+      for (const r of results || []) {
+        const had = await env.DB.prepare("SELECT v FROM settings WHERE k=?").bind("pr|" + r.id).first();
+        let it = null; try { it = had ? JSON.parse(had.v) : null; } catch (e) {}
+        if (it && !it.tag) await env.DB.prepare("DELETE FROM settings WHERE k=?").bind("pr|" + r.id).run();
+      }
+    } catch (e) {}
+  }
 }
 
 /* THE DRIVERS TOO, from w2.42.0 (Asim): who to ring is worth knowing before
