@@ -336,7 +336,7 @@ export default async function (root) {
     });
   });
 
-  s.test("from 2pm to 3pm, every quarter of an hour, the morning's driver is reminded while it is still to be keyed", async (a) => {
+  s.test("from 2pm to 3pm, every half hour (w2.205.0), the morning's driver is reminded while it is still to be keyed", async (a) => {
     const subOf = async (db) => db.prepare("INSERT INTO push_subs (endpoint, role, driver, route, made) VALUES (?, 'driver', 'Bro Trevor', 'North', ?)")
       .bind("https://push.example/trevor", Date.now()).run();
     const lastOf = (db) => db._one("SELECT last FROM push_subs WHERE endpoint='https://push.example/trevor'").last;
@@ -354,8 +354,13 @@ export default async function (root) {
       await db.prepare("UPDATE push_subs SET last=''").run();
       await atTime("2026-10-18T14:05:00+01:00", () => W.wakeParkAsk(env));
       a.eq(lastOf(db), "", "reminded twice at two");
-      /* From w2.94.0 (Asim, 16 Nov 2026): again at each quarter, to 3pm. */
-      for (const t of ["14:15", "14:30", "14:45", "15:00"]) {
+      /* Again every half hour to 3pm (w2.205.0, Asim, 29 Dec 2026; was each quarter). */
+      for (const t of ["14:15", "14:45"]) {
+        await db.prepare("UPDATE push_subs SET last=''").run();
+        await atTime("2026-10-18T" + t + ":00+01:00", () => W.wakeParkAsk(env));
+        a.eq(lastOf(db), "", "reminded at " + t);
+      }
+      for (const t of ["14:30", "15:00"]) {
         await atTime("2026-10-18T" + t + ":00+01:00", () => W.wakeParkAsk(env));
         a.eq(lastOf(db), "parkask|" + KEY + "|" + REG + "|" + t, "not reminded at " + t);
       }
@@ -385,8 +390,8 @@ export default async function (root) {
       const { db, env } = await fresh();
       await atTime(SUN_0800, () => walk(env, "c1", 57363));
       await subOf(db);
-      await atTime("2026-10-18T14:27:00+01:00", () => W.wakeParkAsk(env));
-      a.eq(lastOf(db), "", "a quarter's reminder went seventeen minutes late");
+      await atTime("2026-10-18T14:47:00+01:00", () => W.wakeParkAsk(env));
+      a.eq(lastOf(db), "", "a half hour's reminder went seventeen minutes late");
     }
     {
       const { db, env } = await fresh();
@@ -413,8 +418,8 @@ export default async function (root) {
       await atTime("2026-10-18T13:45:00+01:00", () => run(env, key, "2026-10-18T13:45:00+01:00"));
       await atTime("2026-10-18T14:00:00+01:00", () => W.wakeParkAsk(env));
       a.eq(lastOf(db), "", "reminded a quarter of an hour after Trip ended said it");
-      await atTime("2026-10-18T14:16:00+01:00", () => W.wakeParkAsk(env));
-      a.eq(lastOf(db), "parkask|" + KEY + "|" + REG + "|14:15", "not reminded once the half hour had passed");
+      await atTime("2026-10-18T14:30:00+01:00", () => W.wakeParkAsk(env));
+      a.eq(lastOf(db), "parkask|" + KEY + "|" + REG + "|14:30", "not reminded once the half hour had passed");
     }
     {
       const { db, env } = await fresh();

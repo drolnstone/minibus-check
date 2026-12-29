@@ -361,7 +361,7 @@ export default async function (root) {
       await W.wakeUsedAsk(env);
       a.eq(lastOf(), "usedask|" + SP + "|" + REG, "Record Bus used at 00:00");
       const w = await W.pushWhat(env, "https://push.example/moses");
-      a.eq(w.title, "Record Bus used");
+      a.eq(w.title, "Record Bus used after drop-offs");
       a.eq(w.body, REG + ", Crossover Thu 31 Dec.");
       a.eq(w.url, "./#used/" + SP + "/YS70%20PWE");
     });
@@ -391,7 +391,7 @@ export default async function (root) {
       a.ok(m, "an email is queued");
       const b = JSON.parse(m.body);
       a.eq(b.names.join(","), "Bro Moses");
-      a.eq(b.title, "Record Bus used");
+      a.eq(b.title, "Record Bus used after drop-offs");
       a.eq(b.body, REG + ", Crossover Thu 31 Dec.");
     });
     await atTime("2027-01-01T00:05:00Z", () => W.wakeUsedAsk(env));
