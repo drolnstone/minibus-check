@@ -1,6 +1,6 @@
 MINIBUS
 =======
-  pages v1.280.0 · server w2.204.0 · sheet v1.172.0
+  pages v1.280.0 · server w2.205.0 · sheet v1.172.0
 
 YOU ARE ON   pages v1.279.0 · server w2.203.0 · sheet v1.172.0
 MERGING      takes you to the line above. Nothing to run by hand.
