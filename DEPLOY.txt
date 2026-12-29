@@ -17,6 +17,13 @@ WHAT CHANGES (29 Dec 2026, audit of PR 306, Asim: "Yes, build all")
   3. A journey that has left can still have its "Back at Church" / Service
      ends time moved, so "Remember your bus" and the Bus used ask follow
      an event that overruns. Nothing else can change once it has left.
+  4. Audit of PR 307 (Asim: "Yes. Yes"): a journey's "All off" is the whole
+     journey off. Nobody is moved to another bus; every booked phone, the
+     hired Bus 3's too, is told "No bus" ("Festival of Life is called off.").
+     Put back on, they hear their bus again.
+  5. A driver told "Not running today", then told he drives after it was
+     put back on, is told "Not running today" again if it is called off a
+     second time. Still never twice for the same calling off.
 
 PREVIOUSLY
 WHAT CHANGES (28 Dec 2026, the grid part two)

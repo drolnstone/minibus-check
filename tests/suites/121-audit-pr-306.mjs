@@ -172,5 +172,63 @@ export default async function (root) {
     a.eq((await atTime("2027-01-09T15:04:00Z", () => act(env, { kind: "special", op: "status", sid: jy.id, mode: "North" }))).error, "Festival of Life has departed.");
   });
 
+  s.test("PR 307 point 1: a journey All off moves nobody and tells every phone, Bus 3's too", async (a) => {
+    const { env, db } = await fresh();
+    const JD = "2027-01-09";
+    await atTime("2027-01-02T12:00:00Z", () => act(env, { kind: "special", op: "save", name: "Festival of Life", date: JD, church: "07:00",
+      ends: "22:00", closeDate: "2027-01-07", close: "18:00", spKind: "journey", north: "Bro Moses", south: "Bro Tunde", bus3: 16 }));
+    await W.loadSpecials(env);
+    const jy = (await atTime("2027-01-03T12:00:00Z", () => coord(env, { op: "load" }))).specials.find((x) => x.date === JD);
+    const sp = W.specialFor(JD);
+    const { list } = await atTime("2027-01-03T12:00:00Z", () => W.journeyBuses(env, sp, "", ""));
+    /* Bus 1 and Bus 2 with one seat each, so the third phone goes on Bus 3. */
+    for (const b of list.filter((x) => x.id !== "JB3")) {
+      await db.prepare("INSERT INTO bookings (sunday, route, stop_id, stop, seats, device, pid, phone, status, received, synced) VALUES (?,?,?,?,?,?,?,?,'Booked',?,0)")
+        .bind(JD, b.route, b.id, "Church", b.seats - 1, "coord-fill-" + b.id, "", "", Date.now()).run();
+    }
+    const eps = [];
+    await atTime("2027-01-03T12:00:00Z", async () => {
+      for (let i = 1; i <= 3; i++) eps.push(await phone(env, db, "dev" + i, "07700 90011" + i, JD, "JC"));
+    });
+    const stopsOf = async () => (await atTime("2027-01-03T12:01:00Z", () => W.liveBookings(env, JD))).filter((r) => r.pid).map((r) => r.stopId).sort();
+    const before = await stopsOf();
+    a.ok(before.indexOf("JB3") !== -1, JSON.stringify(before));
+    const r = await atTime("2027-01-03T12:05:00Z", () => act(env, { kind: "special", op: "status", sid: jy.id, mode: "all" }));
+    a.ok(r.ok, JSON.stringify(r));
+    for (let m = 0; m < 3; m++) await atTime(new Date(Date.parse("2027-01-03T12:05:30Z") + m * 60000).toISOString(), () => tick(env));
+    a.eq(JSON.stringify(await stopsOf()), JSON.stringify(before), "nobody moved");
+    for (const ep of eps) {
+      a.eq((await box(env, ep)).filter((x) => /^Now on/.test(x.title)).length, 0, ep + " not told it moved");
+      a.ok(/^off\|/.test(last(db, ep)), ep + " told No bus: " + last(db, ep));
+    }
+    const w = await atTime("2027-01-03T12:09:00Z", () => W.specialOffWords(env, db._one("SELECT * FROM push_subs WHERE endpoint=?", eps[2]), JD, "Hired"));
+    a.eq(w.body, "Festival of Life is called off.");
+    /* Put back on: the Bus 3 phone hears its bus again, once. */
+    await atTime("2027-01-03T12:10:00Z", () => act(env, { kind: "special", op: "status", sid: jy.id, mode: "on" }));
+    const b3 = eps.find((ep) => /Hired/.test(last(db, ep)));
+    a.ok(b3, "a Bus 3 phone");
+    a.eq(await minutes(env, db, b3, "morn|" + JD + "|Hired", "2027-01-03T12:10:30Z", 3), 0, "before its day: the morning line will tell it");
+  });
+
+  s.test("PR 307 point 2: a driver hears Not running today again after the route was put back on and he was told he drives", async (a) => {
+    const { env, db } = await fresh();
+    const ep = "https://push.example/d/Bro Moses";
+    await db.prepare("INSERT INTO push_subs (endpoint, role, driver, made, app) VALUES (?, 'driver', ?, ?, 'driver')").bind(ep, "Bro Moses", Date.now()).run();
+    const seenTags = [];
+    const step = async (iso) => { await atTime(iso, () => tick(env)); seenTags.push(last(db, ep)); };
+    await atTime("2027-01-03T07:30:00Z", () => act(env, { kind: "rota", sunday: SUN, set: { status: "North cancelled" } }));
+    await step("2027-01-03T07:30:30Z");
+    a.ok(/^off\|/.test(seenTags[0]), seenTags[0]);
+    await atTime("2027-01-03T07:40:00Z", () => act(env, { kind: "rota", sunday: SUN, set: { status: "running" } }));
+    for (let m = 0; m < 5; m++) await step(new Date(Date.parse("2027-01-03T07:40:30Z") + m * 60000).toISOString());
+    a.ok(!/^off\|/.test(seenTags[seenTags.length - 1]), "a running line: " + seenTags.join(","));
+    await atTime("2027-01-03T07:50:00Z", () => act(env, { kind: "rota", sunday: SUN, set: { status: "North cancelled" } }));
+    await step("2027-01-03T07:50:30Z");
+    a.ok(/^off\|/.test(seenTags[seenTags.length - 1]), "told again: " + seenTags.join(","));
+    await db.prepare("UPDATE push_subs SET last='park|x' WHERE endpoint=?").bind(ep).run();
+    await step("2027-01-03T07:51:30Z");
+    a.eq(seenTags[seenTags.length - 1], "park|x", "not again after another alert");
+  });
+
   return s;
 }
