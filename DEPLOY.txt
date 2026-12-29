@@ -33,9 +33,12 @@ WHAT CHANGES (28 Dec 2026, the grid part two)
   7. On a called-off Sunday afternoon, a driver due parked mileage was sent
      "North is not running today" again every 15 minutes. Now once.
   8. Refusals on a weekday event said "that Sunday". Now "that day".
-  ASKED OF ASIM (the grid lists it and does not count it until answered):
-  - A journey with Bus 1 called off: its passengers are told "No bus to
-    Church", but Church Bus still shows them booked on Bus 1.
+  9. A journey with Bus 1 called off (Asim chose, 28 Dec): its passengers
+     move to Bus 2, then a hired Bus 3, first booked first, while there is
+     room. Each phone is told "Now on Bus 2" once; coordinators see one line
+     on Alerts. A party that fits nowhere stays and is told "No bus".
+     Putting Bus 1 back moves nobody back. Church Bus names the bus after
+     bookings close too ("Bookings have closed. Bus 2."), so a move then shows.
 
 EARLIER: WHAT CHANGED (28 Dec 2026, the grid, server only, w2.200.0)
   THE GRID (tests/grid/grid.mjs, suite 119, runs with every test run)

@@ -2809,7 +2809,10 @@ function paint(){
        calls today (the emergency calls chooser decides it, through the same
        answer every other Call button reads). From v1.107.0 (Asim, 11 Oct);
        it said "tell the group", which named nobody. */
+    /* A journey (v1.278.0): the bus a booked phone is on, which can change
+       after close when a bus is called off. */
     html+='<div class="note note-warn"><b>Bookings have closed.</b>'+
+          (booked && JOURNEY && BUSNAME ? ' '+esc(BUSNAME)+'.' : '')+
           (booked ? '' : callButton())+
           '</div>';
 

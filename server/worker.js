@@ -1782,6 +1782,44 @@ async function journeyPick(env, sp, seats, pid, ref, rowId) {
   }
   return { id: b.id, route: b.route, stop: "Church", time: sp.church, arrival: false };
 }
+/* A JOURNEY'S BUS CALLED OFF (w2.201.0, Asim, 28 Dec 2026: "Move them to
+   Bus 2"). Its passengers move, first booked first, to the next bus with
+   room (Bus 2, then a hired Bus 3), each phone told its new bus once. A party
+   that fits nowhere stays where it was and hears "No bus" as before. */
+async function journeyMoveOff(env, sp, route) {
+  const from = JOURNEY_PICK[route];
+  if (!from) return 0;
+  const rows = (await liveBookings(env, sp.key))
+    .filter((r) => r.stopId === from && Number(r.seats) > 0)
+    .sort((a, b) => Number(a.row) - Number(b.row));
+  if (!rows.length) return 0;
+  const { list } = await journeyBuses(env, sp, "", "");
+  const into = {};
+  let moved = 0;
+  for (const r of rows) {
+    const seats = Number(r.seats) || 0;
+    const b = list.find((x) => x.id !== from && x.seats - x.booked >= seats);
+    if (!b) continue;
+    const res = await env.DB.prepare("UPDATE bookings SET route=?, stop_id=?, stop='Church', synced=0 WHERE id=? AND stop_id=?")
+      .bind(b.route, b.id, Number(r.row), from).run();
+    if (!(res && res.meta && res.meta.changes)) continue;
+    b.booked += seats;
+    moved++;
+    into[b.route] = (into[b.route] || 0) + seats;
+    const once = await env.DB.prepare("INSERT OR IGNORE INTO settings (k, v) VALUES (?, ?)")
+      .bind("jmove|" + sp.key + "|" + r.row + "|" + b.id, "1").run();
+    if (once && once.meta && once.meta.changes === 0) continue;
+    try {
+      await tellBookingPhones(env, r.pid, "jmove-" + r.row, "Now on " + journeyBusName(b.route),
+        String(sp.name || "") + ", " + shortDay(sp.key) + ". " + journeyBusName(route) + " is not running.", "");
+    } catch (e) {}
+  }
+  if (moved) {
+    const where = Object.keys(into).map((rt) => seatWord(into[rt]) + " to " + journeyBusName(rt)).join(", ");
+    try { await trail(env, { title: String(sp.name || "") + ": " + journeyBusName(route) + " called off", body: "Moved " + where + "." }); } catch (e) {}
+  }
+  return moved;
+}
 /* One line to coordinators, once, when the buses are full. */
 async function journeyFull(env, sp, list) {
   const names = list.map((b) => journeyBusName(b.route));
@@ -17862,6 +17900,12 @@ async function actSpecial(env, me, act) {
         }
         if (tell.length) await tellDriversEach(env, me, tell, "spoff", false, true);
       } catch (e) {}
+      if (isJourney(had)) {
+        for (const rt of after) {
+          if (before.indexOf(rt) !== -1) continue;
+          try { await journeyMoveOff(env, had, rt); } catch (e) {}
+        }
+      }
       return 0;
     };
     return r;

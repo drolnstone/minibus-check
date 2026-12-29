@@ -135,6 +135,12 @@ await runGrid(ROOT, { days: days.length ? days : Object.keys(DAYS), only: ACTS, 
     if (bus.date === d.key && d.kind !== "journey" && /North Liverpool is not running/.test(cbt) !== offN) {
       bad.push("Church Bus: North " + (offN ? "off but shown running" : "running but shown off"));
     }
+    /* A journey: Bus 1 off moves P1 to Bus 2 (Asim, 28 Dec 2026), and the page names it. */
+    /* (Until it departs: after that nothing can move it.) */
+    if (bus.date === d.key && d.kind === "journey" && (c.phase === "open" || c.phase === "closed") && bus.mine && bus.mine.bus && cbt.indexOf(bus.mine.bus) === -1) {
+      bad.push("Church Bus: P1 is on " + bus.mine.bus + ", page does not say so");
+    }
+    if (bus.date === d.key && d.kind === "journey" && offN && bus.mine && bus.mine.bus === "Bus 1") bad.push("Church Bus: P1 left on Bus 1, called off");
     await cb.ctx.close();
 
     /* The Coordinator App, signed in. */

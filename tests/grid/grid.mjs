@@ -119,8 +119,6 @@ export const ACTIONS = [
    fault until he answers; then each one is either fixed or ruled fine and
    taken off. */
 export const ASKED = [
-  { id: "journey-bus-off", day: "journey", check: "F", match: /^North called off: Church Bus false, Coordinator App true$/,
-    q: "A journey with Bus 1 called off: its passengers are told \"No bus to Church\", but Church Bus still shows them booked on Bus 1. Move them to Bus 2, or show Bus 1 not running?" }
 ];
 export const AREAS = {
   server: ["seat-add", "seat-move", "seat-cancel", "driver-change", "bus-change", "call-off", "put-back", "time-change",
@@ -334,7 +332,15 @@ export async function runGrid(root, opts) {
          on its list, the Driver App's board on the day itself (a journey
          has no live run, so no board). */
       const cb = bus.date === d.key, bd = d.kind !== "journey" && board.offDay === d.key;
-      same("North called off", { "Church Bus": cb ? (bus.off || []).indexOf("North") !== -1 : undefined,
+      /* A journey (Asim, 28 Dec 2026): Bus 1 called off moves its passengers
+         to a running bus, so P1's own bus is what Church Bus must show. */
+      if (d.kind === "journey" && cb && bus.mine && bus.mine.bus && ls) {
+        const offBus = { North: "Bus 1", South: "Bus 2" };
+        const offNow = ["North", "South"].filter((rt) => rt === "North" ? offOf(ls.status) : /^(South cancelled|Cancelled\/declined)$/.test(String(ls.status || "")));
+        const both = /^Cancelled\/declined$/.test(String(ls.status || ""));
+        same("P1's bus running", { "Church Bus": both || offNow.map((rt) => offBus[rt]).indexOf(bus.mine.bus) === -1, "Coordinator App": true });
+      }
+      same("North called off", { "Church Bus": cb && d.kind !== "journey" ? (bus.off || []).indexOf("North") !== -1 : undefined,
                                  "Driver App board": bd ? (board.off || []).indexOf("North") !== -1 : undefined,
                                  "Coordinator App": ls ? offOf(ls.status) : "none" });
       same("North booked", { "Church Bus": cb && bus.seats && bus.seats.North ? bus.seats.North.booked : undefined,
@@ -500,9 +506,10 @@ export async function runGrid(root, opts) {
           c.notTold = !c.ok ? [] : tellList.filter((n) => !own.some((mm) => mm.to === n || mm.to === "mail:" + n));
           c.G = c.notTold.length === 0;
           c.C = twice.length === 0;
-          /* North called off: a change to North has nobody on it to tell. */
+          /* North called off: a change to North has nobody on it to tell
+             (on a journey not even a message: its passengers moved to Bus 2). */
           /* A Sunday's Message buttons go once its run is over (the page hides them). */
-          c.D = (a.id === "message" && d.kind === "sunday" && phase === "ended") || !(typeof a.affects === "function" ? a.affects(d) : a.affects) || !c.ok || phase === "open" || phase === "after" || (off && a.id !== "message" && a.id !== "put-back") || told.length > 0;
+          c.D = (a.id === "message" && d.kind === "sunday" && phase === "ended") || !(typeof a.affects === "function" ? a.affects(d) : a.affects) || !c.ok || phase === "open" || phase === "after" || (off && (a.id !== "message" || d.kind === "journey") && a.id !== "put-back") || told.length > 0;
           c.disagree = await atTime(iso(t0 + 31 * MIN), () => views(x));
           c.asked = [];
           c.disagree = c.disagree.filter((w) => {

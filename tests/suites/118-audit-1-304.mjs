@@ -170,6 +170,45 @@ export default async function (root) {
     a.ok(r2.ok, "before it leaves: allowed");
   });
 
+  s.test("Journey: Bus 1 called off moves its passengers to Bus 2 while it has room, each told once (Asim, 28 Dec)", async (a) => {
+    const { env, db } = await night();
+    const JD = "2027-01-09";
+    await atTime("2027-01-02T12:00:00Z", () => act(env, { kind: "special", op: "save", name: "Festival of Life", date: JD, church: "07:00",
+      ends: "22:00", closeDate: "2027-01-07", close: "18:00", spKind: "journey", north: "Bro Moses", south: "Bro Tunde" }));
+    await W.loadSpecials(env);
+    const jy = (await atTime("2027-01-03T12:00:00Z", () => coord(env, { op: "load" }))).specials.find((x) => x.date === JD);
+    const phones = ["07700 900111", "07700 900222"];
+    await atTime("2027-01-03T12:00:00Z", async () => {
+      await post(env, { action: "booking", booking: { ref: "dev1", phone: phones[0], date: JD, stopId: "JC", seats: 2 } });
+      await post(env, { action: "booking", booking: { ref: "dev2", phone: phones[1], date: JD, stopId: "JC", seats: 1 } });
+      const pid2 = await W.passengerId(env, W.normalisePhone(phones[1]));
+      await db.prepare("INSERT INTO push_subs (endpoint, role, ref, pid, made) VALUES (?,'passenger','dev2',?,?)")
+        .bind("https://push.example/p2", pid2, Date.now()).run();
+    });
+    const sp = W.specialFor(JD);
+    const { list } = await atTime("2027-01-03T12:00:00Z", () => W.journeyBuses(env, sp, "", ""));
+    const b2 = list.find((b) => b.id === "JB2");
+    a.ok(b2 && b2.seats > 2, JSON.stringify(list));
+    /* Bus 2 with room for two only. */
+    await db.prepare("INSERT INTO bookings (sunday, route, stop_id, stop, seats, device, pid, phone, status, received, synced) VALUES (?,?,?,?,?,?,?,?,'Booked',?,0)")
+      .bind(JD, "South", "JB2", "Church", b2.seats - 2, "coord-fill", "", "", Date.now()).run();
+    const r = await atTime("2027-01-03T12:05:00Z", () => act(env, { kind: "special", op: "status", sid: jy.id, mode: "North" }));
+    a.ok(r.ok, JSON.stringify(r));
+    const rows = await atTime("2027-01-03T12:05:00Z", () => W.liveBookings(env, JD));
+    const pid1 = await W.passengerId(env, W.normalisePhone(phones[0]));
+    const pid2 = await W.passengerId(env, W.normalisePhone(phones[1]));
+    a.eq(rows.find((x) => x.pid === pid1).stopId, "JB2", "first booked moves");
+    a.eq(rows.find((x) => x.pid === pid2).stopId, "JB1", "no room left: stays, told No bus");
+    const p1 = (await box(env, "https://push.example/p1")).filter((x) => /Now on Bus 2/.test(x.title));
+    a.eq(p1.length, 1, JSON.stringify(p1));
+    a.eq(p1[0].body, "Festival of Life, Sat 9 Jan. Bus 1 is not running.");
+    a.eq((await box(env, "https://push.example/p2")).filter((x) => /Now on/.test(x.title)).length, 0);
+    /* Put back and called off again: nobody moved twice, nobody told twice. */
+    await atTime("2027-01-03T12:10:00Z", () => act(env, { kind: "special", op: "status", sid: jy.id, mode: "on" }));
+    await atTime("2027-01-03T12:15:00Z", () => act(env, { kind: "special", op: "status", sid: jy.id, mode: "North" }));
+    a.eq((await box(env, "https://push.example/p1")).filter((x) => /Now on Bus 2/.test(x.title)).length, 1, "once");
+  });
+
   s.test("Grid: Your bus today is not sent again after another alert reaches the phone", async (a) => {
     const { env, db } = await night();
     await atTime("2027-01-02T12:00:00Z", () => post(env, { action: "booking", booking: { ref: "dev1", phone: "07700 900111", date: SUN, stopId: "N03", seats: 1 } }));
