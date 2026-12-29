@@ -24,7 +24,7 @@
    which backend served a page without opening anything.
    ========================================================================== */
 
-const SCRIPT_VERSION = "w2.202.0";
+const SCRIPT_VERSION = "w2.203.0";
 
 /* THE SHEET'S OWN VERSION, so both apps can print all three numbers on one
    line and nobody has to open the spreadsheet to find the third.
@@ -1745,6 +1745,12 @@ const JOURNEY_PICK = { North: "JB1", South: "JB2" };
 const JOURNEY_BUS3 = "JB3";
 const JOURNEY_ONE = "JC";
 function isJourney(sp) { return !!(sp && sp.kind === "journey"); }
+/* THE WHOLE JOURNEY CALLED OFF (w2.203.0, Asim 29 Dec 2026: "All off" is the
+   whole journey off, a hired Bus 3 included). */
+function journeyOff(sp, rotaRow) {
+  return isJourney(sp) && routeCancelled(rotaRow, "North") && routeCancelled(rotaRow, "South");
+}
+function journeyOffWords(sp) { return String((sp && sp.name) || "") + " is called off."; }
 function journeyBusName(route) { return route === "South" ? "Bus 2" : route === "Hired" ? "Bus 3" : "Bus 1"; }
 /* Each bus's seats and seats booked, this booking's own left out. */
 async function journeyBuses(env, sp, pid, ref, rowId) {
@@ -1761,7 +1767,8 @@ async function journeyBuses(env, sp, pid, ref, rowId) {
     try { bus = await busFor(env, sp.key, rt, buses, rotaRow); } catch (e) {}
     out.push({ route: rt, id: JOURNEY_PICK[rt], reg: bus.reg || "", seats: Number(bus.seats) || 0 });
   }
-  if (Number(sp.bus3) > 0) out.push({ route: "Hired", id: JOURNEY_BUS3, reg: "Hired", seats: Number(sp.bus3) });
+  /* Not on a journey called off (w2.203.0): the hired Bus 3 goes with it. */
+  if (Number(sp.bus3) > 0 && !journeyOff(sp, rotaRow)) out.push({ route: "Hired", id: JOURNEY_BUS3, reg: "Hired", seats: Number(sp.bus3) });
   for (const b of out) {
     b.booked = rows.filter((r) => r.stopId === b.id && !(mine && r.row === mine.row))
       .reduce((n, r) => n + (Number(r.seats) || 0), 0);
@@ -3107,7 +3114,7 @@ async function busPayload(env, keyIn, ref, pid) {
     sundays: await busSundays(env)
   };
   const jy = specialFor(key);
-  if (isJourney(jy)) journeyPublic(out, jy, rows, mine);
+  if (isJourney(jy)) journeyPublic(out, jy, rows, mine, rotaRow);
   return out;
 }
 async function busSundays(env) {
@@ -3117,18 +3124,26 @@ async function busSundays(env) {
 }
 /* A journey on Church Bus (w2.191.0): one Church to book at, the bus named
    on the booking, no route split and no Sunday bus-full words. */
-function journeyPublic(out, sp, rows, mine) {
+function journeyPublic(out, sp, rows, mine, rotaRow) {
   const st = journeyStops(sp);
+  /* CALLED OFF (w2.203.0): the page says so, as it does a route that is
+     off, not only the alert. */
+  const allOff = journeyOff(sp, rotaRow);
   out.stops = publicStops([Object.assign({}, st[0], { id: JOURNEY_ONE })]);
   out.arrivals = publicStops([st[1]]);
   out.counts = { [JOURNEY_ONE]: rows.reduce((n, r) => n + (Number(r.seats) || 0), 0) };
-  out.off = [];
+  out.off = allOff ? [st[0].route] : [];
+  out.journeyOff = allOff;
   out.seats = {};
   out.trip2 = {};
   out.driver = null;
   if (out.mine && mine) {
+    const rt = mine.stopId === JOURNEY_BUS3 ? "Hired" : mine.stopId === JOURNEY_PICK.South ? "South" : "North";
     out.mine.stopId = JOURNEY_ONE;
-    out.mine.bus = journeyBusName(mine.stopId === JOURNEY_BUS3 ? "Hired" : mine.stopId === JOURNEY_PICK.South ? "South" : "North");
+    out.mine.bus = journeyBusName(rt);
+    /* Its own bus off, the journey still on: a party with no room on
+       another bus stays where it was. */
+    out.mine.busOff = allOff || (rt !== "Hired" && routeCancelled(rotaRow, rt));
   }
   out.journey = true;
   return out;
@@ -4190,6 +4205,9 @@ async function handleBooking(env, b) {
   let stop = stops.find((s) => s.id === stopId && !s.arrival) || null;
   /* A journey (w2.191.0): one Church, the bus chosen here, first come first served. */
   if (seats > 0 && isJourney(special)) {
+    let jRow = null;
+    try { jRow = await getRotaRow(env, key); } catch (e) {}
+    if (journeyOff(special, jRow)) return json({ ok: false, error: journeyOffWords(special) });
     const pick = await journeyPick(env, special, seats, pid, ref);
     if (!pick) return json({ ok: false, error: "Bus full." });
     stop = pick;
@@ -17352,6 +17370,7 @@ async function actBooking(env, me, act, actionId) {
     const jyE = specialFor(key);
     if (isJourney(jyE)) {
       const n = Math.floor(Number(act.seats)) || 0;
+      if (n >= 1 && journeyOff(jyE, await getRotaRow(env, key).catch(() => null))) return { ok: false, error: journeyOffWords(jyE) };
       stop = n >= 1 && n <= 12 ? await journeyPick(env, jyE, n, "", "", bid) : { id: String(row.stop_id || ""), route: String(row.route || ""), stop: "Church", time: jyE.church };
       if (!stop) return { ok: false, error: "Bus full." };
     }
@@ -17433,6 +17452,7 @@ async function actBooking(env, me, act, actionId) {
     if (isJourney(jyA)) {
       const n = Math.floor(Number(act.seats));
       if (!(n >= 1 && n <= 12)) return { ok: false, error: "Between 1 and 12 seats." };
+      if (journeyOff(jyA, await getRotaRow(env, key).catch(() => null))) return { ok: false, error: journeyOffWords(jyA) };
       const ph0 = normalisePhone(String(act.phone || "").trim());
       stop = await journeyPick(env, jyA, n, ph0 ? await passengerId(env, ph0) : "", "");
       if (!stop) return { ok: false, error: "Bus full." };

@@ -1,10 +1,21 @@
 MINIBUS
 =======
-  pages v1.278.0 · server w2.202.0 · sheet v1.172.0
+  pages v1.279.0 · server w2.203.0 · sheet v1.172.0
 
-YOU ARE ON   pages v1.278.0 · server w2.201.0 · sheet v1.172.0
+YOU ARE ON   pages v1.278.0 · server w2.202.0 · sheet v1.172.0
 MERGING      takes you to the line above. Nothing to run by hand.
 
+WHAT CHANGES (29 Dec 2026, a journey called off on Church Bus)
+  1. A journey with "All off": Church Bus says "Festival of Life is called
+     off." in place of the booking line, greys Church and takes no seat.
+     It used to show the journey as running; only the alert said so.
+  2. No seat on a called-off journey, from Church Bus or the Coordinator
+     App: "Festival of Life is called off." A hired Bus 3 used to keep
+     taking seats, and with no Bus 3 the refusal read "Bus full."
+  3. A party left on a bus that is off (no room on another bus): its own
+     line reads "Bus 1 is not running." in place of "Bus 1."
+
+PREVIOUSLY
 WHAT CHANGES (29 Dec 2026, audit of PR 306, Asim: "Yes, build all")
   1. A driver's cover or swap request the server told the coordinators
      (the sheet silent for 10 minutes): when the sheet catches up it wakes
