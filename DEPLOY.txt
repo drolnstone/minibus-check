@@ -1,10 +1,21 @@
 MINIBUS
 =======
-  pages v1.279.0 · server w2.203.0 · sheet v1.172.0
+  pages v1.280.0 · server w2.204.0 · sheet v1.172.0
 
-YOU ARE ON   pages v1.278.0 · server w2.202.0 · sheet v1.172.0
+YOU ARE ON   pages v1.279.0 · server w2.203.0 · sheet v1.172.0
 MERGING      takes you to the line above. Nothing to run by hand.
 
+WHAT CHANGES (29 Dec 2026, audit of PR 309, Asim: "All please")
+  1. A bus called off days ahead and put back on (a Sunday route, an
+     event's route, a journey's bus): each phone told "No bus" hears "Bus
+     back on" at once, once each putting back. It heard nothing until the
+     day's own line. On the day itself the day's lines still do it.
+  2. Church Bus date list: a called-off event reads "... · Called off".
+  3. Coordinator App Edit: fewer seats at the same stop still go on a bus
+     that is off, so the list is right if it is put back on. More seats or
+     another stop are still refused.
+
+PREVIOUSLY
 WHAT CHANGES (29 Dec 2026, a journey called off on Church Bus)
   1. A journey with "All off": Church Bus says "Festival of Life is called
      off." in place of the booking line, greys Church and takes no seat.

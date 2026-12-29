@@ -19,7 +19,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="Church Bus">
-<!-- BUILD v1.279.0 · keep in step with CACHE in sw.js and APP_VERSION in the
+<!-- BUILD v1.280.0 · keep in step with CACHE in sw.js and APP_VERSION in the
      driver app. Up here so a raw fetch of this file answers "which copy is
      live?" without running a line of it. -->
 <title>Church Bus · RCCG Dominion Assembly Liverpool</title>
@@ -830,7 +830,7 @@ button,.btn,a{-webkit-tap-highlight-color:transparent}
    Bump alongside CACHE in sw.js and APP_VERSION in the driver app. All three
    are one number. It is also in a comment in the head of this file, so it can
    be read from the raw source without running anything. */
-var PAGE_VERSION = "v1.279.0";
+var PAGE_VERSION = "v1.280.0";
 
 /* THE OTHER TWO NUMBERS, so all three read at one glance and nobody has to
    open the spreadsheet to find the third.
@@ -1554,7 +1554,8 @@ function paintWhen(){
   var sun=SUNDAYS.slice();
   if(sun.indexOf(SUNDAYKEY)<0) sun.push(SUNDAYKEY);
   var opts=sun.map(function(k){ return [k, prettyDate(k)]; }).concat((SPECIAL||[]).map(function(x){
-    return [x.date, x.name+" \u00B7 "+shortDate(x.date)]; }))
+    /* Called off (v1.280.0): said in the list too. */
+    return [x.date, x.name+" \u00B7 "+shortDate(x.date)+(x.off ? " \u00B7 Called off" : "")]; }))
     .sort(function(a,b){ return a[0]<b[0] ? -1 : a[0]>b[0] ? 1 : 0; });
   if(opts.length<2){ w.textContent=prettyDate(DATE); return; }
   w.innerHTML='<select class="when-pick" id="whenPick" aria-label="Which service">'+
