@@ -43,3 +43,32 @@ jobs:
       - name: Parked mileage
         if: always()
         run: node tests/browser/parked.mjs
+
+  # THE GRID ON THE SCREENS (28 Dec 2026, grid test part two): the three
+  # real apps opened on the real server after each change, at every moment
+  # of every kind of day. Its own runner, the five days side by side.
+  screens-grid:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      TZ: Europe/London
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: playwright-core, and the runner's own Chrome
+        run: |
+          npm install --no-save --no-audit --no-fund --prefix "$RUNNER_TEMP/pw" playwright-core@1.55.0
+          echo "PLAYWRIGHT_CORE=$RUNNER_TEMP/pw/node_modules/playwright-core/index.mjs" >> "$GITHUB_ENV"
+          echo "CHROMIUM=$(command -v google-chrome || command -v chromium)" >> "$GITHUB_ENV"
+      - name: Every kind of day, every moment
+        run: |
+          fail=0; port=8141
+          for d in sun split night day journey; do
+            MINIBUS_PORT=$port node tests/browser/screens-grid.mjs $d > "$RUNNER_TEMP/screens-$d.txt" 2>&1 &
+            port=$((port + 1))
+          done
+          for j in $(jobs -p); do wait $j || fail=1; done
+          for d in sun split night day journey; do echo "== $d"; grep -v "ExperimentalWarning\|trace-warnings" "$RUNNER_TEMP/screens-$d.txt"; done
+          exit $fail

@@ -24,7 +24,7 @@
    which backend served a page without opening anything.
    ========================================================================== */
 
-const SCRIPT_VERSION = "w2.200.0";
+const SCRIPT_VERSION = "w2.201.0";
 
 /* THE SHEET'S OWN VERSION, so both apps can print all three numbers on one
    line and nobody has to open the spreadsheet to find the third.
@@ -1781,6 +1781,44 @@ async function journeyPick(env, sp, seats, pid, ref, rowId) {
     return null;
   }
   return { id: b.id, route: b.route, stop: "Church", time: sp.church, arrival: false };
+}
+/* A JOURNEY'S BUS CALLED OFF (w2.201.0, Asim, 28 Dec 2026: "Move them to
+   Bus 2"). Its passengers move, first booked first, to the next bus with
+   room (Bus 2, then a hired Bus 3), each phone told its new bus once. A party
+   that fits nowhere stays where it was and hears "No bus" as before. */
+async function journeyMoveOff(env, sp, route) {
+  const from = JOURNEY_PICK[route];
+  if (!from) return 0;
+  const rows = (await liveBookings(env, sp.key))
+    .filter((r) => r.stopId === from && Number(r.seats) > 0)
+    .sort((a, b) => Number(a.row) - Number(b.row));
+  if (!rows.length) return 0;
+  const { list } = await journeyBuses(env, sp, "", "");
+  const into = {};
+  let moved = 0;
+  for (const r of rows) {
+    const seats = Number(r.seats) || 0;
+    const b = list.find((x) => x.id !== from && x.seats - x.booked >= seats);
+    if (!b) continue;
+    const res = await env.DB.prepare("UPDATE bookings SET route=?, stop_id=?, stop='Church', synced=0 WHERE id=? AND stop_id=?")
+      .bind(b.route, b.id, Number(r.row), from).run();
+    if (!(res && res.meta && res.meta.changes)) continue;
+    b.booked += seats;
+    moved++;
+    into[b.route] = (into[b.route] || 0) + seats;
+    const once = await env.DB.prepare("INSERT OR IGNORE INTO settings (k, v) VALUES (?, ?)")
+      .bind("jmove|" + sp.key + "|" + r.row + "|" + b.id, "1").run();
+    if (once && once.meta && once.meta.changes === 0) continue;
+    try {
+      await tellBookingPhones(env, r.pid, "jmove-" + r.row, "Now on " + journeyBusName(b.route),
+        String(sp.name || "") + ", " + shortDay(sp.key) + ". " + journeyBusName(route) + " is not running.", "");
+    } catch (e) {}
+  }
+  if (moved) {
+    const where = Object.keys(into).map((rt) => seatWord(into[rt]) + " to " + journeyBusName(rt)).join(", ");
+    try { await trail(env, { title: String(sp.name || "") + ": " + journeyBusName(route) + " called off", body: "Moved " + where + "." }); } catch (e) {}
+  }
+  return moved;
 }
 /* One line to coordinators, once, when the buses are full. */
 async function journeyFull(env, sp, list) {
@@ -3756,6 +3794,12 @@ async function handleHandAsk(env, body) {
   const plan = await handoverPlan(env, { name: who }, key, cur, { handover: run.route }, set);
   if (plan.error) return { ok: false, error: plan.error };
   await ensureHandAsks(env);
+  /* THE SAME ASK AGAIN (w2.201.0, grid test part two): a second tap, or a
+     send retried on a weak signal, is the ask already waiting. Nothing new
+     is written and the coordinators are not told it twice. */
+  const had = askOf(await env.DB.prepare("SELECT * FROM handasks WHERE trip=? AND status='pending' ORDER BY made DESC LIMIT 1")
+    .bind(run.trip).first());
+  if (had && sameName(had.from, who) && sameName(had.to, to)) return { ok: true, ask: await handAskOn(env, run.trip) };
   const id = "h" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
   await env.DB.batch([
     env.DB.prepare("UPDATE handasks SET status='replaced', done_at=? WHERE trip=? AND status='pending'").bind(Date.now(), run.trip),
@@ -5067,6 +5111,118 @@ async function wakeRequestWatch(env) {
   }
   return n;
 }
+/* A WALKAROUND THE SHEET HAS NOT TOLD (w2.201.0, grid test part two, Asim:
+   "anytime, anywhere"). A check that stops the bus, or finds a defect, an
+   advisory or a job, reaches the coordinators from the sheet once it has
+   filed it. With Google down they never heard, not even of a stopped bus.
+   Five minutes on, one the sheet has not told is sent from here, under the
+   sheet's own id and in its words. When the sheet comes back and sends it,
+   no phone is woken again, but its email still goes (see handleCoordAlert). */
+const CHECK_WATCH_MS = 5 * 60000;
+const COORD_FELL_KEY = "calert_fell";
+function checkAlertOf(c) {
+  const names = (list) => (list || []).map((d) => String((d && d.name) || d || "").split(":")[0].trim())
+    .filter((x) => x).slice(0, 3).join(", ");
+  const by = c.driver ? " on " + c.driver + "\u2019s check" : "";
+  const defs = c.defects || [], advs = c.advisories || [], jobs = c.jobs || [];
+  const a = c.level === "stop"
+    ? { kind: "stopped", urgent: true, title: "BUS STOPPED: " + c.reg,
+        body: "Critical defect" + by + (names(defs) ? ": " + names(defs) : "") + "." +
+              (String(c.pinState || "") === "unconfirmed" ? " Not confirmed by PIN." : "") }
+    : defs.length
+    ? { kind: "defect", title: "Defect reported: " + c.reg, body: names(defs) + ". Safe to drive" + (by ? "," + by : "") + "." }
+    : advs.length
+    ? { kind: "advisory", title: "Advisory: " + c.reg, body: "To watch: " + names(advs) + "." }
+    : jobs.length
+    ? { kind: "arrange", title: "To arrange: " + c.reg, body: jobs.slice(0, 3).join(", ") + "." }
+    : null;
+  if (!a) return null;
+  a.id = "check|" + c.id;
+  a.reg = c.reg;
+  a.not = [c.driver];
+  return a;
+}
+async function wakeCheckWatch(env) {
+  await ensureChecksIn(env);
+  const t = Date.now();
+  const q = await env.DB.prepare("SELECT check_id, reg, driver, level, body FROM checks_in WHERE received<=? AND received>=?")
+    .bind(t - CHECK_WATCH_MS, t - 24 * 3600000).all();
+  let n = 0;
+  for (const r of (q.results || [])) {
+    let c = null;
+    try { c = JSON.parse(r.body || "{}"); } catch (e) { continue; }
+    c = Object.assign({}, c, { id: String(r.check_id), reg: String(c.reg || r.reg || ""), driver: String(c.driver || r.driver || ""),
+                               level: String(c.level || r.level || "") });
+    const a = checkAlertOf(c);
+    if (!a) continue;
+    const seen = (await cacheGet(env, COORD_SEEN_KEY)) || [];
+    if (seen.indexOf(a.id) !== -1) continue;
+    /* Already let out by a coordinator: they know. */
+    if (a.kind === "stopped") {
+      const au = await cacheGet(env, authKey(londonKey(new Date()), a.reg));
+      if (au && String(au.checkId || "") === c.id) continue;
+    }
+    if (!(await trailClaim(env, "checkwatch|" + c.id))) continue;
+    const msg = coordAlertOf(a);
+    if (!msg) continue;
+    seen.push(a.id);
+    while (seen.length > 200) seen.shift();
+    await cachePut(env, COORD_SEEN_KEY, seen).run();
+    const fell = ((await cacheGet(env, COORD_FELL_KEY)) || []).filter((x) => x !== a.id);
+    fell.push(a.id);
+    while (fell.length > 100) fell.shift();
+    await cachePut(env, COORD_FELL_KEY, fell).run();
+    try { await coordLogAdd(env, msg); } catch (e) {}
+    await deliverCoordAlert(env, msg);
+    n++;
+  }
+  return n;
+}
+
+/* A DRIVER'S REQUEST ANSWERED, THE SHEET SILENT (w2.201.0, grid test part
+   two). The driver who asked hears the answer, and a cover named hears he is
+   driving, from the sheet once it takes the coordinator's decision. With
+   Google down neither ever did. Ten minutes on, a decision the sheet has not
+   taken is told from here, in the Driver App, in the sheet's words. Each
+   line is remembered for a day, so the sheet's own, when it comes, wakes
+   no phone again (see handleDriverTell). */
+const DECIDE_WATCH_MS = 10 * 60000;
+const DUTY_HORIZON_DAYS = 7;
+async function wakeDecideWatch(env) {
+  await ensureCoord(env);
+  const t = Date.now();
+  const q = await env.DB.prepare("SELECT id, body FROM coord_actions WHERE kind='decide' AND synced=0 AND made<=? AND made>=?")
+    .bind(t - DECIDE_WATCH_MS, t - 24 * 3600000).all();
+  let n = 0;
+  for (const r of (q.results || [])) {
+    let b = null;
+    try { b = JSON.parse(r.body || "{}"); } catch (e) { continue; }
+    if (!b || !b.driver || !b.sunday || b.sunday < londonKey(new Date())) continue;
+    if (!(await trailClaim(env, "decidewatch|" + r.id))) continue;
+    const yes = b.choice === "Approved";
+    const day = longDay(b.sunday);
+    const list = [{ name: String(b.driver), title: yes ? "Request approved" : "Request not approved",
+                    body: "Your request" + (b.type ? " (" + b.type + ")" : "") + " for " + day +
+                          (yes ? " has been approved." + (b.type !== "Request a swap" && !b.cover ? " Nobody is covering it yet." : "")
+                               : " was not approved.") }];
+    if (yes && b.cover && rnAddDays(londonKey(new Date()), DUTY_HORIZON_DAYS) >= b.sunday) {
+      const row = await currentRota(env, b.sunday);
+      const rt = row && (sameName(row.southCover, b.cover) || sameName(row.south, b.driver)) ? "South" : "North";
+      list.push({ name: String(b.cover), title: "You are now driving",
+                  body: "On " + day + " (" + rt + "), covering for " + b.driver + "." });
+    }
+    const out = await tellDriversEach(env, { name: "" }, list, "decide", true, true);
+    for (const x of list) {
+      if ((out.pushed || []).some((p) => sameName(p, x.name))) {
+        await cachePut(env, driverToldKey(x.name, x.title, day), { at: Date.now() }).run();
+      }
+    }
+    n++;
+  }
+  return n;
+}
+const driverToldKey = (name, title, day) => "dt|" + String(name || "").trim().toLowerCase() + "|" + title + "|" + day;
+
 async function handleRotaRequest(env, rq) {
   const r = rq || {};
   const date = anyToKey(r.date);
@@ -7169,6 +7325,8 @@ async function sweeps(env) {
   try { await wakeBookingReminders(env); } catch (e) {}
   try { await wakeSpecialPassengers(env); } catch (e) {}
   try { await wakeRequestWatch(env); } catch (e) {}
+  try { await wakeCheckWatch(env); } catch (e) {}
+  try { await wakeDecideWatch(env); } catch (e) {}
   try { await sweepLinks(env); } catch (e) {}
   try { await forgetOldNumbers(env); } catch (e) {}
 }
@@ -7195,7 +7353,7 @@ async function forgetOldNumbers(env) {
     await env.DB.prepare("DELETE FROM settings WHERE (k LIKE 'pinknown:%' AND CAST(json_extract(v, '$.at') AS INTEGER) < ?) " +
                          "OR (k LIKE 'keyrefused:%' AND CAST(json_extract(v, '$.at') AS INTEGER) < ?) " +
                          /* Receipts and words for What went out (w2.150.0), once their line is gone. */
-                         "OR ((k LIKE 'rc|%' OR k LIKE 'rw|%' OR k LIKE 'ca|%' OR k LIKE 'wk|%') AND CAST(json_extract(v, '$.at') AS INTEGER) < ?) " +
+                         "OR ((k LIKE 'rc|%' OR k LIKE 'rw|%' OR k LIKE 'ca|%' OR k LIKE 'wk|%' OR k LIKE 'dt|%') AND CAST(json_extract(v, '$.at') AS INTEGER) < ?) " +
                          /* A phone's last shown alert (w2.155.0), after 90 days. */
                          "OR (k LIKE 'sh|%' AND CAST(json_extract(v, '$.at') AS INTEGER) < ?)")
       .bind(Date.now() - PIN_KNOWN_DAYS * 86400000, Date.now() - KEY_REFUSED_DAYS * 86400000,
@@ -8660,7 +8818,10 @@ async function handleDuty(env, body) {
      it last had. */
   if (!(await driverSureOf(env, who, body && body.key, false))) return json({ ok: false, error: "pin" });
   const key = runSunday();
-  const all = await getStops(env);
+  /* That Sunday's own times (w2.201.0, grid test part two): on a special
+     service's day the stops are the event's, and the Sunday card read
+     "Sunday 3 Jan, Check 19:57, Depart 20:17". */
+  const all = key === runDay() ? await getStops(env) : await getStops(env, key);
   const stops = pickupsAndArrivals(all);
   let rotaRow = null;
   try { rotaRow = await getRotaRow(env, key); } catch (e) {}
@@ -8688,6 +8849,13 @@ async function handleDuty(env, body) {
       if (at && Date.now() >= at.getTime() + 10 * 60000) out.state = "late";
       else if (at && Date.now() >= at.getTime()) out.state = "due";
     }
+    /* His bus stopped by today's check (w2.201.0, grid test part two): the
+       card said "Vehicle check done" in green. */
+    try {
+      const checks = await checksToday(env);
+      const rec = Object.keys(checks).find((r) => reg && r.toUpperCase() === reg.toUpperCase());
+      if (rec && checks[rec].state === "stopped") { out.state = "stopped"; out.reg = reg; }
+    } catch (e) {}
   }
   return json(out);
 }
@@ -8857,7 +9025,10 @@ async function wakeDrivers(env) {
       } catch (e) {}
     }
 
-    const r = await wake(env, subs, nudge.tag);
+    /* "Not running today" once a phone (w2.201.0, grid test part two): a
+       parked mileage ask on the same phone in between made it go again
+       every fifteen minutes on a called-off Sunday afternoon. */
+    const r = await wake(env, subs, nudge.tag, undefined, /^off\|/.test(nudge.tag) || undefined);
     n += r;
     await trail(env, { once: "d|" + nudge.tag, title: sentTitle(nudge.tag, true),
                        line: "d|" + sentGroup(nudge.tag),
@@ -9358,7 +9529,18 @@ async function handleCoordAlert(env, body) {
      hear its answer runs again, and an email that failed is tried again on
      the next tick with its phone alert in front of it. */
   const seen = (await cacheGet(env, COORD_SEEN_KEY)) || [];
-  if (seen.indexOf(msg.id) !== -1) return json({ ok: true, duplicate: true });
+  if (seen.indexOf(msg.id) !== -1) {
+    /* Sent from here while the sheet was silent (w2.201.0): no phone is
+       woken again, but the sheet is told who has none, so its email goes. */
+    const fell = (await cacheGet(env, COORD_FELL_KEY)) || [];
+    if (fell.indexOf(msg.id) !== -1) {
+      await cachePut(env, COORD_FELL_KEY, fell.filter((x) => x !== msg.id)).run();
+      let un = [];
+      try { if (msg.kind !== "test") un = await coordUnalerted(env, msg.not); } catch (e) {}
+      return json({ ok: true, sent: 0, unalerted: un });
+    }
+    return json({ ok: true, duplicate: true });
+  }
   seen.push(msg.id);
   while (seen.length > 200) seen.shift();
   await cachePut(env, COORD_SEEN_KEY, seen).run();
@@ -10094,8 +10276,20 @@ async function handleDriverTell(env, body) {
                    body: String((x && x.body) || "").trim().slice(0, 300) }))
     .filter((x) => x.name && x.title);
   if (!list.length) return json({ ok: true, pushed: [] });
-  const r = await tellDriversEach(env, { name: "" }, list, "sheet", true);
-  return json({ ok: true, pushed: r.pushed });
+  /* Already told from here while the sheet was silent (w2.201.0): taken
+     as pushed, so neither a phone nor an email has it twice. */
+  const told = [], rest = [];
+  for (const x of list) {
+    let hit = false;
+    try {
+      const q = await env.DB.prepare("SELECT k FROM settings WHERE k LIKE ?")
+        .bind(driverToldKey(x.name, x.title, "").replace(/[%_]/g, "_") + "%").all();
+      hit = (q.results || []).some((r) => { const day = String(r.k).split("|").slice(3).join("|"); return day && x.body.indexOf(day) !== -1; });
+    } catch (e) {}
+    (hit ? told : rest).push(x);
+  }
+  const r = rest.length ? await tellDriversEach(env, { name: "" }, rest, "sheet", true) : { pushed: [] };
+  return json({ ok: true, pushed: (r.pushed || []).concat(told.map((x) => x.name)) });
 }
 
 /* EVERY COORDINATOR WITH ALERTS ON NO PHONE, by name, for the sheet to
@@ -10317,6 +10511,24 @@ async function pushWhat(env, endpoint, opts) {
       } catch (e) { /* the ordinary answer, below */ }
     }
 
+    /* WOKEN FOR A STOPPED BUS, ANY DAY (w2.201.0, grid test part two). On
+       a special service's day the rota row is not his, and a "stopped"
+       push read "Nothing outstanding". The bus it named, as the record
+       has it now. */
+    if ((woke === "stopped" || woke === "clear") && !todays.mine) {
+      try {
+        const reg = String(sub.last || "").split("|")[2] || "";
+        const checks = await checksToday(env);
+        const rec = Object.keys(checks).find((r) => r.toUpperCase() === reg.toUpperCase());
+        const state = rec ? checks[rec].state : "";
+        if (state === "stopped") return { ok: true, tag: "stopped", url: "./", title: reg + " was stopped by today\u2019s check", body: "Do not take it out." };
+        if (state === "authorised") {
+          const by = String(checks[rec].by || "");
+          return { ok: true, tag: "stopped", url: "./", title: reg + " is authorised to run",
+                   body: (by ? by + " authorised it. " : "") + "The defect stays open. You can take it out." };
+        }
+      } catch (e) { /* the ordinary answer, below */ }
+    }
     if (!todays.mine) {
       return { ok: true, tag: "end", url: "./", title: "Dominion Assembly Transport",
                body: "Nothing outstanding." };
@@ -16947,7 +17159,7 @@ async function actBooking(env, me, act, actionId) {
     /* A special's own day, not the coming Sunday (w2.199.0, grid test): a
        seat on the Crossover could not be cancelled at all, any day before it. */
     if (String(row.sunday) < (specialFor(String(row.sunday)) ? londonKey(new Date()) : runSunday())) {
-      return { ok: false, error: specialFor(String(row.sunday)) ? "That day has been and gone." : "That Sunday has been and gone." };
+      return { ok: false, error: specialFor(String(row.sunday)) || !isSundayKey(String(row.sunday)) ? "That day has been and gone." : "That Sunday has been and gone." };
     }
     const st = String(row.status || "").toLowerCase();
     if (st === "cancelled") return { ok: false, error: "That booking is already cancelled." };
@@ -16982,7 +17194,7 @@ async function actBooking(env, me, act, actionId) {
     const key = String(row.sunday);
     /* A special before the coming Sunday is judged by its own date
        (w2.192.0, audit of PRs 292-297): the Crossover was refused. */
-    if (key < (specialFor(key) ? londonKey(new Date()) : runSunday())) return { ok: false, error: "That Sunday has been and gone." };
+    if (key < (specialFor(key) ? londonKey(new Date()) : runSunday())) return { ok: false, error: isSundayKey(key) ? "That Sunday has been and gone." : "That day has been and gone." };
     if (!busDateAllowed(key)) return { ok: false, error: "Only this Sunday and next can be booked." };
     let stop = stops.find((s) => s.id === String(act.stopId || "").trim() && !s.arrival) || null;
     /* A special service's own time at that stop (w2.163.0). */
@@ -17005,7 +17217,7 @@ async function actBooking(env, me, act, actionId) {
     if (seats === wasSeats && stop.id === wasId) return { ok: false, error: "Nothing changed." };
     const rotaRow = await getRotaRow(env, key);
     if (routeCancelled(rotaRow, stop.route)) {
-      return { ok: false, error: "The " + stop.route + " bus is not running that Sunday." };
+      return { ok: false, error: "The " + stop.route + " bus is not running " + (isSundayKey(key) ? "that Sunday." : "that day.") };
     }
     if (key === runSunday()) {
       const trips = {};
@@ -17085,7 +17297,7 @@ async function actBooking(env, me, act, actionId) {
     if (!(seats >= 1 && seats <= 12)) return { ok: false, error: "Between 1 and 12 seats." };
     const rotaRow = await getRotaRow(env, key);
     if (routeCancelled(rotaRow, stop.route)) {
-      return { ok: false, error: "The " + stop.route + " bus is not running that Sunday." };
+      return { ok: false, error: "The " + stop.route + " bus is not running " + (isSundayKey(key) ? "that Sunday." : "that day.") };
     }
     /* A special's own run too (w2.199.0, grid test). */
     if (key === runSunday() || specialFor(key)) {
@@ -17688,6 +17900,12 @@ async function actSpecial(env, me, act) {
         }
         if (tell.length) await tellDriversEach(env, me, tell, "spoff", false, true);
       } catch (e) {}
+      if (isJourney(had)) {
+        for (const rt of after) {
+          if (before.indexOf(rt) !== -1) continue;
+          try { await journeyMoveOff(env, had, rt); } catch (e) {}
+        }
+      }
       return 0;
     };
     return r;

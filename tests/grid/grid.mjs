@@ -85,8 +85,48 @@ export const ACTIONS = [
   /* Must reach a coordinator even with the sheet down (this grid has no sheet). */
   { id: "cover-ask", who: "driver", affects: false, coord: true, day: (d) => d.kind === "sunday" },
   { id: "start", who: "driver", affects: false, day: (d) => d.kind !== "journey" },
-  { id: "bus-used", who: "driver", affects: false, day: () => true }
+  { id: "bus-used", who: "driver", affects: false, day: () => true },
+
+  /* HAND OVER DURING A RUN (grid, part two). Only today's Sunday run can
+     be handed over; on any other day it must be refused in words. tell:
+     who must hear of it. */
+  { id: "hand-over", who: "coordinator", affects: true, tell: ["Bro Tunde"], day: () => true },
+  { id: "hand-morning", who: "coordinator", affects: true, tell: ["Bro Tunde"], day: () => true },
+  { id: "hand-ask", who: "driver", affects: false, coord: true, day: () => true },
+  { id: "hand-yes", who: "coordinator", pre: "hand-ask", affects: true, tell: ["Bro Tunde"], day: () => true },
+  { id: "hand-no", who: "coordinator", pre: "hand-ask", affects: false, tell: ["Bro Moses"], day: () => true },
+
+  /* VEHICLE CHECKS AND DEFECTS. A walkaround that finds something reaches
+     a coordinator, sheet or no sheet; the stop shows the same everywhere. */
+  { id: "check-ok", who: "driver", affects: false, day: () => true },
+  { id: "check-advisory", who: "driver", affects: false, coord: true, day: () => true },
+  { id: "check-defect", who: "driver", affects: false, coord: true, day: () => true },
+  { id: "check-stop", who: "driver", affects: false, coord: true, day: () => true },
+  { id: "authorise", who: "coordinator", pre: "check-stop", affects: false, day: () => true },
+  { id: "defect-close", who: "coordinator", affects: false, day: () => true },
+
+  /* THE ROTA PLAN, COVER AND SWAPS. A driver's request reaches a
+     coordinator; the answer reaches the driver, and a cover named reaches
+     the cover, sheet or no sheet. */
+  { id: "plan-save", who: "coordinator", affects: false, tell: ["Bro Tunde", "Bro Moses"], day: () => true },
+  { id: "cover-yes", who: "coordinator", pre: "cover-ask", affects: false, tell: ["Bro Moses", "Bro Tunde"], day: (d) => d.kind === "sunday" },
+  { id: "cover-no", who: "coordinator", pre: "cover-ask", affects: false, tell: ["Bro Moses"], day: (d) => d.kind === "sunday" },
+  { id: "swap-ask", who: "driver", affects: false, coord: true, day: (d) => d.kind === "sunday" },
+  { id: "swap-yes", who: "coordinator", pre: "swap-ask", affects: false, tell: ["Bro Moses"], day: (d) => d.kind === "sunday" }
 ];
+/* PUT TO ASIM, NOT YET RULED. What the grid found where his rules do not
+   say what should happen. Listed, reported apart, and not counted as a
+   fault until he answers; then each one is either fixed or ruled fine and
+   taken off. */
+export const ASKED = [
+];
+export const AREAS = {
+  server: ["seat-add", "seat-move", "seat-cancel", "driver-change", "bus-change", "call-off", "put-back", "time-change",
+           "stop-move", "stop-add", "message", "p-book", "p-cancel", "cover-ask", "start", "bus-used"],
+  hand: ["hand-over", "hand-morning", "hand-ask", "hand-yes", "hand-no"],
+  checks: ["check-ok", "check-advisory", "check-defect", "check-stop", "authorise", "defect-close"],
+  rota: ["plan-save", "cover-yes", "cover-no", "swap-ask", "swap-yes"]
+};
 
 export async function runGrid(root, opts) {
   const o = opts || {};
@@ -108,7 +148,30 @@ export async function runGrid(root, opts) {
     await W.cachePut(env, "auth_rules", { roles: ["coordinator", "minister in charge"], sameHandBothWays: true }).run();
     /* The Bus Stops tab as the sheet hands it over, so a stop can be changed. */
     const TYPE = { depart: "Depart", pickup: "Pickup", arrival: "Arrival" };
-    await W.cachePut(env, "coord_shelf", { builtAt: Date.now(), readAt: Date.now(), requests: [], defects: [],
+    /* The Rota tab as the sheet leaves it on the server: Bro Moses North,
+       Bro Adebola South, every Sunday from twelve weeks back. The Driver
+       App reads this; the coordinator's changes are laid over it. */
+    const rows = [];
+    for (let w = -12; w <= 110; w++) {
+      const k = W.keyAddWeeks("2027-01-03", w);
+      rows.push({ date: k, primary: DRIVERS.North, actual: DRIVERS.North, status: "Confirmed", primary2: DRIVERS.South, actual2: "",
+                  notes: "", northBus: "YS70 PWE", southBus: "NH56 FWP", swaps: [], locked: false, lockNote: "", requests: [] });
+      if (k !== "2027-01-03" && w >= -1 && w <= 8) {
+        await db.prepare("INSERT OR REPLACE INTO rota (sunday, north, north_cover, north_bus, south, south_cover, south_bus, status, notes) VALUES (?,?,'',?,?,'',?,'Confirmed','')")
+          .bind(k, DRIVERS.North, "YS70 PWE", DRIVERS.South, "NH56 FWP").run();
+      }
+    }
+    await W.cachePut(env, "cache_rota", { builtAt: Date.now(), from: W.keyAddWeeks("2027-01-03", -12), to: W.keyAddWeeks("2027-01-03", 110),
+      payload: { ok: true, rows, openDefects: { "YS70 PWE": [{ reg: "YS70 PWE", item: "Wiper blades", crit: false, note: "Smearing",
+                   kind: "Advisory", date: "2026-12-27", checkId: "chk-old", status: "Open" }] },
+                 drivers: [["Bro Asim", "Coordinator"], ["Pst Kehinde", "Minister in Charge"], ["Bro Moses", "Driver"],
+                           ["Bro Adebola", "Driver"], ["Bro Tunde", "Driver"]].map(([name, role]) => ({ name, role, hasPin: true })),
+                 stops: STOPS.map((x) => ({ route: x.route, id: x.id, time: x.time, stop: x.stop, arrival: x.kind === "arrival",
+                                            depart: x.kind === "depart", lat: x.lat, lng: x.lng })) } }).run();
+    const old = { checkId: "chk-old", reg: "YS70 PWE", date: "2026-12-27", driver: DRIVERS.North, item: "Wiper blades", crit: false,
+                  found: "Smearing", status: "Open", action: "", kind: "Advisory" };
+    old.key = W.defectKeyOf(old);
+    await W.cachePut(env, "coord_shelf", { builtAt: Date.now(), readAt: Date.now(), requests: [], defects: [old],
       stops: STOPS.map((x) => ({ id: x.id, route: x.route, time: x.time, stop: x.stop, postcode: "L4 1AA", where: "", active: true,
                                  type: TYPE[x.kind], lat: x.lat, lng: x.lng, hasPin: true })) }).run();
     for (const [ref, ph] of PASS.concat([["P4", "07700 900114"], ["P5", "07700 900115"], ["P6", "07700 900116"]])) {
@@ -189,7 +252,18 @@ export async function runGrid(root, opts) {
     }
     return out;
   }
-  const tick = (env) => W.default.scheduled({}, env, { waitUntil() {} });
+  /* The sheet's own sync keeps its shelves fresh on the server, every few
+     minutes; its alerts are what this grid leaves out. */
+  async function shelvesFresh(env) {
+    for (const k of ["cache_rota", "coord_shelf"]) {
+      const c = await W.cacheGet(env, k);
+      if (!c) continue;
+      c.builtAt = Date.now();
+      if (k === "coord_shelf") c.readAt = Date.now();
+      await W.cachePut(env, k, c).run();
+    }
+  }
+  const tick = async (env) => { await shelvesFresh(env); return W.default.scheduled({}, env, { waitUntil() {} }); };
 
   /* Bring a day to a phase: runs started/ended as the phase needs, the clock
      ticked the 15 minutes before it so anything due has gone. */
@@ -211,6 +285,87 @@ export async function runGrid(root, opts) {
       }
     }
     for (let m = 5; m >= 1; m--) await atTime(iso(t - m * MIN + 1000), async () => { await tick(env); await drain(env, db); });
+  }
+
+  /* F. WHAT EACH APP SHOWS AGREES. Read as each app reads it, over the
+     same calls: Church Bus (?bus, as P1's phone), the Driver App (?rota and
+     ?board, as the North driver), the Coordinator App (load). Answers the
+     disagreements, in words. */
+  const get = (env, q) => W.default.fetch(new Request("https://worker.test/?" + q), env, {}).then(J);
+  async function views(x) {
+    const { d, db, env } = x;
+    const pid = await W.passengerId(env, W.normalisePhone(PASS[0][1]));
+    const bus = await get(env, "bus=1&date=" + d.key + "&pid=" + encodeURIComponent(pid));
+    const nk = await W.keyFor(env, DRIVERS.North);
+    const board = await get(env, "board=1&route=North&driver=" + encodeURIComponent(DRIVERS.North) + "&key=" + encodeURIComponent(nk || "") + "&date=" + d.key);
+    const rota = await get(env, "rota=1&from=" + W.keyAddWeeks("2027-01-03", -2) + "&weeks=8");
+    const load = await coord(env, { op: "load" });
+    const out = [];
+    const same = (what, vals) => {
+      const k = Object.keys(vals).filter((n) => vals[n] !== undefined);
+      const v = k.map((n) => JSON.stringify(vals[n]));
+      if (v.some((y) => y !== v[0])) out.push(what + ": " + k.map((n, i) => n + " " + v[i]).join(", "));
+    };
+    const offOf = (st) => /^(North cancelled|Cancelled\/declined)$/.test(String(st || ""));
+    if (d.kind === "sunday") {
+      const rr = (rota.rows || []).find((r) => r.date === d.key);
+      const lr = ((load.rota && load.rota.rows) || []).find((r) => r.date === d.key);
+      const ls = (load.seats || {})[d.key] || {};
+      same("North called off", { "Church Bus": (bus.off || []).indexOf("North") !== -1, "Driver App board": (board.off || []).indexOf("North") !== -1,
+                                 "Driver App rota": rr ? offOf(rr.status) : "no row", "Coordinator App": ls.North ? !!ls.North.off : "no seats" });
+      const pick = (r) => r ? { north: r.primary, northCover: r.actual === r.primary ? "" : r.actual, south: r.primary2, southCover: r.actual2,
+                               northBus: r.northBus, southBus: r.southBus, status: r.status } : "no row";
+      same("rota row", { "Driver App": pick(rr), "Coordinator App": pick(lr) });
+      same("North bus", { "Church Bus": bus.seats && bus.seats.North && bus.seats.North.reg, "Driver App": board.seats && board.seats.North && board.seats.North.reg,
+                          "Coordinator App": ls.North && ls.North.reg });
+      same("North booked", { "Church Bus": bus.seats && bus.seats.North && bus.seats.North.booked, "Driver App": board.seats && board.seats.North && board.seats.North.booked,
+                             "Coordinator App": ls.North && ls.North.booked });
+      if (board.trip && board.trip.started && !board.trip.ended) {
+        same("who drives North now", { "Driver App": board.trip.driver, "Coordinator App": load.runs && load.runs.North && load.runs.North.driver });
+      }
+    } else {
+      const ls = (load.specials || []).find((y) => y.date === d.key);
+      const rs = (rota.specials || []).find((y) => y.date === d.key);
+      const pick = (y) => y ? { north: y.north || "", south: y.south || "", church: y.church, off: offOf(y.status) || y.status === "off" } : "none";
+      same("event", { "Driver App": pick(rs), "Coordinator App": pick(ls) });
+      /* Each app only while it shows that day: Church Bus while the day is
+         on its list, the Driver App's board on the day itself (a journey
+         has no live run, so no board). */
+      const cb = bus.date === d.key, bd = d.kind !== "journey" && board.offDay === d.key;
+      /* A journey (Asim, 28 Dec 2026): Bus 1 called off moves its passengers
+         to a running bus, so P1's own bus is what Church Bus must show. */
+      if (d.kind === "journey" && cb && bus.mine && bus.mine.bus && ls) {
+        const offBus = { North: "Bus 1", South: "Bus 2" };
+        const offNow = ["North", "South"].filter((rt) => rt === "North" ? offOf(ls.status) : /^(South cancelled|Cancelled\/declined)$/.test(String(ls.status || "")));
+        const both = /^Cancelled\/declined$/.test(String(ls.status || ""));
+        same("P1's bus running", { "Church Bus": both || offNow.map((rt) => offBus[rt]).indexOf(bus.mine.bus) === -1, "Coordinator App": true });
+      }
+      same("North called off", { "Church Bus": cb && d.kind !== "journey" ? (bus.off || []).indexOf("North") !== -1 : undefined,
+                                 "Driver App board": bd ? (board.off || []).indexOf("North") !== -1 : undefined,
+                                 "Coordinator App": ls ? offOf(ls.status) : "none" });
+      same("North booked", { "Church Bus": cb && bus.seats && bus.seats.North ? bus.seats.North.booked : undefined,
+                             "Driver App": bd && board.seats && board.seats.North ? board.seats.North.booked : undefined,
+                             "Coordinator App": ls && ls.routes && ls.routes.North && (cb || bd) ? ls.routes.North.booked : undefined });
+    }
+    const st = (c) => c ? c.state + (c.authorised || c.auth ? "+authorised" : "") : "none";
+    same("YS70 PWE today", { "Driver App": st((board.checks || {})["YS70 PWE"]), "Coordinator App": st((load.checks || {})["YS70 PWE"]) });
+    const shut = W.DEFECT_CLOSED;
+    same("YS70 PWE open reports", { "Driver App": (((rota.openDefects || {})["YS70 PWE"]) || []).filter((y) => shut.indexOf(y.status) === -1).map((y) => y.item).sort(),
+                                    "Coordinator App": (load.defects || []).filter((y) => y.reg === "YS70 PWE" && shut.indexOf(y.status) === -1).map((y) => y.item).sort() });
+    /* The Driver App's Sunday card: that Sunday's own times, whatever day
+       it is, and a stopped bus said, not "check done". */
+    const duty = await post(env, { action: "duty", driver: DRIVERS.North, key: nk });
+    if (duty && duty.ok && duty.route && !duty.off) {
+      const ck = await W.checkTimesFor(env, await W.getStops(env, duty.sunday), duty.route, DRIVERS.North);
+      same("Driver App Sunday card", { "card": duty.depart + " " + duty.check, "that Sunday": ck ? ck.depart + " " + ck.check : "" });
+      if (duty.sunday === W.londonKey(new Date())) {
+        const ch = (load.checks || {})["YS70 PWE"];
+        same("Driver App Sunday card: bus stopped", { "card": duty.state === "stopped", "Coordinator App": !!(ch && ch.state === "stopped") });
+      }
+    }
+    const mine = db._one("SELECT id FROM bookings WHERE sunday=? AND pid=? AND lower(status)<>'cancelled'", d.key, pid);
+    if (bus.date === d.key) same("P1's seat", { "Church Bus": !!bus.mine, "server": !!mine });
+    return out;
   }
 
   /* The change itself. Returns the answer. */
@@ -246,11 +401,44 @@ export async function runGrid(root, opts) {
       case "message": return act(env, Object.assign({ kind: "message", text: "Grid test.", to: ["booked"], route: "North" }, d.kind === "sunday" ? {} : { date: d.key }), id);
       case "p-book": return book(env, "P6", "07700 900116", { date: d.key, stopId: stopFor(d, "North"), seats: 1, home: true });
       case "p-cancel": return book(env, "P1", "07700 900111", { date: d.key, stopId: "", seats: 0 });
-      case "cover-ask": return W.handleRotaRequest(env, { id, date: d.key, driver: DRIVERS.North, type: "Request cover", reason: "Away", coverBy: "Bro Tunde" }).then(J);
+      case "cover-ask": return W.handleRotaRequest(env, { id: x.asPre ? "rq-" + id : id, date: d.key, driver: DRIVERS.North, type: "Request cover", reason: "Away", coverBy: "Bro Tunde" }).then(J);
       case "start": return post(env, { action: "trip", key: await W.keyFor(env, DRIVERS.North),
         trip: { trip: "g-North", route: "North", driver: DRIVERS.North, reg: "YS70 PWE", sunday: d.key, events: [{ at: Date.now(), event: "start" }] } });
       case "bus-used": return post(env, { action: "busused", key: await W.keyFor(env, DRIVERS.North),
         used: { id: "used-" + id, driver: DRIVERS.North, reg: "YS70 PWE", day: d.key, miles: 45100, taken: "", fuel: "1/2 tank" } });
+    }
+    /* Part two: hand over, checks and defects, the rota. */
+    const nKey = async () => W.keyFor(env, DRIVERS.North);
+    const walk = (level, extra) => post(env, { action: "check", key: null, check: Object.assign({ id: "chk-" + id, ts: new Date().toISOString(),
+      reg: "YS70 PWE", driver: DRIVERS.North, miles: 45000, level, defects: [], advisories: [], jobs: [], fuel: "1/2 tank" }, extra || {}) })
+      .then(async (r) => r);
+    const keyed = async (b) => Object.assign(b, { key: await nKey() });
+    switch (a.id) {
+      case "hand-over":
+      case "hand-morning":
+      case "hand-yes":
+        return act(env, Object.assign({ kind: "rota", sunday: d.key, handover: "North", set: { northCover: "Bro Tunde" } },
+          a.id === "hand-morning" ? { span: "morning" } : {}, a.id === "hand-yes" ? { ask: (x.pre && x.pre.ask && x.pre.ask.id) || "none" } : {}), id);
+      case "hand-ask": return post(env, await keyed({ action: "handask", driver: DRIVERS.North, route: "North", to: "Bro Tunde" }));
+      case "hand-no": return act(env, { kind: "handno", ask: (x.pre && x.pre.ask && x.pre.ask.id) || "none" }, id);
+      case "check-ok": return post(env, await keyed({ action: "check", check: { id: "chk-" + id, reg: "YS70 PWE", driver: DRIVERS.North, miles: 45000, level: "ok", defects: [], advisories: [], jobs: [], fuel: "1/2 tank" } }));
+      case "check-advisory": return post(env, await keyed({ action: "check", check: { id: "chk-" + id, reg: "YS70 PWE", driver: DRIVERS.North, miles: 45000, level: "warn", defects: [], advisories: [{ name: "Tyres", crit: false, note: "Wearing" }], jobs: [], fuel: "1/2 tank" } }));
+      case "check-defect": return post(env, await keyed({ action: "check", check: { id: "chk-" + id, reg: "YS70 PWE", driver: DRIVERS.North, miles: 45000, level: "warn", defects: [{ name: "Mirrors", crit: false, note: "Cracked" }], advisories: [], jobs: [], fuel: "1/2 tank" } }));
+      case "check-stop": return post(env, await keyed({ action: "check", check: { id: "chk-" + id, reg: "YS70 PWE", driver: DRIVERS.North, miles: 45000, level: "stop", defects: [{ name: "Brakes", crit: true, note: "Soft pedal" }], advisories: [], jobs: [], fuel: "1/2 tank" } }));
+      case "authorise": return post(env, { action: "authorise", authorise: { reg: "YS70 PWE", who: "Bro Asim", pin: PIN } });
+      case "defect-close": {
+        const l = (await coord(env, { op: "load" })).defects || [];
+        const one = l.find((y) => y.item === "Wiper blades");
+        return act(env, { kind: "defect", key: one ? one.key : "none", status: "Fixed", action: "Blades replaced" }, id);
+      }
+      case "plan-save": return act(env, { kind: "rotaplan", start: W.runSunday(), north: ["Bro Tunde", DRIVERS.North], south: [DRIVERS.South] }, id);
+      case "cover-yes":
+      case "cover-no":
+        return act(env, Object.assign({ kind: "decide", requestId: "rq-" + x.preId, choice: a.id === "cover-yes" ? "Approved" : "Rejected" },
+          a.id === "cover-yes" ? { cover: "Bro Tunde" } : {}), id);
+      case "swap-ask": return W.handleRotaRequest(env, { id: "rq-" + id, date: d.key, driver: DRIVERS.North, type: "Request a swap", reason: "Away",
+                                                         swapWith: DRIVERS.South, swapDate: W.keyAddWeeks(d.key, 1), agreed: true }).then(J);
+      case "swap-yes": return act(env, { kind: "decide", requestId: "rq-" + x.preId, choice: "Approved" }, id);
     }
     throw new Error("no action " + a.id);
   }
@@ -259,7 +447,7 @@ export async function runGrid(root, opts) {
   const cells = [];
   for (const name of days) {
     const d = DAYS[name];
-    for (const off of [false, true]) {
+    for (const off of (o.noOff ? [false] : [false, true])) {
       for (const phase of Object.keys(d.phases)) {
         if (o.phases && o.phases.indexOf(phase) === -1) continue;
         /* The control: the same moment, no change. */
@@ -276,9 +464,21 @@ export async function runGrid(root, opts) {
           const id = "grid-" + name + "-" + phase + "-" + a.id + "-" + (++seq);
           let res, err = "";
           let first = [];
-          try { [res, first] = await atTime(iso(t0 + 30000), async () => { const r = await doAction(x, a, id); return [r, await drain(x.env, x.db)]; }); } catch (e) { err = String(e && e.stack || e); }
+          /* A change that answers something: the something first, its own
+             messages put aside. */
+          if (a.pre) {
+            const pa = ACTIONS.find((y) => y.id === a.pre);
+            x.preId = id + "-pre"; x.asPre = true;
+            x.pre = await atTime(iso(t0 + 20000), async () => { const r = await doAction(x, pa, x.preId); await drain(x.env, x.db); return r; });
+            x.asPre = false;
+            /* Nothing to answer at this moment (no run to hand over): not
+               a cell, and the refusal itself must still be words. */
+            if (!x.pre || !x.pre.ok) res = { ok: false, error: String((x.pre && x.pre.error) || ""), na: true };
+
+          }
+          if (!err && !(res && res.na)) try { [res, first] = await atTime(iso(t0 + 30000), async () => { const r = await doAction(x, a, id); return [r, await drain(x.env, x.db)]; }); } catch (e) { err = String(e && e.stack || e); }
           let again = [];
-          if (!err && res && res.ok) {
+          if (!err && res && res.ok && !res.na) {
             try { again = await atTime(iso(t0 + 40000), async () => { await doAction(x, a, id); return drain(x.env, x.db); }); } catch (e) {}
           }
           const msgs = first.slice();
@@ -287,8 +487,12 @@ export async function runGrid(root, opts) {
           const left = ctlMsgs.map((y) => y.to + "|" + y.title + "|" + y.body);
           const own = [];
           for (const mm of msgs) { const k = mm.to + "|" + mm.title + "|" + mm.body; const i = left.indexOf(k); if (i >= 0) left.splice(i, 1); else own.push(mm); }
+          /* Reminders Asim set to repeat are not "told twice": a hand over
+             asked, 5, 10 and 15 minutes on (3 Nov 2026); the parked mileage,
+             every 15 minutes from 14:00 until keyed (#158). */
+          const REPEATS = /^Reminder: |^(North|South): Parked mileage not received$|^Parked mileage not received$/;
           const seen = {}, twice = [];
-          for (const mm of msgs) { const k = mm.to + "|" + mm.title + "|" + mm.body; if (seen[k]) twice.push(k); seen[k] = 1; }
+          for (const mm of msgs) { const k = mm.to + "|" + mm.title + "|" + mm.body; if (seen[k] && !REPEATS.test(mm.title)) twice.push(k); seen[k] = 1; }
           const told = own.filter((mm) => /^P\d/.test(mm.to) || mm.to === DRIVERS.North || mm.to === DRIVERS.South || mm.to === "Bro Tunde" ||
                                           mm.to === "mail:" + DRIVERS.North || mm.to === "mail:Bro Tunde");
           const c = { day: name, off, phase, action: a.id, ok: !!(res && res.ok), error: err || (res && !res.ok ? String(res.error || "") : ""),
@@ -296,10 +500,26 @@ export async function runGrid(root, opts) {
           c.E = !a.coord || !c.ok || own.some((mm) => mm.to === "Bro Asim" || mm.to === "Pst Kehinde");
           c.A = !err && res && (res.ok || (typeof res.error === "string" && res.error.length > 0 && !/TypeError|undefined|null|unknown/.test(res.error)));
           c.B = again.length === 0;
+          /* G. Told: each person this change is about hears of it, Driver
+             App or email, sheet or no sheet. */
+          const tellList = a.tell ? (typeof a.tell === "function" ? a.tell(d) : a.tell) : [];
+          c.notTold = !c.ok ? [] : tellList.filter((n) => !own.some((mm) => mm.to === n || mm.to === "mail:" + n));
+          c.G = c.notTold.length === 0;
           c.C = twice.length === 0;
-          /* North called off: a change to North has nobody on it to tell. */
+          /* North called off: a change to North has nobody on it to tell
+             (on a journey not even a message: its passengers moved to Bus 2). */
           /* A Sunday's Message buttons go once its run is over (the page hides them). */
-          c.D = (a.id === "message" && d.kind === "sunday" && phase === "ended") || !(typeof a.affects === "function" ? a.affects(d) : a.affects) || !c.ok || phase === "open" || phase === "after" || (off && a.id !== "message" && a.id !== "put-back") || told.length > 0;
+          c.D = (a.id === "message" && d.kind === "sunday" && phase === "ended") || !(typeof a.affects === "function" ? a.affects(d) : a.affects) || !c.ok || phase === "open" || phase === "after" || (off && (a.id !== "message" || d.kind === "journey") && a.id !== "put-back") || told.length > 0;
+          c.disagree = await atTime(iso(t0 + 31 * MIN), () => views(x));
+          c.asked = [];
+          c.disagree = c.disagree.filter((w) => {
+            const q = ASKED.find((y) => y.check === "F" && y.day === name && y.match.test(w));
+            if (q && c.asked.indexOf(q.id) === -1) c.asked.push(q.id);
+            return !q;
+          });
+          c.F = c.disagree.length === 0;
+          if (o.screens) c.screens = await o.screens(x, { W, coord, post, at: iso(t0 + 31 * MIN), cell: c, DRIVERS, PASS, PIN });
+          if (o.inspect) c.inspect = await atTime(iso(t0 + 31 * MIN), () => o.inspect(x, { W, post, coord, DRIVERS, PASS }));
           cells.push(c);
           if (o.onCell) o.onCell(c);
         }
@@ -316,13 +536,15 @@ if (import.meta.url === "file://" + process.argv[1]) {
   const only = args.filter((x) => ACTIONS.some((a) => a.id === x));
   const t = Date.now();
   const cells = await runGrid(root, { keepAll: !!process.env.GRID_ALL, phases: process.env.GRID_PHASE ? process.env.GRID_PHASE.split(",") : null, days, only: only.length ? only : null, onCell: (c) => {
-    const bad = ["A", "B", "C", "D", "E"].filter((k) => !c[k]);
+    const bad = ["A", "B", "C", "D", "E", "F", "G"].filter((k) => !c[k]);
     process.stdout.write((bad.length ? "✗ " + bad.join("") : "✓  ") + " " + c.day + (c.off ? "/N-off" : "") + " " + c.phase + " " + c.action + " | " +
       (c.ok ? "ok" : "refused: " + c.error.slice(0, 120)) + " | " + c.sent.map((m) => m.to + ": " + m.title).join("; ").slice(0, 300) + "\n");
     if (!c.C) process.stdout.write("     twice: " + c.twice.join(" / ").slice(0, 300) + "\n");
     if (!c.B) process.stdout.write("     retry sent " + c.again + "\n");
+    if (!c.G) process.stdout.write("     not told: " + c.notTold.join(", ") + "\n");
+    if (!c.F) process.stdout.write("     apps disagree: " + c.disagree.join("; ").slice(0, 400) + "\n");
   } });
-  const bad = cells.filter((c) => !(c.A && c.B && c.C && c.D && c.E));
+  const bad = cells.filter((c) => !(c.A && c.B && c.C && c.D && c.E && c.F && c.G));
   console.log("\n" + cells.length + " cells, " + bad.length + " flagged, " + Math.round((Date.now() - t) / 1000) + " s");
   const fs = await import("node:fs");
   fs.writeFileSync(process.env.GRID_OUT || "/tmp/grid.json", JSON.stringify(cells, null, 1));
