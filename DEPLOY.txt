@@ -1,10 +1,25 @@
 MINIBUS
 =======
-  pages v1.287.0 · server w2.215.0 · sheet v1.172.0
+  pages v1.288.0 · server w2.216.0 · sheet v1.172.0
 
-YOU ARE ON   pages v1.286.0 · server w2.214.0 · sheet v1.172.0
+YOU ARE ON   pages v1.287.0 · server w2.215.0 · sheet v1.172.0
 MERGING      takes you to the line above. Nothing to run by hand.
 
+WHAT CHANGES (30 Dec 2026, audit of PRs 319 and 320, Asim: "Go all")
+  1. Edit booking on a booking never asked about the drop-off (made
+     before the question came in): choosing No says "No drop-off" ("No
+     return" on a journey), not "Drop-off taken off".
+  2. The Coordinator App first screen's special-event seats are kept for
+     30 seconds between its 5-second refreshes; a booking or coordinator
+     change drops them at once.
+  3. Driver App browser check T27 looks for "2 people" (the app's words
+     since v1.287.0), so the browser checks go green again.
+  4. Driver App: an event's card (the Crossover) opens that event's Stops
+     and bookings at any time, as the Sunday card does; Start trip comes
+     there on the night. Tap a booked stop for Call passenger, with
+     Drop-off. The separate list is gone (a journey keeps its list).
+
+PREVIOUSLY
 WHAT CHANGES (30 Dec 2026, three apps alike check, Asim: "All")
   1. Coordinator App Book a seat and Edit booking ask "Drop-off too?"
      ("Return too?" on a journey) with Yes / No buttons, as Church Bus

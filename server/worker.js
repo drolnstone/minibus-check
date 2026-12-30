@@ -24,7 +24,7 @@
    which backend served a page without opening anything.
    ========================================================================== */
 
-const SCRIPT_VERSION = "w2.215.0";
+const SCRIPT_VERSION = "w2.216.0";
 
 /* THE SHEET'S OWN VERSION, so both apps can print all three numbers on one
    line and nobody has to open the spreadsheet to find the third.
@@ -4175,6 +4175,7 @@ async function boardPayload(env, route, phone, driver, fix, ctx, keyIn, dateIn) 
    ========================================================================== */
 
 async function handleBooking(env, b) {
+  spSeatsDrop(env);
   if (!b) return json({ ok: false, error: "empty booking" });
 
   let all = await getStops(env);
@@ -9604,6 +9605,16 @@ async function routeBooked(env, key, route, stops) {
   const counts = bookingCounts(await liveBookings(env, key));
   return stopsOnRoute(stops, route).reduce((n, s) => n + (Number(counts[s.id]) || 0), 0);
 }
+/* Per database, so two stand-in servers in one test run never share it. */
+const SP_SEATS_KEPT = new WeakMap();
+const SP_SEATS_KEEP_MS = 30000;
+function spSeatsKept(env) {
+  if (!(env && env.DB)) return {};
+  let m = SP_SEATS_KEPT.get(env.DB);
+  if (!m) { m = {}; SP_SEATS_KEPT.set(env.DB, m); }
+  return m;
+}
+function spSeatsDrop(env) { if (env && env.DB) SP_SEATS_KEPT.delete(env.DB); }
 async function specialSeatsNow(env, sp, row, all, routes) {
   const rows = await liveBookings(env, sp.key);
   const buses = await getBuses(env);
@@ -11994,6 +12005,28 @@ async function handleStopPeople(env, body) {
     if (!gate.ok) return json({ ok: false, error: "bad pin" });
   }
 
+  /* An event before its night (w2.216.0, Asim 30 Dec 2026: its card opens
+     its own Stops and bookings): the driver named for this route on it. */
+  const evDay = String((body && body.date) || "").trim();
+  const ev = evDay && evDay !== runDay() ? specialFor(evDay) : null;
+  if (ev && !isJourney(ev)) {
+    let evRow = null;
+    try { evRow = await getRotaRow(env, ev.key); } catch (e) {}
+    const named = route === "South" ? ev.south : route === "North" ? ev.north : "";
+    if (routeCancelled(evRow, route) || !sameName(named, row.name)) return json({ ok: false, error: "not your run" });
+    const evStops = pickupsAndArrivals(await nightStops(env, ev, { noPlan: true }));
+    const on = {};
+    for (const s of evStops) if (s.route === route && !s.arrival) on[s.id] = true;
+    const homes = await specialHomes(env, ev.key);
+    const people = {};
+    for (const b of await liveBookings(env, ev.key)) {
+      if (!on[b.stopId] || !(b.seats > 0)) continue;
+      (people[b.stopId] = people[b.stopId] || []).push({
+        phone: String(b.phone || "").trim(), seats: b.seats, ...(homes[String(b.row)] === true ? { home: true } : {}) });
+    }
+    return json({ ok: true, date: ev.key, route: route, trip: null, people: people });
+  }
+
   const key = runDay();
   const state = await tripState(env, key, route);
   /* Before Start trip too, from w2.130.0 (Asim, 13 Dec 2026: the driver
@@ -12011,10 +12044,12 @@ async function handleStopPeople(env, body) {
   const onRoute = {};
   for (const s of stops) if (s.route === route && !s.arrival) onRoute[s.id] = true;
   const people = {};
+  /* Drop-off on the night itself too (w2.216.0). */
+  const homesNow = specialFor(key) ? await specialHomes(env, key) : {};
   for (const b of await liveBookings(env, key)) {
     if (!onRoute[b.stopId] || !(b.seats > 0)) continue;
     (people[b.stopId] = people[b.stopId] || []).push({
-      phone: String(b.phone || "").trim(), seats: b.seats });
+      phone: String(b.phone || "").trim(), seats: b.seats, ...(homesNow[String(b.row)] === true ? { home: true } : {}) });
   }
   return json({ ok: true, date: key, route: route, trip: state.trip, people: people });
 }
@@ -16616,12 +16651,26 @@ async function coordLoad(env, me) {
   out.specialSeats = {};
   for (const sp of specialsOpen()) {
     if (isJourney(sp) || String(sp.status || "") === "Cancelled/declined") continue;
+    /* Kept 30 s (w2.216.0, audit of PRs 319-320, Asim 30 Dec 2026): the app
+       asks every 5 s. A booking or coordinator change on this server drops
+       it at once. */
+    /* And only while its bookings are as they were: one small count, so a
+       seat taken by any road shows at once. */
+    let mark = "";
+    try {
+      const f = await env.DB.prepare("SELECT COUNT(*) AS n, COALESCE(SUM(seats),0) AS s, COALESCE(MAX(received),0) AS r, " +
+        "SUM(CASE WHEN lower(status)='cancelled' THEN 1 ELSE 0 END) AS c FROM bookings WHERE sunday = ?").bind(sp.key).first();
+      mark = f ? [f.n, f.s, f.r, f.c].join("|") : "";
+    } catch (e) { mark = String(Math.random()); }
+    const kept = spSeatsKept(env)[sp.id];
+    if (kept && kept.mark === mark && Date.now() - kept.at < SP_SEATS_KEEP_MS) { out.specialSeats[sp.id] = kept.v; continue; }
     try {
       let row = null;
       try { row = await getRotaRow(env, sp.key); } catch (e) { row = null; }
       const all = await nightStops(env, sp);
       const routes = routeNames(pickupsAndArrivals(all)).filter((rt) => !routeCancelled(row, rt));
       out.specialSeats[sp.id] = await specialSeatsNow(env, sp, row, all, routes);
+      spSeatsKept(env)[sp.id] = { at: Date.now(), mark: mark, v: out.specialSeats[sp.id] };
     } catch (e) {}
   }
 
@@ -17949,7 +17998,10 @@ async function actBooking(env, me, act, actionId) {
       : "Changed by " + me.name + " in the Coordinator App at " + londonHHMM(new Date()) + ".";
     const tail = row.phone ? ", number ending " + String(row.phone).slice(-3) : "";
     const homeOnly = homeNew && seats === wasSeats && stop.id === wasId;
-    const homeLine = (isJourney(specialFor(key)) ? "Return" : "Drop-off") + (act.home ? " added" : " taken off");
+    /* Never asked before (w2.216.0, audit of PRs 319-320): "No drop-off",
+       not "taken off", for a booking made before the question came in. */
+    const homeWord = isJourney(specialFor(key)) ? "Return" : "Drop-off";
+    const homeLine = act.home ? homeWord + " added" : typeof homeWas === "boolean" ? homeWord + " taken off" : "No " + homeWord.toLowerCase();
     const stmts = [env.DB.prepare(
       "UPDATE bookings SET route=?, stop_id=?, stop=?, seats=?, note=?, received=?, synced=0 WHERE id=?")
       .bind(stop.route, stop.id, stop.stop, seats, note, Date.now(), bid)];
@@ -18245,6 +18297,7 @@ async function actFix(env, me, act) {
 }
 
 async function coordAct(env, me, act) {
+  spSeatsDrop(env);
   const id = String((act && act.id) || "").trim();
   if (!/^[A-Za-z0-9_.-]{6,64}$/.test(id)) return { ok: false, error: "no action id" };
   await ensureCoord(env);

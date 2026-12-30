@@ -85,5 +85,63 @@ export default async function (root) {
     });
   });
 
+  s.test("First-screen seats kept 30 s while bookings stand still (w2.216.0, audit of PRs 319-320)", async (a) => {
+    const { env, sp } = await fresh();
+    await atTime("2026-12-29T12:00:00Z", async () => {
+      const L0 = (await coord(env, { op: "load" })).specialSeats[sp.id];
+      await env.DB.prepare("INSERT INTO bookings (sunday, route, stop_id, stop, seats, status, received) VALUES (?,?,?,?,?,?,1)")
+        .bind(SP, "South", "S03", "x", 3, "Booked").run();
+      const L1 = (await coord(env, { op: "load" })).specialSeats[sp.id];
+      a.eq(L1.South.booked, L0.South.booked + 3, "a seat put in by any road shows at once");
+      await book(env, 70, "S04", 1);
+      const L2 = (await coord(env, { op: "load" })).specialSeats[sp.id];
+      a.eq(L2.South.booked, L0.South.booked + 4, "a booking shows at once");
+    });
+    await atTime("2026-12-29T12:00:31Z", async () => {
+      await env.DB.prepare("INSERT INTO bookings (sunday, route, stop_id, stop, seats, status, received) VALUES (?,?,?,?,?,?,1)")
+        .bind(SP, "South", "S03", "x", 1, "Booked").run();
+      const L3 = (await coord(env, { op: "load" })).specialSeats[sp.id];
+      a.eq(L3.South.booked, 5, "after 30 s it is read again");
+    });
+  });
+
+  s.test("Edit Drop-off on a booking never asked says No drop-off (w2.216.0)", async (a) => {
+    const { env, db } = await fresh();
+    let k = 0;
+    const act = async (x) => coord(env, { op: "act", act: Object.assign({ id: "audit-131-act-" + (++k) }, x) });
+    await atTime("2026-12-29T12:00:00Z", async () => {
+      await book(env, 80, "N03", 1);
+      const row = await db.prepare("SELECT id FROM bookings ORDER BY id DESC").first();
+      await W.cachePut(env, "sphome|" + SP, {}).run();
+      const e = await act({ kind: "booking", op: "edit", bookingId: row.id, stopId: "N03", seats: 1, home: false });
+      a.ok(e.ok && /No drop-off for 1 seat/.test(e.action.words), JSON.stringify(e).slice(0, 300));
+      const e2 = await act({ kind: "booking", op: "edit", bookingId: row.id, stopId: "N03", seats: 1, home: true });
+      a.ok(e2.ok && /Drop-off added/.test(e2.action.words), e2.action && e2.action.words);
+      const e3 = await act({ kind: "booking", op: "edit", bookingId: row.id, stopId: "N03", seats: 1, home: false });
+      a.ok(e3.ok && /Drop-off taken off/.test(e3.action.words), e3.action && e3.action.words);
+    });
+  });
+
+  s.test("Call ahead on an event before its night: its named driver, its own bookings, Drop-off (w2.216.0)", async (a) => {
+    const { env, db, sp } = await fresh();
+    await atTime("2026-12-30T14:00:00Z", async () => {
+      await post(env, { action: "booking", booking: { ref: "q131-ca1", phone: "07700 900501", date: SP, stopId: "N03", seats: 2, home: true } });
+      await post(env, { action: "booking", booking: { ref: "q131-ca2", phone: "07700 900502", date: SUN, stopId: "N03", seats: 1 } });
+      const live = W.specialList().find((x) => x.key === SP);
+      live.north = "Bro Moses";
+      const named = String(live.north || "");
+      a.ok(named, "the Crossover names a North driver: " + named);
+      const pinOf = async (n) => { const r = await db.prepare("SELECT name FROM drivers WHERE lower(name)=lower(?)").bind(n).first(); return r; };
+      if (!(await pinOf(named))) await db.prepare("INSERT INTO drivers (name, role, route, ord, active) VALUES (?,?,?,5,1)").bind(named, "Driver", "North").run();
+      const r = await post(env, { action: "stoppeople", who: { driver: named, pin: "", route: "North", date: SP } });
+      a.ok(r.ok, JSON.stringify(r));
+      const p = (r.people || {}).N03 || [];
+      a.eq(p.length, 1, "only the event's booking, not Sunday's");
+      a.eq(p[0] && p[0].home, true, "Drop-off carried");
+      const other = await post(env, { action: "stoppeople", who: { driver: "Bro Tunde", pin: "", route: "North", date: SP } });
+      a.eq(other.ok, false, "a driver not named on it is refused");
+    });
+  });
+
   return s;
 }

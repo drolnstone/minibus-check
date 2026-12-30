@@ -207,6 +207,26 @@ await runGrid(ROOT, { days: days.length ? days : Object.keys(DAYS), only: ACTS, 
       const ck = await W.checkTimesFor(env, await W.getStops(env, duty.sunday), "North", h.DRIVERS.North);
       if (ck && ck.depart && drt.indexOf("Depart " + ck.depart) === -1) bad.push("Driver App: Sunday card's departure is not that Sunday's " + ck.depart);
     }
+    /* An event's card opens that event's Stops and bookings, at any time
+       (v1.288.0, Asim 30 Dec 2026, as the Sunday card); a booked stop there
+       gives Call passenger. Not a journey, which keeps its list. */
+    if (d.kind !== "sunday" && d.kind !== "journey" && sp && !offN && c.phase !== "after" &&
+        String(sp.north || "").toLowerCase() === h.DRIVERS.North.toLowerCase() &&
+        await dr.pg.locator("#toSpecial:visible").count()) {
+      await dr.pg.click("#toSpecial").catch(() => {});
+      await dr.pg.waitForTimeout(2500);
+      const on = await dr.pg.evaluate(() => ({ screen: (window.st || {}).screen, list: !!document.querySelector("#spModal.is-on") }));
+      const stt = await dr.text();
+      if (on.screen !== "stops" || on.list) bad.push("Driver App: event card opened " + (on.list ? "the list" : on.screen) + ", not its Stops and bookings");
+      else if (stt.indexOf(sp.name) === -1) bad.push("Driver App: event card's Stops does not name " + sp.name);
+      const row = dr.pg.locator("[data-callopen]").first();
+      if (c.phase === "open" && await row.count()) {
+        await row.click().catch(() => {});
+        await dr.pg.waitForTimeout(2500);
+        const ah = await dr.pg.evaluate(() => (document.getElementById("aheadModal") || {}).textContent || "");
+        if (!/Call passenger/.test(ah)) bad.push("Driver App: event's booked stop gives no Call passenger: " + ah.replace(/\s+/g, " ").slice(0, 120));
+      }
+    }
     if (bad.length && process.env.SCREENS_DEBUG) console.log(drt.slice(0, 1500), "\nBROWSER NOW", await dr.pg.evaluate(() => new Date().toString()));
     await dr.ctx.close();
   } catch (e) {
