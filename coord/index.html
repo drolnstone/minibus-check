@@ -8,7 +8,7 @@
 <meta name="apple-mobile-web-app-title" content="Coordinator App">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
-<!-- BUILD v1.286.0 · THE COORDINATOR'S APP.
+<!-- BUILD v1.287.0 · THE COORDINATOR'S APP.
 
      What the coordinator used to open the spreadsheet for, on his phone: the
      rota, rota requests, bookings, defects, each bus's dates and records (from
@@ -367,7 +367,12 @@ h3{font-family:"Barlow Condensed",sans-serif;font-weight:700;font-size:15px;lett
 .stack .peek:active{background:var(--press)}
 .stack .peek .sun-date{font-size:16px}
 .sun:active{background:var(--press)}
-.sun-head{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:4px}
+/* One line, Open › always top right (v1.287.0, UI check 30 Dec 2026): on
+   the Special service list it dropped under the date. */
+.sun-head{display:flex;align-items:center;gap:6px;flex-wrap:nowrap;margin-bottom:4px}
+.sun-head .sun-date{flex:1 0 auto}
+.sun-head .tag{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sun-head .sun-cue{flex:none}
 /* On the first screen only: the card is the way into the Rota, and says so. */
 .sun-cue{font-family:"IBM Plex Sans",system-ui,sans-serif;font-weight:700;font-size:13px;letter-spacing:.01em;
   text-transform:none;color:var(--muted);white-space:nowrap}
@@ -923,7 +928,7 @@ button,.btn,a{-webkit-tap-highlight-color:transparent}
 
 /* Bump with APP_VERSION in index.html, CACHE in sw.js and the passenger
    page's two. One number for every page in the release. */
-var PAGE_VERSION = "v1.286.0";
+var PAGE_VERSION = "v1.287.0";
 
 var CFG = window.CONFIG || {};
 var LIVE = String(CFG.liveEndpoint || "").replace(/\/+$/, "");
@@ -1926,7 +1931,9 @@ function paintHome(){
   /* No words beside Rota (Asim, 20 Nov 2026): "next Sun" read as this Sunday. */
   h += '<ul class="menu">' +
        item("rota", "Rota", "") +
-       item("bookings/" + bk, "Bookings", booked + " booked" + (bk !== D.today ? " for " + shortDay(bk) : ""), "") +
+       /* Always names its day (v1.287.0, UI check 30 Dec 2026): under a
+          special's card "0 booked" read as that day's count. */
+       item("bookings/" + bk, "Bookings", booked + " booked \u00B7 " + shortDay(bk), "") +
        (D && D.buses && D.buses.length ? '<li><button type="button" data-do="recordpick"><span class="t">Record something</span><span class="go">›</span></button></li>' : '') +
        item("runs", "Run record", "") +
        item("special", "Special service", nightOut().length ? nightOut().join(", ") + " on the road" : (D.specials || []).length ? (D.specials.length === 1 ? D.specials[0].name : D.specials.length + " coming") : "", "") +
@@ -2816,7 +2823,7 @@ function paintBookings(key){
         (bus.seats ? '<span class="seats'+(bus.booked > bus.seats && !splitCovers(key, rt.route) ? ' over' : '')+'">'+bus.booked+' of '+bus.seats+' booked</span>' : '') +
         (rt.ended ? ' <span class="tag">Run over</span>' : '') +
         /* Bus home too? (v1.250.0): seats wanting the bus home, a special service only. */
-        (typeof rt.home === "number" ? ' <span class="seats">'+rt.home+' drop-off</span>' : '');
+        (typeof rt.home === "number" ? ' <span class="seats">'+rt.home+(b.journey ? ' return' : ' drop-off')+'</span>' : '');
     var booked = rt.stops.filter(function(s){ return s.bookings.length; });
     var empty = rt.stops.length - booked.length, every = !!BOOK_ALL[rt.route];
     /* Two trips today (v1.243.0, Asim, 27 Dec 2026): the stops under Trip 1
@@ -2851,7 +2858,7 @@ function paintBookings(key){
         h += '<div class="bk"><span class="who"><span class="n">'+esc(seatWords(k.seats))+'</span>' +
              (k.phone ? '<a href="tel:'+esc(k.phone)+'">'+esc(phoneWords(k.phone))+'</a>' : '<span>no number</span>') +
              (k.coord ? '<span class="tag info">'+esc(bookedBy(k.note))+'</span>' : '') +
-             (k.home === true ? '<span class="tag">Drop-off</span>' : '') +
+             (k.home === true ? '<span class="tag">'+(b.journey ? 'Return' : 'Drop-off')+'</span>' : '') +
              (moved ? '<small class="moved">Booked when '+esc(s.id)+' was '+esc(k.stop)+'</small>' : '') + '</span>' +
              (b.mayAct ? bkActs(k, !s.passed && !rt.ended && !rt.off) : '') + '</div>';
       });
@@ -2915,6 +2922,24 @@ function cancelBooking(id){
 /* EDIT A BOOKING, from v1.152.0: the same stop and seats a passenger
    chooses, filled in as they stand. Saved on the same row, so nobody sees a
    cancel and a new booking. The number stays: it is whose seat it is. */
+/* Drop-off too? / Return too? (v1.287.0, UI check 30 Dec 2026): the words
+   and the Yes/No buttons Church Bus uses, in Book a seat and Edit booking. */
+function homeAsk(b){ return b && b.journey ? "Return too?" : "Drop-off too?"; }
+function homeField(b, on){
+  var bt = function(v, t){ return '<button type="button" data-v="'+v+'" class="'+(on === v ? 'on' : '')+'">'+t+'</button>'; };
+  return '<div class="field"><label>'+homeAsk(b)+'</label><div class="chips" id="bkHome">'+bt("yes","Yes")+bt("no","No")+'</div></div>';
+}
+function homeWire(onPick){
+  Array.prototype.forEach.call(document.querySelectorAll("#bkHome button"), function(x){
+    x.onclick = function(){
+      Array.prototype.forEach.call(document.querySelectorAll("#bkHome button"), function(y){ y.classList.toggle("on", y === x); });
+      if(!busy) sheetSay("");
+      if(onPick) onPick();
+    };
+  });
+}
+function homePicked(){ var o = document.querySelector("#bkHome button.on"); return o ? o.getAttribute("data-v") === "yes" : null; }
+
 function editBooking(id){
   var k = bookingById(id), b = BOOK.data; if(!k || !b) return;
   var cur = k.stopId || "";
@@ -2926,14 +2951,19 @@ function editBooking(id){
   }).join("");
   if(!opts){ toast(bookShut(b) || "Both runs are over.", true); return; }
   var n = Math.max(1, Math.min(12, Number(k.seats) || 1)), n0 = n;
+  var spOn = ((D && D.specials) || []).some(function(x){ return x.date === BOOK.sunday; });
+  var h0 = k.home === true ? "yes" : k.home === false ? "no" : "";
   openSheet({ eyebrow: shortDay(BOOK.sunday), title: "Edit booking",
     line: k.phone ? phoneWords(k.phone) : "",
     body: '<div class="field"><label for="bkStop">Stop</label><select id="bkStop">'+opts+'</select></div>' +
           '<div class="field"><label>Seats</label><div class="stepper"><button type="button" id="bkLess" aria-label="One fewer">−</button>' +
-          '<output id="bkN">'+n+'</output><button type="button" id="bkMore" aria-label="One more">+</button></div></div>',
+          '<output id="bkN">'+n+'</output><button type="button" id="bkMore" aria-label="One more">+</button></div></div>' +
+          (spOn ? homeField(b, h0) : ''),
     go: "Save",
     onGo: function(){
-      act({ kind:"booking", op:"edit", bookingId:id, stopId:$("bkStop").value, seats:n }, function(out){
+      var e = { kind:"booking", op:"edit", bookingId:id, stopId:$("bkStop").value, seats:n };
+      if(spOn && homePicked() !== null) e.home = homePicked();
+      act(e, function(out){
         var f = out.seatsNow;
         if(f && f.seats && f.booked > f.seats) setTimeout(function(){ toast(f.route + " is over by " + (f.booked - f.seats) + ".", true); }, 3800);
       });
@@ -2941,8 +2971,10 @@ function editBooking(id){
   var go = $("sheetGo");
   var sync = function(){
     $("bkN").textContent = n;
-    go.disabled = n === n0 && $("bkStop").value === cur;
+    var hp = spOn ? homePicked() : null;
+    go.disabled = n === n0 && $("bkStop").value === cur && (hp === null || (hp ? "yes" : "no") === h0);
   };
+  if(spOn) homeWire(sync);
   $("bkStop").onchange = sync;
   $("bkLess").onclick = function(){ if(n > 1){ n--; sync(); } };
   $("bkMore").onclick = function(){ if(n < 12){ n++; sync(); } };
@@ -2983,12 +3015,12 @@ function bookFor(key){
           '<div class="field"><label>Seats</label><div class="stepper"><button type="button" id="bkLess" aria-label="One fewer">−</button>' +
           '<output id="bkN">1</output><button type="button" id="bkMore" aria-label="One more">+</button></div></div>' +
           '<div class="field"><label for="bkPhone">Their number</label><input id="bkPhone" type="tel" inputmode="tel" autocomplete="off" placeholder="e.g. 07700 900123"></div>' +
-          (spOn ? '<div class="field"><label for="bkHome">Bus home too?</label><select id="bkHome"><option value="">Choose</option><option value="yes">Yes</option><option value="no">No</option></select></div>' : ''),
+          (spOn ? homeField(b, "") : ''),
     go: "Book",
     onGo: function(){
       var stop = $("bkStop").value, phone = String($("bkPhone").value || "").trim();
       var a = { kind:"booking", op:"add", sunday:key, stopId:stop, seats:n, phone:phone };
-      if(spOn){ if(!$("bkHome").value){ sheetSay("Bus home too?", true); return; } a.home = $("bkHome").value === "yes"; }
+      if(spOn){ if(homePicked() === null){ sheetSay(homeAsk(b), true); return; } a.home = homePicked(); }
       act(a, function(out){
         var f = out.seatsNow;
         if(f && f.seats && f.booked > f.seats) setTimeout(function(){ toast(f.route + " is over by " + (f.booked - f.seats) + ".", true); }, 3800);
@@ -2998,6 +3030,7 @@ function bookFor(key){
     $("bkN").textContent = n;
     $("sheetGo").textContent = "Book " + seatWords(n);
   };
+  if(spOn) homeWire();
   $("bkLess").onclick = function(){ if(n > 1){ n--; label(); } };
   $("bkMore").onclick = function(){ if(n < 12){ n++; label(); } };
   label();
@@ -3570,9 +3603,8 @@ function editDriver(name){
           (x && x.noContact ? '' :
           '<div class="field"><label for="drEmail">Email</label><input id="drEmail" type="email" autocomplete="off" maxlength="100" placeholder="e.g. john.smith@gmail.com" value="' + esc(v.email) + '"></div>' +
           '<div class="field"><label for="drPhone">Phone</label><input id="drPhone" type="tel" inputmode="tel" autocomplete="off" maxlength="20" placeholder="e.g. 07700 900123" value="' + esc(v.phone) + '"></div>') +
-          (add ? '<p class="tiny">They start on their default PIN; at their first sign-in they are asked whether to keep it.</p>'
-               : '<p class="tiny" style="margin:14px 0 4px">Reset PIN sets it back to their default PIN; at their next sign-in they are asked whether to keep it.</p>' +
-                 '<button class="btn btn-ghost btn-wide" type="button" id="drPinReset">Reset PIN</button>'),
+          /* No lines explaining the PIN (v1.287.0, UI check 30 Dec 2026). */
+          (add ? '' : '<button class="btn btn-ghost btn-wide" type="button" id="drPinReset" style="margin-top:14px">Reset PIN</button>'),
     go: add ? "Add" : "Save",
     onGo: function(){
       var nm = add ? String($("drName").value || "").replace(/\s+/g, " ").trim() : x.name;
@@ -3594,8 +3626,9 @@ function editDriver(name){
     } });
   if($("drPinReset")) $("drPinReset").onclick = function(){
     if(busy) return;
-    if(!confirm("Reset " + x.name + "'s PIN to their default PIN?")) return;
-    act({ kind: "pin", name: x.name });
+    /* The app's own sheet, not the phone's box (v1.287.0, UI check 30 Dec 2026). */
+    openSheet({ eyebrow: x.name, title: "Reset " + x.name + "'s PIN to their default PIN?", go: "Reset PIN",
+      onGo: function(){ act({ kind: "pin", name: x.name }); } });
   };
   [["drRole", "role"], ["drActive", "active"]].forEach(function(f){
     Array.prototype.forEach.call(document.querySelectorAll("#" + f[0] + " button"), function(b){
@@ -5253,7 +5286,7 @@ function paintLink(){
 }
 function shareLink(){
   try {
-    navigator.share({ title: "The Church bus", text: "Book your seat on the Church bus:", url: busLink() }).catch(function(){});
+    navigator.share({ title: "Church Bus", text: "Book your seat on Church Bus:", url: busLink() }).catch(function(){});
   } catch(e){}
 }
 function copyLink(){

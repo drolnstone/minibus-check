@@ -19,7 +19,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="Church Bus">
-<!-- BUILD v1.286.0 · keep in step with CACHE in sw.js and APP_VERSION in the
+<!-- BUILD v1.287.0 · keep in step with CACHE in sw.js and APP_VERSION in the
      driver app. Up here so a raw fetch of this file answers "which copy is
      live?" without running a line of it. -->
 <title>Church Bus · RCCG Dominion Assembly Liverpool</title>
@@ -830,7 +830,7 @@ button,.btn,a{-webkit-tap-highlight-color:transparent}
    Bump alongside CACHE in sw.js and APP_VERSION in the driver app. All three
    are one number. It is also in a comment in the head of this file, so it can
    be read from the raw source without running anything. */
-var PAGE_VERSION = "v1.286.0";
+var PAGE_VERSION = "v1.287.0";
 
 /* THE OTHER TWO NUMBERS, so all three read at one glance and nobody has to
    open the spreadsheet to find the third.
@@ -1532,9 +1532,13 @@ function liveFetch(){
       if(liveAgain){ liveAgain=false; liveFetch(); }
       if(asked!==liveAsk()) return;
       if(!out || out.ok!==true) return;
+      var offWas = !!(live && live.live===false && live.why==="cancelled");
       live=out;
       liveAt=Date.now();
       paintLive();
+      /* The route line under the tab is said once (v1.287.0): redraw it
+         when the "No bus to" card comes or goes. */
+      if(offWas !== !!(live.live===false && live.why==="cancelled")) paint();
       /* No longer stops itself (v1.201.0, Asim 6 Dec 2026: a booking he
          cancelled for a passenger did not show on an open page, because the
          page had stopped asking once it had nothing left to follow). It
@@ -1554,11 +1558,13 @@ function paintWhen(){
      (v1.273.0). */
   var sun=SUNDAYS.slice();
   if(sun.indexOf(SUNDAYKEY)<0) sun.push(SUNDAYKEY);
-  var opts=sun.map(function(k){ return [k, prettyDate(k)+(SUNDAYSOFF.indexOf(k)!==-1 ? " \u00B7 Called off" : "")]; }).concat((SPECIAL||[]).map(function(x){
+  /* Date first, one style (v1.287.0, UI check 30 Dec 2026): on a phone the
+     line ran out before the date of "Festival of Life · Sat 9 Jan". */
+  var opts=sun.map(function(k){ return [k, shortDate(k)+(SUNDAYSOFF.indexOf(k)!==-1 ? " \u00B7 Called off" : "")]; }).concat((SPECIAL||[]).map(function(x){
     /* Called off (v1.280.0): said in the list too. */
-    return [x.date, x.name+" \u00B7 "+shortDate(x.date)+(x.off ? " \u00B7 Called off" : "")]; }))
+    return [x.date, shortDate(x.date)+" \u00B7 "+x.name+(x.off ? " \u00B7 Called off" : "")]; }))
     .sort(function(a,b){ return a[0]<b[0] ? -1 : a[0]>b[0] ? 1 : 0; });
-  if(opts.length<2){ w.textContent=prettyDate(DATE); return; }
+  if(opts.length<2){ w.textContent=shortDate(DATE); return; }
   w.innerHTML='<select class="when-pick" id="whenPick" aria-label="Which service">'+
     opts.map(function(o){ return '<option value="'+esc(o[0])+'"'+(o[0]===DATE?' selected':'')+'>'+esc(o[1])+'</option>'; }).join("")+
     '</select>';
@@ -2344,8 +2350,8 @@ function paintLive(){
         '<div class="live live-off">'+
           '<p class="live-eyebrow">Not running</p>'+
           '<h2>No bus to '+esc(live.stop||"your stop")+' today</h2>'+
-          '<p class="live-sub">The '+esc(live.route||"")+' bus is not running '+
-            esc(dayOffWords())+'.</p>'+
+          /* Said once (v1.287.0, UI check 30 Dec 2026): the route line under
+             the tabs is left off while this card says it. */
           callButton()+
         '</div>';
       paintStopTimes();
@@ -2922,11 +2928,15 @@ function paint(){
      to press, which is a worse morning than the one this is trying to fix. */
   var off = routeOff(route);
 
-  if(off){
+  /* Said once (v1.287.0, UI check 30 Dec 2026): not again under the tab when
+     the card above already says this route is off, and no "No seats can be
+     booked." once bookings have closed anyway. */
+  var offCard = !!(live && live.live===false && live.why==="cancelled" && String(live.route||"")===String(route));
+  if(off && !offCard){
     /* A journey has no route to name (v1.279.0): the journey is called off. */
     var jName = JOURNEY ? String(((SPECIAL||[]).filter(function(x){ return x.date===DATE; })[0]||{}).name||"") : "";
     html+='<p class="summary summary-off"><b>'+(JOURNEY && jName ? esc(jName)+' is called off.' :
-          esc(route)+' Liverpool is not running '+esc(dayOffWords())+'.')+'</b> No seats can be booked.</p>'+
+          esc(route)+' Liverpool is not running '+esc(dayOffWords())+'.')+'</b>'+(CLOSED ? '' : ' No seats can be booked.')+'</p>'+
           '<p class="summary">'+callButton()+'</p>';
   }
 
@@ -3018,6 +3028,9 @@ function paint(){
 
   var arr=ARRIVALS.filter(function(s){ return !s.route || s.route===route; });
   if(!arr.length) arr=ARRIVALS;
+  /* A journey goes from Church to the event (v1.287.0, UI check 30 Dec
+     2026): no "Arriving at Church", whose time was the service's end. */
+  if(JOURNEY) arr=[];
   function paintChurch(s, time){
     /* Church's live time too, once the bus has left (v1.227.0). */
     var ah = !time ? churchLive(s) : "";

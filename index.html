@@ -713,10 +713,16 @@ p.lede{color:var(--muted);margin:0 0 18px;font-size:15px}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 
 /* ---------- rolling driving rota ---------- */
-.dash-back{flex:none;min-height:44px;padding:0 12px;border:1px solid var(--dash-dim);border-radius:12px;
-  background:transparent;color:var(--dash-ink);font-family:"Barlow Condensed",sans-serif;font-weight:700;
-  font-size:16px;letter-spacing:.01em;text-transform:none}
+.dash-back{flex:none;height:40px;max-width:40%;padding:0 10px 0 4px;margin-left:-4px;border-radius:12px;
+  border:1px solid rgba(255,255,255,.35);background:transparent;color:var(--dash-ink);
+  display:flex;align-items:center;gap:2px;justify-content:center}
+.dash-back svg{width:20px;height:20px;flex:none}
+.dash-back span{font-family:"IBM Plex Sans",system-ui,sans-serif;font-weight:700;font-size:14px;letter-spacing:.01em;
+  text-transform:none;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .dash-back[hidden]{display:none}
+/* With Back on the bar the plate gives way, as the Coordinator App's bar
+   has no plate beside its Back. */
+.dash.has-back .plate,.dash.has-back .lamps{display:none}
 .dash-back:active{transform:scale(.98)}
 #s-stops .rota-top,#s-rota .rota-top{display:none}
 .rota-top{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;margin-bottom:14px}
@@ -731,7 +737,9 @@ p.lede{color:var(--muted);margin:0 0 18px;font-size:15px}
 .rota-main{min-width:0}
 .rota-actions{display:flex;gap:7px;margin-top:9px}
 .rota-edit{min-height:40px;padding:0 11px;border:1px solid var(--hair);border-radius:12px;background:var(--card);font-family:"IBM Plex Sans",system-ui,sans-serif;font-weight:700;font-size:14px;letter-spacing:.01em;text-transform:none}
-.rota-current{font-family:"IBM Plex Sans",system-ui,sans-serif;font-size:13px;font-weight:700;letter-spacing:.01em;text-transform:none;color:var(--on-accent);background:var(--steel);border-radius:6px;padding:3px 7px;white-space:nowrap}
+.rota-current{font-family:"IBM Plex Sans",system-ui,sans-serif;font-size:13px;font-weight:700;letter-spacing:.01em;text-transform:none;color:var(--on-accent);background:var(--steel);border-radius:6px;padding:3px 7px;display:inline-block;max-width:100%;box-sizing:border-box;white-space:normal;line-height:1.25}
+/* Inside its date column (v1.287.0, UI check 30 Dec 2026): "This Sunday"
+   ran over the driver box; it wraps instead. */
 .rota-controls{display:flex;gap:8px;margin:12px 0;flex-wrap:wrap}
 .rota-controls .btn{min-height:46px;font-size:16px}
 .rota-request{border:1px solid var(--warn);background:var(--warn-bg);border-radius:var(--r);padding:12px;margin-top:9px}.rota-request b{color:var(--warn)}
@@ -1189,17 +1197,23 @@ button,.btn,a{-webkit-tap-highlight-color:transparent}
 
 <header class="dash" id="dash">
   <div class="dash-top">
+    <!-- Back on the bar (v1.211.0, Asim, 13 Dec 2026). From v1.287.0 (UI
+         check, Asim 30 Dec 2026) on the left with the chevron, naming where it
+         goes, exactly as the Coordinator App has it, and on every screen whose
+         way out is a Back: Stops, Driving rota, Bus used, Vehicle check,
+         Change PIN, Waiting to send. The check's own steps keep Back at the
+         foot, beside Next. -->
+    <button class="dash-back" id="dashBack" type="button" aria-label="Back" hidden>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg><span id="dashBackT">Home</span>
+    </button>
     <span class="plate blank" id="plate">Fleet</span>
     <span class="dash-id">
       <b id="dashTitle">Vehicle check</b>
-      <span id="dashSub">Choose a vehicle to begin</span>
+      <span id="dashSub"></span>
     </span>
     <span class="lamps">
       <i class="lamp" id="lampA"></i><i class="lamp" id="lampB"></i><i class="lamp" id="lampC"></i>
     </span>
-    <!-- Back on the bar for Stops and bookings and the Driving rota
-         (v1.211.0, Asim, 13 Dec 2026), as the Coordinator App has it. -->
-    <button class="dash-back" id="dashBack" type="button" hidden></button>
   </div>
   <div class="bar"><i id="bar"></i></div>
   <div class="dash-alert">Do not run<small id="alertText"></small><a class="dash-call" id="dashCall" href="#">Call</a></div>
@@ -1955,7 +1969,7 @@ var QKEY = "fleet.queue.v1";
    whoever is debugging off after the wrong thing entirely. If these three
    ever disagree again, the highest one is the truth and the others were
    forgotten. */
-var APP_VERSION = "v1.286.0";
+var APP_VERSION = "v1.287.0";
 /* How often an open screen asks the live server again (v1.201.0, Asim
    6 Dec 2026: every app as live as it can be). */
 var POLL_LIVE_MS = 5000;
@@ -3426,7 +3440,9 @@ function paintDash(){
           : st.screen==="pending" ? "Waiting to send"
           : st.screen==="used"    ? "Bus used"
           : appName();
-    sub = st.screen==="vehicle" ? "Choose a vehicle to begin" : (who || churchName());
+    /* Not "Choose a vehicle to begin" (v1.287.0, UI check 30 Dec 2026): the
+       screen asks it once, as every other screen's bar names the driver. */
+    sub = who || churchName();
   }
   else if(st.screen==="stage"||st.screen==="review"){ title=t.done+" of "+TOTAL+" checked"; sub=st.veh.name; }
   /* Not the registration again: the plate beside it already says it. */
@@ -3436,6 +3452,7 @@ function paintDash(){
   else if(t.adv>0) sub=t.adv+" advisory"+(t.adv>1?" notes":" note");
   $("dashTitle").textContent=title;
   $("dashSub").textContent=sub;
+  dashBackSync();
 
   /* The number belongs on the button you press, not in the sentence as well.
      Saying it twice made the banner longer and no clearer. */
@@ -3688,7 +3705,7 @@ function btn(label,cls,fn,dis,why,line){
       if(line){ checkRefuse(line, why); return; }
       /* The caption under the footer already says what is missing. Say it out
          loud too, and point at the thing, rather than sitting there dead. */
-      toast(c.textContent || "Something is still needed.", true);
+      toast(c.textContent || (typeof why==="string" ? why : "Something is still needed."), true);
       if(typeof why==="function") why();
     });
     f.appendChild(b); return b;
@@ -3781,12 +3798,13 @@ function btn(label,cls,fn,dis,why,line){
     lastReady = ready;
     return;
   }
+  /* Back is on the bar for these (v1.287.0, UI check 30 Dec 2026). */
   if(st.screen==="pin"){
-    btn("Back","btn-ghost",function(){ show("hub"); });
+    $("footbar").classList.add("is-gone");
+    document.body.classList.add("no-foot");
     return;
   }
   if(st.screen==="used"){
-    btn("Back","btn-ghost",function(){ if(!USED.busy) show("hub"); });
     btn(USED.busy ? "Sending…" : "Save","btn-main",usedSend);
     return;
   }
@@ -3803,7 +3821,6 @@ function btn(label,cls,fn,dis,why,line){
     return;
   }
   if(st.screen==="vehicle"){
-    btn("Back","btn-ghost",function(){ show("hub"); });
     var goVeh = btn("Continue","btn-main",function(){
       /* Asked here rather than on the tap: choosing a card is browsing, and
          Continue is the moment he commits this bus to a walkaround. */
@@ -3820,9 +3837,8 @@ function btn(label,cls,fn,dis,why,line){
         return;
       }
       renderPrep(); show("prep");
-    }, !st.veh);
+    }, !st.veh, "Choose a vehicle.");
     goVeh.id="goOn";
-    if(!st.veh) c.textContent="Choose a vehicle";
     /* On the id, not on whether one is chosen, so swapping from one bus to
        the other answers too. With two buses that is half the taps made on
        this screen. */
@@ -3923,7 +3939,8 @@ function btn(label,cls,fn,dis,why,line){
     return;
   }
   if(st.screen==="pending"){
-    btn("Home","btn-main",function(){ goHome(); });
+    $("footbar").classList.add("is-gone");
+    document.body.classList.add("no-foot");
     return;
   }
   /* Stops and bookings, and the rota, had no case here at all, so the bar sat
@@ -3976,8 +3993,11 @@ function btn(label,cls,fn,dis,why,line){
     document.body.classList.add("no-foot");
     return;
   }
+  /* One way out, Home on the bar (v1.287.0, UI check 30 Dec 2026): no Done
+     down here as well. */
   if(st.screen==="rota"){
-    btn("Done","btn-main",function(){ show("hub"); });
+    $("footbar").classList.add("is-gone");
+    document.body.classList.add("no-foot");
     return;
   }
 }
@@ -6916,7 +6936,9 @@ function myCheckHtml(){
 }
 function dayShort(key){
   var d = rotaDateFromKey(key);
-  return ["Sunday","Monday","Tuesday","Wednesday","Thursday","Friday","Saturday"][d.getDay()]+" "+
+  /* Short day with the short month (v1.287.0, UI check 30 Dec 2026), as
+     "Sat 9 Jan" on the button under it: not "Sunday 10 Jan". */
+  return ["Sun","Mon","Tue","Wed","Thu","Fri","Sat"][d.getDay()]+" "+
          d.getDate()+" "+["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"][d.getMonth()];
 }
 /* HAND OVER, asked from the duty card (v1.145.0, Asim, 2 Nov 2026): the
@@ -9130,14 +9152,21 @@ function stopsBackSay(){
 
 /* The bar's Back says and does what the screen's own (now hidden) Back does. */
 function dashBackSrc(){
-  return st.screen==="stops" ? $("stopsBack") : st.screen==="rota" ? $("rotaBack") : null;
+  if(st.screen==="stops") return { t: String($("stopsBack").textContent||"").replace(/^\u2039\s*/,""), go: stopsClose };
+  if(st.screen==="rota") return { t: "Home", go: function(){ show("hub"); } };
+  if(st.screen==="used") return { t: "Home", go: function(){ if(!USED.busy) show("hub"); } };
+  if(st.screen==="vehicle" || st.screen==="pin") return { t: "Home", go: function(){ show("hub"); } };
+  if(st.screen==="pending") return { t: "Home", go: function(){ goHome(); } };
+  return null;
 }
 function dashBackSync(){
   var b=$("dashBack"), src=dashBackSrc();
   if(!b) return;
-  if(!src){ b.hidden=true; return; }
-  b.textContent=src.textContent;
+  if(!src){ b.hidden=true; $("dash").classList.remove("has-back"); return; }
+  $("dashBackT").textContent=src.t;
+  b.setAttribute("aria-label","Back to "+src.t);
   b.hidden=false;
+  $("dash").classList.add("has-back");
 }
 function stopsClose(){
   rotaStopsOpen=false;
@@ -10656,7 +10685,7 @@ function pickPaint(s){
             '<div class="pick-btns">';
     calls.forEach(function(p){
       h += '<button class="btn btn-ghost pick-call" type="button" data-pickcall="'+esc(pickPhoneHref(p.phone))+'">'+
-             'Call passenger<small>'+esc(p.phone)+(p.seats>1 ? ' · '+p.seats+' seats' : '')+'</small></button>';
+             'Call passenger<small>'+esc(p.phone)+(p.seats>1 ? ' · '+p.seats+' people' : '')+'</small></button>';
     });
     h += '<button class="btn btn-tap" type="button" data-pick="pickup">Picked up</button>'+
          '<button class="btn btn-ghost" type="button" data-pick="empty">Nobody here</button>'+
@@ -10766,7 +10795,7 @@ function aheadPaint(){
   else if(!list.length) h += '<p class="pick-n">No number</p>';
   list.forEach(function(p){
     h += '<button class="btn btn-ghost pick-call" type="button" data-aheadcall="'+esc(pickPhoneHref(p.phone))+'">'+
-           'Call passenger<small>'+esc(p.phone)+(p.seats>1 ? ' · '+p.seats+' seats' : '')+'</small></button>';
+           'Call passenger<small>'+esc(p.phone)+(p.seats>1 ? ' · '+p.seats+' people' : '')+'</small></button>';
   });
   h += '<button class="btn btn-ghost" type="button" id="aheadShut">Close</button></div>';
   var box = $("aheadModal");
@@ -10937,7 +10966,7 @@ function spPaint(sp){
       x.people.forEach(function(p){
         if(!p.phone) return;
         h += '<button class="btn btn-ghost pick-call" type="button" data-spcall="'+esc(pickPhoneHref(p.phone))+'">Call passenger<small>'+
-             esc(p.phone)+(p.seats>1 ? ' \u00B7 '+p.seats+' seats' : '')+(p.home ? (spList.journey ? ' \u00B7 Return' : ' \u00B7 Drop-off') : '')+'</small></button>';
+             esc(p.phone)+(p.seats>1 ? ' \u00B7 '+p.seats+' people' : '')+(p.home ? (spList.journey ? ' \u00B7 Return' : ' \u00B7 Drop-off') : '')+'</small></button>';
       });
     });
     if(!spList.journey) h += '<p class="pick-n" style="margin-top:14px"><b>'+esc(spList.church||"")+'  Church</b></p>';
@@ -11889,7 +11918,7 @@ $("toCheck").addEventListener("click",function(){
   try{ rotaCountsFetch(function(){ if(st.screen==="vehicle") renderVehicles(); }); }catch(e){}
 });
 $("stopsBack").addEventListener("click",stopsClose);
-$("dashBack").addEventListener("click",function(){ var src=dashBackSrc(); if(src) src.click(); });
+$("dashBack").addEventListener("click",function(){ var src=dashBackSrc(); if(src) src.go(); });
 
 
 /* Back to top. The rota carries two years of Sundays, so scrolling out of it

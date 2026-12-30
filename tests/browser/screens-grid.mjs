@@ -132,7 +132,7 @@ await runGrid(ROOT, { days: days.length ? days : Object.keys(DAYS), only: ACTS, 
     const cbt = await cb.text();
     if (cb.errs.length) bad.push("Church Bus script error: " + cb.errs[0].slice(0, 120));
     if (MACHINE.test(cbt)) bad.push("Church Bus shows machine words: " + (cbt.match(MACHINE) || [])[0]);
-    if (bus.date === d.key && d.kind !== "journey" && /North Liverpool is not running/.test(cbt) !== offN) {
+    if (bus.date === d.key && d.kind !== "journey" && /North Liverpool is not running|No bus to /.test(cbt) !== offN) {
       bad.push("Church Bus: North " + (offN ? "off but shown running" : "running but shown off"));
     }
     /* A journey: Bus 1 off moves P1 to Bus 2 (Asim, 28 Dec 2026), and the page names it. */
@@ -184,7 +184,7 @@ await runGrid(ROOT, { days: days.length ? days : Object.keys(DAYS), only: ACTS, 
     const ckWant = hisDuty && !duty.off ? await W.checkTimesFor(env, await W.getStops(env, duty.sunday), "North", h.DRIVERS.North) : null;
     const wantStop = hisDuty && !duty.off && duty.sunday === W.londonKey(new Date()) && stopped;
     const settled = (t) => /What are you doing\?/.test(t) &&
-      /(Today|Sunday \d+ \w+) · North\n/.test(t) === !!hisDuty &&
+      /(Today|Sun \d+ \w+) · North\n/.test(t) === !!hisDuty &&
       (!hisDuty || !duty.off || /North not running/.test(t)) &&
       (!wantStop || /YS70 PWE stopped/.test(t)) &&
       (!ckWant || !ckWant.depart || t.indexOf("Depart " + ckWant.depart) !== -1);
@@ -197,7 +197,7 @@ await runGrid(ROOT, { days: days.length ? days : Object.keys(DAYS), only: ACTS, 
     if (dr.errs.length) bad.push("Driver App script error: " + dr.errs[0].slice(0, 120));
     if (MACHINE.test(drt)) bad.push("Driver App shows machine words: " + (drt.match(MACHINE) || [])[0]);
     if (!/What are you doing\?/.test(drt)) bad.push("Driver App: not signed in");
-    const sundayCard = /(Today|Sunday \d+ \w+) · North\n/.test(drt);
+    const sundayCard = /(Today|Sun \d+ \w+) · North\n/.test(drt);
     const hisSunday = duty && duty.ok && duty.route === "North";
     if (sundayCard !== !!hisSunday) bad.push("Driver App: Sunday card " + (sundayCard ? "shown" : "missing") + ", server " + (hisSunday ? "his" : "not his"));
     if (hisSunday && duty.off && !/North not running/.test(drt)) bad.push("Driver App: North off, card does not say so");

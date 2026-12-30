@@ -518,7 +518,7 @@ if (want("P19")) {
   const kept = await me.pg.evaluate(() => { try { return JSON.parse(sessionStorage.getItem("mb_view")).v; } catch (e) { return ""; } });
   await me.shot("P19-crossover-chosen");
   check("P19", "a special service: the date line offers it beside the Sunday, and choosing it loads that date",
-        opts.length === 2 && opts.some((o) => /^Crossover · Thu 31 Dec$/.test(o)) && vals.join() === vals.slice().sort().join() &&
+        opts.length === 2 && opts.some((o) => /^Thu 31 Dec · Crossover$/.test(o)) && vals.join() === vals.slice().sort().join() &&
         asked && chosen === SP.date && kept === SP.date && !me.errs.length,
         JSON.stringify({ opts, vals, asked, chosen, kept, errs: me.errs }));
   await me.ctx.close();

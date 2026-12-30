@@ -1,10 +1,32 @@
 MINIBUS
 =======
-  pages v1.286.0 · server w2.214.0 · sheet v1.172.0
+  pages v1.287.0 · server w2.215.0 · sheet v1.172.0
 
-YOU ARE ON   pages v1.285.0 · server w2.213.0 · sheet v1.172.0
+YOU ARE ON   pages v1.286.0 · server w2.214.0 · sheet v1.172.0
 MERGING      takes you to the line above. Nothing to run by hand.
 
+WHAT CHANGES (30 Dec 2026, three apps alike check, Asim: "All")
+  1. Coordinator App Book a seat and Edit booking ask "Drop-off too?"
+     ("Return too?" on a journey) with Yes / No buttons, as Church Bus
+     does; Edit booking can change it alone. Journey tags say Return.
+  2. Church Bus says a route is off once: the "No bus to" card, or the
+     line under the tab, not both; no "No seats can be booked." once
+     bookings have closed.
+  3. Church Bus on a journey: no "Arriving at Church" line.
+  4. Driver App Back sits on the bar at the left with the chevron and
+     names where it goes, as in the Coordinator App: Stops, Driving rota
+     (no Done below), Bus used, Vehicle check, Change PIN, Waiting to
+     send. The check's own steps keep Back beside Next.
+  5. Coordinator App first screen: Bookings names its day.
+  6. Vehicle check asks "Which one today?" only; the bar names the driver.
+  7. Driving rota "This Sunday" badge stays in its column.
+  8. Church Bus date list: date first, short ("Sat 9 Jan · Festival of Life").
+  9. Driver App Sunday card "Sun 10 Jan", like the button under it.
+  10. Driver App "2 people" beside a number; Coordinator card "Open ›"
+      stays top right; Reset PIN asks in the app's own sheet, and the PIN
+      explanation lines are gone; share reads "Church Bus".
+
+PREVIOUSLY
 WHAT CHANGES (30 Dec 2026, audit of PR 1 to 318, Asim: "Do all")
   1. A special event's route with more booked than its bus holds: every
      coordinator is told once, "South: 15 booked, 14 seats", opening the

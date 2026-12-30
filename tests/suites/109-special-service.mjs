@@ -237,6 +237,22 @@ export default async function (root) {
     });
   });
 
+  s.test("Edit booking changes Drop-off alone (w2.215.0, UI check 30 Dec 2026)", async (a) => {
+    await atTime(NOW, async () => {
+      const { env } = await fresh();
+      const made = await act(env, { kind: "booking", op: "add", sunday: SP, stopId: "N05", seats: 2, phone: "07700 900333", home: false });
+      a.ok(made.ok, JSON.stringify(made));
+      const ck = await J(await coord(env, { op: "bookings", sunday: SP }));
+      const bk = ck.routes.find((x) => x.route === "North").stops.find((x) => x.id === "N05").bookings[0];
+      const same = await act(env, { kind: "booking", op: "edit", bookingId: bk.id, stopId: "N05", seats: 2, home: false });
+      a.eq(same.ok, false, "nothing changed is still refused");
+      const ed = await act(env, { kind: "booking", op: "edit", bookingId: bk.id, stopId: "N05", seats: 2, home: true });
+      a.ok(ed.ok, JSON.stringify(ed));
+      const ck2 = await J(await coord(env, { op: "bookings", sunday: SP }));
+      a.eq(ck2.routes.find((x) => x.route === "North").stops.find((x) => x.id === "N05").bookings[0].home, true);
+    });
+  });
+
   s.test("a saved Crossover still at 21:55 moves to 21:25 once; a time changed by hand stands", async (a) => {
     await atTime(NOW, async () => {
       const { env } = await fresh();
