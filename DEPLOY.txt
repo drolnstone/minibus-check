@@ -1,10 +1,28 @@
 MINIBUS
 =======
-  pages v1.283.0 · server w2.210.0 · sheet v1.172.0
+  pages v1.284.0 · server w2.211.0 · sheet v1.172.0
 
-YOU ARE ON   pages v1.283.0 · server w2.209.0 · sheet v1.172.0
+YOU ARE ON   pages v1.283.0 · server w2.210.0 · sheet v1.172.0
 MERGING      takes you to the line above. Nothing to run by hand.
 
+WHAT CHANGES (30 Dec 2026, audit of PRs 314 and 315, Asim: "fix all")
+  1. A push the phone's push service did not answer at all is pushed
+     again each minute, like a busy one. Only busy answers were (the
+     second try's error skipped the list).
+  2. A newer alert on a phone already waiting gets its own 30 minutes of
+     tries. It took the older one's clock and could be given up at once.
+  3. The tries again run after the minute's own lines, for 20 seconds at
+     most; the rest wait a minute. They ran first, so a slow push service
+     held up 07:00 and "Your bus tonight".
+  4. A push gets 10 seconds to answer; then it counts as no answer.
+  5. An event: a phone still owed "Your bus tonight" (booked after the
+     close, or its push failed) gets that line with its time, not "New
+     time at" as well in the same minute.
+  6. Driver App hub: before an event's day, on a day with no check due,
+     the event's button is the highlighted one, not Vehicle check. On the
+     day, Vehicle check leads only when Vehicle check needed is ticked.
+
+PREVIOUSLY
 WHAT CHANGES (30 Dec 2026, audit of PR 313, Asim: "proceed")
   1. A special's "No bus" whose push fails is tried again the next minute.
      It was never sent.

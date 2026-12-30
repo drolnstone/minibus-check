@@ -24,7 +24,7 @@
    which backend served a page without opening anything.
    ========================================================================== */
 
-const SCRIPT_VERSION = "w2.210.0";
+const SCRIPT_VERSION = "w2.211.0";
 
 /* THE SHEET'S OWN VERSION, so both apps can print all three numbers on one
    line and nobody has to open the spreadsheet to find the third.
@@ -7434,8 +7434,8 @@ async function forgetOldNumbers(env) {
 
 async function clockTick(env) {
   try { await cachePut(env, "clock", { at: Date.now() }).run(); } catch (e) {}
-  try { await pushAgain(env); } catch (e) {}
   await sweeps(env);
+  try { await pushAgain(env); } catch (e) {}
   try { await pokeIfWaiting(env); } catch (e) {}
   try { await releaseCoordAlerts(env); } catch (e) {}
   try { await retryTrails(env); } catch (e) {}
@@ -7692,7 +7692,7 @@ async function vapidAuth(env, endpoint, keys) {
    service that answers with a server error, a 429 or not at all is tried
    once more half a second later. At most PUSH_RETRY_MAX of these a minute,
    so a push service that is down for good cannot slow a driver's taps. */
-const PUSH_RETRY_WAIT_MS = 500, PUSH_RETRY_MAX = 10;
+const PUSH_RETRY_WAIT_MS = 500, PUSH_RETRY_MAX = 10, PUSH_WAIT_MS = 10000;
 let pushRetries = { at: 0, n: 0 };
 function pushRetryAllowed() {
   const now = Date.now();
@@ -7722,16 +7722,25 @@ async function pushLater(env, sub, tag) {
     const row = await env.DB.prepare("SELECT last FROM push_subs WHERE id=?").bind(sub.id).first();
     const keep = tag || (old && old.tag && row && row.last === old.tag ? old.tag : "");
     await env.DB.prepare("INSERT OR REPLACE INTO settings (k, v) VALUES (?, ?)")
-      .bind(k, JSON.stringify({ at: Date.now(), first: (old && old.first) || Date.now(), tag: keep })).run();
+      /* A newer line has its own 30 minutes (w2.211.0, audit PRs 314-315):
+         it took the older one's clock, and could be given up in a minute. */
+      .bind(k, JSON.stringify({ at: Date.now(), first: (old && old.first && (old.tag || "") === keep) ? old.first : Date.now(), tag: keep })).run();
     sub._later = true;
   } catch (e) {}
 }
+/* After the minute's own lines, and for 20 seconds at most (w2.211.0,
+   audit PRs 314-315): it ran first, one phone after another, so a slow
+   push service held up 07:00 and "Your bus tonight". What is left waits for
+   the next minute. A push that failed this same minute waits for the next. */
+const PUSH_AGAIN_BUDGET_MS = 20000, PUSH_AGAIN_GAP_MS = 50000;
 async function pushAgain(env) {
   const due = (await env.DB.prepare("SELECT k, v FROM settings WHERE k >= 'pr|' AND k < 'pr|\uffff'").all()).results || [];
   if (!due.length) return 0;
   const keys = await vapidKeys(env);
+  const t0 = Date.now();
   let n = 0;
   for (const x of due) {
+    if (Date.now() - t0 > PUSH_AGAIN_BUDGET_MS) break;
     let it = null; try { it = JSON.parse(x.v); } catch (e) {}
     const id = String(x.k).slice(3);
     const sub = await env.DB.prepare("SELECT * FROM push_subs WHERE id=?").bind(id).first();
@@ -7745,6 +7754,7 @@ async function pushAgain(env) {
     }
     if ((Number(sub.seen) || 0) >= (Number(it.at) || 0)) { await drop(); continue; }
     if (it.tag && sub.last !== it.tag) { await drop(); continue; }
+    if (Date.now() - (Number(it.at) || 0) < PUSH_AGAIN_GAP_MS) continue;
     if (await pushOne(env, sub, keys, it.tag || "", true)) {
       n++;
       await drop();
@@ -7764,13 +7774,19 @@ async function pushOne(env, sub, keys, tag, again) {
         "TTL": String(PUSH_TTL),
         "Content-Length": "0",
         "Urgency": "high"
-      }
+      },
+      /* No answer in 10 seconds is no answer (w2.211.0, audit PRs 314-315):
+         a push service that hangs held up everything after it. */
+      signal: typeof AbortSignal !== "undefined" && AbortSignal.timeout ? AbortSignal.timeout(PUSH_WAIT_MS) : undefined
     });
     let res = null;
     try { res = await send(); } catch (e) { res = null; }
     if ((!res || res.status === 429 || res.status >= 500) && pushRetryAllowed()) {
       await new Promise((r) => setTimeout(r, PUSH_RETRY_WAIT_MS));
-      res = await send();
+      /* Its own catch (w2.211.0, audit PRs 314-315): a second try with no
+         answer threw past the push-again list, so a push service that was
+         not answering at all (the usual outage) was never tried again. */
+      try { res = await send(); } catch (e) { res = null; }
     }
     if (!res) { if (!again && tag !== null) await pushLater(env, sub, tag); throw new Error("no answer"); }
     if (res.status === 429 || res.status >= 500) { if (!again && tag !== null) await pushLater(env, sub, tag); }
@@ -8813,6 +8829,21 @@ async function morningOwed(env, key, route, sub) {
   try {
     if (notLeftFrom(await getStops(env), key, baseRoute(route), Date.now())) return false;
     const tr = await tripState(env, key, baseRoute(route)); return !(tr && tr.started);
+  } catch (e) { return false; }
+}
+
+/* An event's "Your bus tonight" still to reach this phone (w2.211.0): it
+   has gone to others, this phone has not had it, and its window is open, so
+   the next minute's sweep sends it. */
+async function tonightOwed(env, key, route, sub) {
+  const sp = specialFor(key);
+  if (!sp || isJourney(sp)) return false;
+  try {
+    if (!(await env.DB.prepare("SELECT k FROM settings WHERE k=?").bind("sptonight|" + key).first())) return false;
+    if (await wkAt(env, "morn|" + key + "|" + baseRoute(route), sub.id)) return false;
+    const close = specialCloseAt(sp);
+    const from = Math.max(close ? close.getTime() : 0, specialStart(sp).getTime());
+    return Date.now() < spSendUntil(sp, await nightStops(env, sp), from);
   } catch (e) { return false; }
 }
 
@@ -15051,7 +15082,14 @@ async function planRoutes(env, key, raw, rotaRow, told, special) {
         /* Not to a phone the morning line is about to reach in this same
            minute with the new time in it (a route put back on, w2.199.0). */
         const subs = [];
-        for (const sub of await subsAtStop(env, key, id)) if (!(await morningOwed(env, key, route, sub))) subs.push(sub);
+        for (const sub of await subsAtStop(env, key, id)) {
+          if (await morningOwed(env, key, route, sub)) continue;
+          /* An event's too (w2.211.0, audit PRs 314-315): a phone still owed
+             "Your bus tonight" (booked since, or its push failed) gets it,
+             with the new time in it, not "New time at" as well. */
+          if (special && (await tonightOwed(env, key, route, sub))) continue;
+          subs.push(sub);
+        }
         n += await wake(env, subs, "plan|" + key + "|" + id + "|" + now2, { route, stop: s.stop });
       } catch (e) {}
     }
@@ -16199,8 +16237,8 @@ async function contactMail(env, me, msg, names) {
      its box: a line of its own (tagged) still has to arrive. */
   for (const n of names || []) {
     try {
-      const { results } = await env.DB.prepare("SELECT id FROM push_subs WHERE " + DRIVER_SUB_MATCH).bind(n).all();
       const { results: rows } = await env.DB.prepare("SELECT id, endpoint FROM push_subs WHERE " + DRIVER_SUB_MATCH).bind(n).all();
+      const results = rows;
       /* Out of the phone's box as well, as boxAndPush does: emailed, so
          the next thing that phone is woken for is not this too. */
       for (const r of rows || []) {
