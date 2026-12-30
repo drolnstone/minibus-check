@@ -85,5 +85,42 @@ export default async function (root) {
     });
   });
 
+  s.test("First-screen seats kept 30 s, dropped by a booking (w2.216.0, audit of PRs 319-320)", async (a) => {
+    const { env, sp } = await fresh();
+    await atTime("2026-12-29T12:00:00Z", async () => {
+      const L0 = (await coord(env, { op: "load" })).specialSeats[sp.id];
+      await env.DB.prepare("INSERT INTO bookings (sunday, route, stop_id, stop, seats, status, received) VALUES (?,?,?,?,?,?,1)")
+        .bind(SP, "South", "S03", "x", 3, "Booked").run();
+      const L1 = (await coord(env, { op: "load" })).specialSeats[sp.id];
+      a.eq(L1.South.booked, L0.South.booked, "a change behind its back waits for the 30 s");
+      await book(env, 70, "S04", 1);
+      const L2 = (await coord(env, { op: "load" })).specialSeats[sp.id];
+      a.eq(L2.South.booked, L0.South.booked + 4, "a booking shows at once");
+    });
+    await atTime("2026-12-29T12:00:31Z", async () => {
+      await env.DB.prepare("INSERT INTO bookings (sunday, route, stop_id, stop, seats, status, received) VALUES (?,?,?,?,?,?,1)")
+        .bind(SP, "South", "S03", "x", 1, "Booked").run();
+      const L3 = (await coord(env, { op: "load" })).specialSeats[sp.id];
+      a.eq(L3.South.booked, 5, "after 30 s it is read again");
+    });
+  });
+
+  s.test("Edit Drop-off on a booking never asked says No drop-off (w2.216.0)", async (a) => {
+    const { env, db } = await fresh();
+    let k = 0;
+    const act = async (x) => coord(env, { op: "act", act: Object.assign({ id: "audit-131-act-" + (++k) }, x) });
+    await atTime("2026-12-29T12:00:00Z", async () => {
+      await book(env, 80, "N03", 1);
+      const row = await db.prepare("SELECT id FROM bookings ORDER BY id DESC").first();
+      await W.cachePut(env, "sphome|" + SP, {}).run();
+      const e = await act({ kind: "booking", op: "edit", bookingId: row.id, stopId: "N03", seats: 1, home: false });
+      a.ok(e.ok && /No drop-off for 1 seat/.test(e.action.words), JSON.stringify(e).slice(0, 300));
+      const e2 = await act({ kind: "booking", op: "edit", bookingId: row.id, stopId: "N03", seats: 1, home: true });
+      a.ok(e2.ok && /Drop-off added/.test(e2.action.words), e2.action && e2.action.words);
+      const e3 = await act({ kind: "booking", op: "edit", bookingId: row.id, stopId: "N03", seats: 1, home: false });
+      a.ok(e3.ok && /Drop-off taken off/.test(e3.action.words), e3.action && e3.action.words);
+    });
+  });
+
   return s;
 }

@@ -24,7 +24,7 @@
    which backend served a page without opening anything.
    ========================================================================== */
 
-const SCRIPT_VERSION = "w2.215.0";
+const SCRIPT_VERSION = "w2.216.0";
 
 /* THE SHEET'S OWN VERSION, so both apps can print all three numbers on one
    line and nobody has to open the spreadsheet to find the third.
@@ -4175,6 +4175,7 @@ async function boardPayload(env, route, phone, driver, fix, ctx, keyIn, dateIn) 
    ========================================================================== */
 
 async function handleBooking(env, b) {
+  spSeatsDrop(env);
   if (!b) return json({ ok: false, error: "empty booking" });
 
   let all = await getStops(env);
@@ -9604,6 +9605,16 @@ async function routeBooked(env, key, route, stops) {
   const counts = bookingCounts(await liveBookings(env, key));
   return stopsOnRoute(stops, route).reduce((n, s) => n + (Number(counts[s.id]) || 0), 0);
 }
+/* Per database, so two stand-in servers in one test run never share it. */
+const SP_SEATS_KEPT = new WeakMap();
+const SP_SEATS_KEEP_MS = 30000;
+function spSeatsKept(env) {
+  if (!(env && env.DB)) return {};
+  let m = SP_SEATS_KEPT.get(env.DB);
+  if (!m) { m = {}; SP_SEATS_KEPT.set(env.DB, m); }
+  return m;
+}
+function spSeatsDrop(env) { if (env && env.DB) SP_SEATS_KEPT.delete(env.DB); }
 async function specialSeatsNow(env, sp, row, all, routes) {
   const rows = await liveBookings(env, sp.key);
   const buses = await getBuses(env);
@@ -16616,12 +16627,18 @@ async function coordLoad(env, me) {
   out.specialSeats = {};
   for (const sp of specialsOpen()) {
     if (isJourney(sp) || String(sp.status || "") === "Cancelled/declined") continue;
+    /* Kept 30 s (w2.216.0, audit of PRs 319-320, Asim 30 Dec 2026): the app
+       asks every 5 s. A booking or coordinator change on this server drops
+       it at once. */
+    const kept = spSeatsKept(env)[sp.id];
+    if (kept && Date.now() - kept.at < SP_SEATS_KEEP_MS) { out.specialSeats[sp.id] = kept.v; continue; }
     try {
       let row = null;
       try { row = await getRotaRow(env, sp.key); } catch (e) { row = null; }
       const all = await nightStops(env, sp);
       const routes = routeNames(pickupsAndArrivals(all)).filter((rt) => !routeCancelled(row, rt));
       out.specialSeats[sp.id] = await specialSeatsNow(env, sp, row, all, routes);
+      spSeatsKept(env)[sp.id] = { at: Date.now(), v: out.specialSeats[sp.id] };
     } catch (e) {}
   }
 
@@ -17949,7 +17966,10 @@ async function actBooking(env, me, act, actionId) {
       : "Changed by " + me.name + " in the Coordinator App at " + londonHHMM(new Date()) + ".";
     const tail = row.phone ? ", number ending " + String(row.phone).slice(-3) : "";
     const homeOnly = homeNew && seats === wasSeats && stop.id === wasId;
-    const homeLine = (isJourney(specialFor(key)) ? "Return" : "Drop-off") + (act.home ? " added" : " taken off");
+    /* Never asked before (w2.216.0, audit of PRs 319-320): "No drop-off",
+       not "taken off", for a booking made before the question came in. */
+    const homeWord = isJourney(specialFor(key)) ? "Return" : "Drop-off";
+    const homeLine = act.home ? homeWord + " added" : typeof homeWas === "boolean" ? homeWord + " taken off" : "No " + homeWord.toLowerCase();
     const stmts = [env.DB.prepare(
       "UPDATE bookings SET route=?, stop_id=?, stop=?, seats=?, note=?, received=?, synced=0 WHERE id=?")
       .bind(stop.route, stop.id, stop.stop, seats, note, Date.now(), bid)];
@@ -18245,6 +18265,7 @@ async function actFix(env, me, act) {
 }
 
 async function coordAct(env, me, act) {
+  spSeatsDrop(env);
   const id = String((act && act.id) || "").trim();
   if (!/^[A-Za-z0-9_.-]{6,64}$/.test(id)) return { ok: false, error: "no action id" };
   await ensureCoord(env);

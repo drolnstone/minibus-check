@@ -875,7 +875,7 @@ if (want("T27")) {
         stays.up && moving.up && moving.moving && moving.dead.every(Boolean) &&
         still.up && !still.moving && still.dead.every(x => !x) &&
         !after.up && sent.event === "pickup" &&
-        !tooSoon.up && two.up && two.calls.length === 2 && /2 seats/.test(two.text) && !twoAfter.up && sent2.event === "empty" &&
+        !tooSoon.up && two.up && two.calls.length === 2 && /2 people/.test(two.text) && !twoAfter.up && sent2.event === "empty" &&
         who.driver === SAMPLE && who.route === "North" && who.pin === "1234" && !me.errs.length,
         JSON.stringify({ early, rowOpens, rowBtns, due, stays: stays.up, moving, still, after: after.up, sent, tooSoon: tooSoon.up, two, twoAfter: twoAfter.up, sent2, who, errs: me.errs }));
   await me.ctx.close();
