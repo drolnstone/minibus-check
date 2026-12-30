@@ -24,7 +24,7 @@
    which backend served a page without opening anything.
    ========================================================================== */
 
-const SCRIPT_VERSION = "w2.213.0";
+const SCRIPT_VERSION = "w2.214.0";
 
 /* THE SHEET'S OWN VERSION, so both apps can print all three numbers on one
    line and nobody has to open the spreadsheet to find the third.
@@ -9604,6 +9604,25 @@ async function routeBooked(env, key, route, stops) {
   const counts = bookingCounts(await liveBookings(env, key));
   return stopsOnRoute(stops, route).reduce((n, s) => n + (Number(counts[s.id]) || 0), 0);
 }
+async function specialSeatsNow(env, sp, row, all, routes) {
+  const rows = await liveBookings(env, sp.key);
+  const buses = await getBuses(env);
+  const out = {};
+  for (const rt of routes) out[rt] = await seatsFor(env, sp.key, rt, all, buses, row, rows);
+  return out;
+}
+async function specialOverSeats(env, sp, row, all, routes) {
+  const seats = await specialSeatsNow(env, sp, row, all, routes);
+  let n = 0;
+  for (const rt of routes) {
+    const s = seats[rt];
+    if (!s || !s.seats || s.booked <= s.seats) continue;
+    n += await trail(env, { once: "p|spover|" + sp.key + "|" + rt + "|" + String(s.reg || ""), plain: true, kind: "bookings",
+                            go: "special/" + sp.id, title: rt + ": " + s.booked + " booked, " + s.seats + " seats",
+                            body: String(sp.name || "") + ", " + shortDay(sp.key) + "." });
+  }
+  return n;
+}
 async function wakeSpecialDuty(env) {
   const now = Date.now();
   const p = londonParts(new Date(now));
@@ -9617,6 +9636,10 @@ async function wakeSpecialDuty(env) {
     try { row = await getRotaRow(env, sp.key); } catch (e) { row = null; }
     const all = await nightStops(env, sp);
     const routes = routeNames(pickupsAndArrivals(all)).filter((rt) => !routeCancelled(row, rt));
+    /* OVER ITS SEATS (w2.214.0, audit PR 1-318, Asim 30 Dec 2026): a
+       special has no second trip, so every coordinator is told once per
+       route and bus the first time more are booked than the bus holds. */
+    if (!isJourney(sp)) { try { n += await specialOverSeats(env, sp, row, all, routes); } catch (e) {} }
     const which = today === sp.key ? 2 : today === shiftDays(sp.key, -1) ? 1 : 0;
     /* On the day only when it is still to come (w2.192.0, audit of PRs
        292-297): a morning event is asked about the day before alone. */
@@ -16588,6 +16611,19 @@ async function coordLoad(env, me) {
   out.londonToday = londonKey(new Date());
   out.special = specialPublic();
   try { out.specials = await specialsForCoord(env); } catch (e) { out.specials = []; }
+  /* Each coming special's seats (w2.214.0, audit PR 1-318): the first
+     screen's red "South is over by 2 on Thu 31 Dec", as on a Sunday. */
+  out.specialSeats = {};
+  for (const sp of specialsOpen()) {
+    if (isJourney(sp) || String(sp.status || "") === "Cancelled/declined") continue;
+    try {
+      let row = null;
+      try { row = await getRotaRow(env, sp.key); } catch (e) { row = null; }
+      const all = await nightStops(env, sp);
+      const routes = routeNames(pickupsAndArrivals(all)).filter((rt) => !routeCancelled(row, rt));
+      out.specialSeats[sp.id] = await specialSeatsNow(env, sp, row, all, routes);
+    } catch (e) {}
+  }
 
   /* Without a second trip laid over it (w2.106.0): out.splits says that. */
   const all = await getStops(env, today, { noSplit: true });
