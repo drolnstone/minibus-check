@@ -80,9 +80,17 @@ export default async function (root) {
     G.reply(new Response("", { status: 500 }));
     G.reply(new Response("", { status: 500 }));
     await atTime(AT("10:12"), () => W.wakeAppHidden(env));
-    a.eq(last(db), "", "the tag kept after a failed push");
-    await atTime(AT("10:13"), () => W.wakeAppHidden(env));
-    a.eq(last(db), "hidden|" + KEY + "|North|t1|" + T("10:10"));
+    /* From w2.210.0 (audit PR 313) the line stays on the phone and the
+       clock pushes it again the next minute; before, it was given back
+       for the next sweep. Either way it arrives once. */
+    const tag = "hidden|" + KEY + "|North|t1|" + T("10:10");
+    a.eq(last(db), tag, "the line kept for the push again");
+    a.ok(db._one("SELECT k FROM settings WHERE k LIKE 'pr|%'"), "on the push-again list");
+    const before = G.calls.length;
+    await atTime(AT("10:13"), async () => { await W.pushAgain(env); await W.wakeAppHidden(env); });
+    a.eq(G.calls.length - before, 1, "pushed again, once");
+    a.ok(!db._one("SELECT k FROM settings WHERE k LIKE 'pr|%'"), "off the list once it took");
+    a.eq(last(db), tag);
   });
 
   s.test("not before two minutes from Start trip, not after half an hour, not once ended", async (a) => {

@@ -37,25 +37,25 @@ const iso = (ms) => new Date(ms).toISOString();
 /* The days. Times are UTC instants (London is UTC in winter). */
 export const DAYS = {
   sun:   { key: "2027-01-03", kind: "sunday", setup: "2027-01-01T12:00:00Z",
-           phases: { open: "2027-01-02T12:00:00Z", closed: "2027-01-03T07:30:00Z", running: "2027-01-03T10:30:00Z",
+           phases: { open: "2027-01-02T12:00:00Z", dawn: "2027-01-03T03:00:00Z", early: "2027-01-03T06:30:00Z", closed: "2027-01-03T07:30:00Z", running: "2027-01-03T10:30:00Z",
                      ended: "2027-01-03T11:30:00Z", after: "2027-01-03T14:30:00Z" },
            starts: { North: "2027-01-03T09:50:00Z", South: "2027-01-03T09:45:00Z" } },
   split: { key: "2027-01-03", kind: "sunday", split: true, setup: "2027-01-01T12:00:00Z",
-           phases: { open: "2027-01-02T12:00:00Z", closed: "2027-01-03T07:30:00Z", running: "2027-01-03T10:30:00Z",
+           phases: { open: "2027-01-02T12:00:00Z", dawn: "2027-01-03T03:00:00Z", early: "2027-01-03T06:30:00Z", closed: "2027-01-03T07:30:00Z", running: "2027-01-03T10:30:00Z",
                      ended: "2027-01-03T12:40:00Z", after: "2027-01-03T14:30:00Z" },
            starts: { North: "2027-01-03T09:50:00Z", South: "2027-01-03T09:45:00Z" } },
-  night: { key: "2026-12-31", kind: "special", sp: "sp1", setup: "2026-12-28T13:00:00Z",
-           phases: { open: "2026-12-31T12:00:00Z", closed: "2026-12-31T19:00:00Z", running: "2026-12-31T20:55:00Z",
+  night: { key: "2026-12-31", kind: "special", sp: "sp1", setup: "2026-12-28T13:00:00Z", book: "2026-12-30T12:00:00Z",
+           phases: { dayof: "2026-12-31T09:00:00Z", open: "2026-12-31T12:00:00Z", closed: "2026-12-31T19:00:00Z", running: "2026-12-31T20:55:00Z",
                      ended: "2026-12-31T21:45:00Z", after: "2027-01-01T00:40:00Z" },
            starts: { North: "2026-12-31T20:17:00Z", South: "2026-12-31T20:25:00Z" } },
   day:   { key: "2027-01-06", kind: "special", setup: "2027-01-02T12:00:00Z",
            save: { name: "Day service", date: "2027-01-06", church: "11:00", closeDate: "2027-01-05", close: "18:00", ends: "13:00" },
-           phases: { open: "2027-01-05T12:00:00Z", closed: "2027-01-06T08:00:00Z", running: "2027-01-06T10:30:00Z",
+           phases: { open: "2027-01-05T12:00:00Z", dayof: "2027-01-06T06:00:00Z", closed: "2027-01-06T08:00:00Z", running: "2027-01-06T10:30:00Z",
                      ended: "2027-01-06T11:30:00Z", after: "2027-01-06T13:40:00Z" },
            starts: { North: "2027-01-06T09:50:00Z", South: "2027-01-06T09:50:00Z" } },
   journey: { key: "2027-01-09", kind: "journey", setup: "2027-01-02T12:00:00Z",
            save: { name: "Festival of Life", date: "2027-01-09", church: "07:00", closeDate: "2027-01-07", close: "18:00", ends: "22:00", spKind: "journey" },
-           phases: { open: "2027-01-07T12:00:00Z", closed: "2027-01-08T12:00:00Z", running: "2027-01-09T08:00:00Z",
+           phases: { open: "2027-01-07T12:00:00Z", closed: "2027-01-08T12:00:00Z", dayof: "2027-01-09T04:00:00Z", running: "2027-01-09T08:00:00Z",
                      after: "2027-01-09T22:40:00Z" } }
 };
 
@@ -132,6 +132,30 @@ export async function runGrid(root, opts) {
   const o = opts || {};
   const G = installGlobals();
   const { mod: W } = await loadWorker(root);
+  /* H. A FAILED PUSH IS TRIED AGAIN (audit PR 313, Asim: "proceed"). With
+     o.fail, every alert's first push to each phone fails (the whole minute,
+     the server's own quick retry too) and works from the next minute. Each
+     one must still arrive, unless a newer alert to that phone replaced it,
+     and nobody may hear the same thing twice. */
+  let failCtx = null;
+  if (o.fail) {
+    const inner = globalThis.fetch;
+    globalThis.fetch = async (url, opts) => {
+      const u = String(url);
+      if (failCtx && u.startsWith("https://push.example/")) {
+        const row = failCtx.db._one("SELECT last FROM push_subs WHERE endpoint=?", u);
+        const k = u + "|" + (row ? row.last : "");
+        const m = Math.floor(Date.now() / MIN);
+        if (!(k in failCtx.first)) failCtx.first[k] = m;
+        if (failCtx.first[k] === m) { failCtx.failed.push({ k, u, m }); return new Response("", { status: 503 }); }
+        failCtx.ok.push({ k, u, m });
+      }
+      return inner(url, opts);
+    };
+    /* The server's own half-second retry, at once: the minute fails anyway. */
+    const st = globalThis.setTimeout;
+    globalThis.setTimeout = (fn, ms, ...rest) => st(fn, ms === 500 ? 0 : ms, ...rest);
+  }
   const J = async (r) => JSON.parse(await r.text());
 
   async function build(d) {
@@ -210,7 +234,7 @@ export async function runGrid(root, opts) {
         await W.loadSpecials(env);
       }
     });
-    await atTime(d.phases.open, async () => {
+    await atTime(d.book || d.phases.open, async () => {
       for (const [ref, ph, st, seats] of PASS) {
         const stop = d.kind === "journey" ? "JC" : st;
         const r = await book(env, ref, ph, { date: d.key, stopId: stop, seats, home: true });
@@ -233,7 +257,9 @@ export async function runGrid(root, opts) {
   }
 
   /* Messages: every push, read as the phone would show it, and every email row. */
-  let mailSeen = 0;
+  /* Per database: each cell has its own, numbered from 1 (w2.210.0). One
+     count for all of them hid a cell's emails behind an earlier cell's. */
+  const mailSeenOf = new WeakMap();
   async function drain(env, db) {
     const out = [];
     for (const c of G.calls.splice(0)) {
@@ -246,8 +272,8 @@ export async function runGrid(root, opts) {
     }
     const mails = db._rows("SELECT rowid AS r, body FROM coord_actions WHERE kind='mail' ORDER BY rowid");
     for (const m of mails) {
-      if (m.r <= mailSeen) continue;
-      mailSeen = m.r;
+      if (m.r <= (mailSeenOf.get(db) || 0)) continue;
+      mailSeenOf.set(db, m.r);
       try { const b = JSON.parse(m.body); for (const n of (b.names || ["coordinators"])) out.push({ to: "mail:" + n, title: String(b.title || ""), body: String(b.body || "") }); } catch (e) {}
     }
     return out;
@@ -450,12 +476,15 @@ export async function runGrid(root, opts) {
     for (const off of (o.noOff ? [false] : [false, true])) {
       for (const phase of Object.keys(d.phases)) {
         if (o.phases && o.phases.indexOf(phase) === -1) continue;
-        /* The control: the same moment, no change. */
-        const ctl = await setupDay(name, off);
-        await toPhase(ctl, phase);
+        /* The control: the same moment, no change. Not with o.fail, which
+           checks only that what goes, arrives. */
         const t0 = Date.parse(d.phases[phase]);
         const ctlMsgs = [];
-        for (let m = 0; m <= 30; m++) { const got = await atTime(iso(t0 + m * MIN + 1000), async () => { await tick(ctl.env); return drain(ctl.env, ctl.db); }); for (const mm of got) { mm.m = m; ctlMsgs.push(mm); } }
+        if (!o.fail) {
+          const ctl = await setupDay(name, off);
+          await toPhase(ctl, phase);
+          for (let m = 0; m <= 30; m++) { const got = await atTime(iso(t0 + m * MIN + 1000), async () => { await tick(ctl.env); return drain(ctl.env, ctl.db); }); for (const mm of got) { mm.m = m; ctlMsgs.push(mm); } }
+        }
         for (const a of ACTIONS) {
           if (!a.day(d) || (a.needsOff && !off)) continue;
           if (o.only && o.only.indexOf(a.id) === -1) continue;
@@ -464,6 +493,7 @@ export async function runGrid(root, opts) {
           const id = "grid-" + name + "-" + phase + "-" + a.id + "-" + (++seq);
           let res, err = "";
           let first = [];
+          if (o.fail) failCtx = { db: x.db, first: {}, failed: [], ok: [] };
           /* A change that answers something: the something first, its own
              messages put aside. */
           if (a.pre) {
@@ -483,6 +513,26 @@ export async function runGrid(root, opts) {
           }
           const msgs = first.slice();
           for (let m = 1; m <= 30; m++) { const got = await atTime(iso(t0 + m * MIN + 1000), async () => { await tick(x.env); return drain(x.env, x.db); }); for (const mm of got) { mm.m = m; msgs.push(mm); } }
+          /* H: each failed alert arrived later, or a newer one to the same
+             phone took its place. Not one failing in the last minute. */
+          let missed = [], failedN = 0;
+          if (o.fail) {
+            const fc = failCtx; failCtx = null;
+            failedN = Object.keys(fc.first).length;
+            const lastM = Math.floor((t0 + 30 * MIN + 1000) / MIN);
+            const seenK = {};
+            for (const f of fc.failed) {
+              if (seenK[f.k] || f.m >= lastM) continue;
+              seenK[f.k] = 1;
+              if (fc.ok.some((y) => y.k === f.k || (y.u === f.u && y.m >= f.m))) continue;
+              /* Emailed instead, as a driver or coordinator no phone took it for is. */
+              const nm = f.u.replace("https://push.example/d/", "");
+              if (nm !== f.u && msgs.some((mm) => mm.to === "mail:" + nm)) continue;
+              /* Gone from the phone list (the server drops a dead phone). */
+              if (!x.db._one("SELECT id FROM push_subs WHERE endpoint=?", f.u)) continue;
+              missed.push(f.k.replace("https://push.example/", "").replace("d/", ""));
+            }
+          }
           /* What the change sent: everything less what the control sent. */
           const left = ctlMsgs.map((y) => y.to + "|" + y.title + "|" + y.body);
           const own = [];
@@ -492,7 +542,10 @@ export async function runGrid(root, opts) {
              every 30 minutes from 14:00 until keyed (#158, half-hourly from w2.205.0). */
           const REPEATS = /^Reminder: |^(North|South): Parked mileage not received$|^Parked mileage not received$/;
           const seen = {}, twice = [];
-          for (const mm of msgs) { const k = mm.to + "|" + mm.title + "|" + mm.body; if (seen[k] && !REPEATS.test(mm.title)) twice.push(k); seen[k] = 1; }
+          /* With pushes failing first, a person emailed because no phone took
+             it must not then get the same line on the phone as well. */
+          const who = (mm) => o.fail ? mm.to.replace(/^mail:/, "") + "|" + mm.title : mm.to + "|" + mm.title + "|" + mm.body;
+          for (const mm of msgs) { const k = who(mm); if (seen[k] && !REPEATS.test(mm.title)) twice.push(k); seen[k] = 1; }
           const told = own.filter((mm) => /^P\d/.test(mm.to) || mm.to === DRIVERS.North || mm.to === DRIVERS.South || mm.to === "Bro Tunde" ||
                                           mm.to === "mail:" + DRIVERS.North || mm.to === "mail:Bro Tunde");
           const c = { day: name, off, phase, action: a.id, ok: !!(res && res.ok), error: err || (res && !res.ok ? String(res.error || "") : ""),
@@ -510,7 +563,7 @@ export async function runGrid(root, opts) {
              (on a journey not even a message: its passengers moved to Bus 2). */
           /* A Sunday's Message buttons go once its run is over (the page hides them). */
           c.D = (a.id === "message" && d.kind === "sunday" && phase === "ended") || !(typeof a.affects === "function" ? a.affects(d) : a.affects) || !c.ok || phase === "open" || phase === "after" || (off && (a.id !== "message" || d.kind === "journey") && a.id !== "put-back") || told.length > 0;
-          c.disagree = await atTime(iso(t0 + 31 * MIN), () => views(x));
+          c.disagree = o.fail ? [] : await atTime(iso(t0 + 31 * MIN), () => views(x));
           c.asked = [];
           c.disagree = c.disagree.filter((w) => {
             const q = ASKED.find((y) => y.check === "F" && y.day === name && y.match.test(w));
@@ -518,6 +571,10 @@ export async function runGrid(root, opts) {
             return !q;
           });
           c.F = c.disagree.length === 0;
+          c.missed = missed;
+          c.failedN = failedN;
+          c.H = missed.length === 0;
+          if (o.fail) c.mode = "fail";
           if (o.screens) c.screens = await o.screens(x, { W, coord, post, at: iso(t0 + 31 * MIN), cell: c, DRIVERS, PASS, PIN });
           if (o.inspect) c.inspect = await atTime(iso(t0 + 31 * MIN), () => o.inspect(x, { W, post, coord, DRIVERS, PASS }));
           cells.push(c);
@@ -535,16 +592,17 @@ if (import.meta.url === "file://" + process.argv[1]) {
   const days = args.filter((x) => DAYS[x]);
   const only = args.filter((x) => ACTIONS.some((a) => a.id === x));
   const t = Date.now();
-  const cells = await runGrid(root, { keepAll: !!process.env.GRID_ALL, phases: process.env.GRID_PHASE ? process.env.GRID_PHASE.split(",") : null, days, only: only.length ? only : null, onCell: (c) => {
-    const bad = ["A", "B", "C", "D", "E", "F", "G"].filter((k) => !c[k]);
+  const cells = await runGrid(root, { fail: !!process.env.GRID_FAIL, keepAll: !!process.env.GRID_ALL, phases: process.env.GRID_PHASE ? process.env.GRID_PHASE.split(",") : null, days, only: only.length ? only : null, onCell: (c) => {
+    const bad = (c.mode === "fail" ? ["C", "H"] : ["A", "B", "C", "D", "E", "F", "G"]).filter((k) => !c[k]);
     process.stdout.write((bad.length ? "✗ " + bad.join("") : "✓  ") + " " + c.day + (c.off ? "/N-off" : "") + " " + c.phase + " " + c.action + " | " +
       (c.ok ? "ok" : "refused: " + c.error.slice(0, 120)) + " | " + c.sent.map((m) => m.to + ": " + m.title).join("; ").slice(0, 300) + "\n");
     if (!c.C) process.stdout.write("     twice: " + c.twice.join(" / ").slice(0, 300) + "\n");
     if (!c.B) process.stdout.write("     retry sent " + c.again + "\n");
     if (!c.G) process.stdout.write("     not told: " + c.notTold.join(", ") + "\n");
     if (!c.F) process.stdout.write("     apps disagree: " + c.disagree.join("; ").slice(0, 400) + "\n");
+    if (!c.H) process.stdout.write("     never arrived after a failed push: " + c.missed.join(" / ").slice(0, 400) + "\n");
   } });
-  const bad = cells.filter((c) => !(c.A && c.B && c.C && c.D && c.E && c.F && c.G));
+  const bad = cells.filter((c) => c.mode === "fail" ? !(c.C && c.H) : !(c.A && c.B && c.C && c.D && c.E && c.F && c.G));
   console.log("\n" + cells.length + " cells, " + bad.length + " flagged, " + Math.round((Date.now() - t) / 1000) + " s");
   const fs = await import("node:fs");
   fs.writeFileSync(process.env.GRID_OUT || "/tmp/grid.json", JSON.stringify(cells, null, 1));

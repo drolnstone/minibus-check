@@ -1360,11 +1360,13 @@ time at Church moves the plan (dayPlanShift); a new date drops it.
 
 The night is a Bus used, not a Sunday morning (w2.172.0, Asim, 27 Dec
 2026): no check or departure alerts, no parked mileage. A run still open
-is ended at 00:00. Each driver who drove gets "Record Bus used after
-drop-offs" at the service's end and again 30 minutes later while it is
-not recorded (w2.194.0; words w2.205.0).
-Passengers get "Book your seat(s)" at 12:00 the day before and on the day,
-and "Your bus tonight" once after bookings close. The run report email
+is ended at its Service ends time (00:00 when none is set). Each driver
+who drove gets "Record Bus used after drop-offs" at the service's end and
+again 30 minutes later while it is not recorded (w2.194.0; words
+w2.205.0). Passengers get "Book your seat(s)" at 12:00 the day before and
+on the day, and "Your bus tonight" once after bookings close; a phone the
+first sweep missed (a failed push, a seat added since) gets it in a later
+minute of the same window (w2.210.0). The run report email
 goes at 08:00 the next morning.
 
 ### The estimate

@@ -1,10 +1,36 @@
 MINIBUS
 =======
-  pages v1.283.0 · server w2.209.0 · sheet v1.172.0
+  pages v1.283.0 · server w2.210.0 · sheet v1.172.0
 
-YOU ARE ON   pages v1.281.0 · server w2.207.0 · sheet v1.172.0
+YOU ARE ON   pages v1.283.0 · server w2.209.0 · sheet v1.172.0
 MERGING      takes you to the line above. Nothing to run by hand.
 
+WHAT CHANGES (30 Dec 2026, audit of PR 313, Asim: "proceed")
+  1. A special's "No bus" whose push fails is tried again the next minute.
+     It was never sent.
+  2. A special's "Your bus tonight" whose push fails is tried again each
+     minute of its window. It was never sent.
+  3. A bus put back on during its own day, before that day's line (a
+     Sunday before 07:00, an event before "Your bus tonight"), is told
+     "Bus back on" at once. It waited for that line (9 hours in a test).
+     Not once the bus is due away or has started.
+  4. Any push the phone's push service did not take (no answer, busy) is
+     pushed again each minute for up to 30 minutes, until it takes: every
+     alert, to passengers, drivers and coordinators. Not if the phone has
+     been woken since, a newer alert has replaced it, or the person has
+     been emailed it instead.
+  5. Someone emailed because no phone took an alert: it comes out of
+     their phone's list too, so it is not shown or pushed a second time.
+  6. Driver App Sunday card: a bus stopped by a check shows as stopped at
+     any hour of the Sunday. Before 07:31 it showed nothing while the
+     Coordinator App said stopped (found by the grid at 03:00).
+  7. README: a special's open run ends at its Service ends time.
+  8. Tests: the grid now also runs every change with every first push
+     failing, and at Sunday 03:00 and 06:30 and on an event's own day
+     before its line. It also now sees every cell's emails (it missed
+     some before).
+
+PREVIOUSLY
 WHAT CHANGES (29 Dec 2026, a special's depart time, Asim: "All")
   1. Driver App hub: the event's button carries its driver's time under
      the name, "Depart 20:17"; "Check 19:47 · Depart 20:17" only when
