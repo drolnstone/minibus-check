@@ -8,7 +8,7 @@
 <meta name="apple-mobile-web-app-title" content="Coordinator App">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
-<!-- BUILD v1.285.0 · THE COORDINATOR'S APP.
+<!-- BUILD v1.286.0 · THE COORDINATOR'S APP.
 
      What the coordinator used to open the spreadsheet for, on his phone: the
      rota, rota requests, bookings, defects, each bus's dates and records (from
@@ -923,7 +923,7 @@ button,.btn,a{-webkit-tap-highlight-color:transparent}
 
 /* Bump with APP_VERSION in index.html, CACHE in sw.js and the passenger
    page's two. One number for every page in the release. */
-var PAGE_VERSION = "v1.285.0";
+var PAGE_VERSION = "v1.286.0";
 
 var CFG = window.CONFIG || {};
 var LIVE = String(CFG.liveEndpoint || "").replace(/\/+$/, "");
@@ -1808,6 +1808,17 @@ function needs(){
         }
         else out.push({ tone:"stop", text: rt + " is over by " + (s.booked - s.seats) + " on " + shortDay(key) + ".", go:"sunday/" + key });
       }
+    });
+  });
+  /* A special's route over its seats (v1.286.0, audit PR 1-318, Asim 30 Dec
+     2026): no second trip on a special, so the same red line, to its page. */
+  Object.keys((D && D.specialSeats) || {}).forEach(function(id){
+    var sp = specialById(id);
+    if(!sp || sp.over) return;
+    Object.keys(D.specialSeats[id] || {}).forEach(function(rt){
+      var s = D.specialSeats[id][rt];
+      if(s && s.seats && s.booked > s.seats)
+        out.push({ tone:"stop", text: rt + " is over by " + (s.booked - s.seats) + " on " + shortDay(sp.date) + ".", go:"special/" + id });
     });
   });
   /* Needs fuel from the last walkaround (v1.158.0, Asim, 13 Nov 2026): a

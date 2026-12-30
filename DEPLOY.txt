@@ -1,10 +1,19 @@
 MINIBUS
 =======
-  pages v1.285.0 · server w2.213.0 · sheet v1.172.0
+  pages v1.286.0 · server w2.214.0 · sheet v1.172.0
 
-YOU ARE ON   pages v1.284.0 · server w2.212.0 · sheet v1.172.0
+YOU ARE ON   pages v1.285.0 · server w2.213.0 · sheet v1.172.0
 MERGING      takes you to the line above. Nothing to run by hand.
 
+WHAT CHANGES (30 Dec 2026, audit of PR 1 to 318, Asim: "Do all")
+  1. A special event's route with more booked than its bus holds: every
+     coordinator is told once, "South: 15 booked, 14 seats", opening the
+     event's page. Told again only if the bus is changed and still short.
+  2. The Coordinator App first screen shows the same red line a Sunday
+     gets: "South is over by 1 on Thu 31 Dec.", opening the event's page.
+  3. Passengers see nothing new. No seat limit.
+
+PREVIOUSLY
 WHAT CHANGES (30 Dec 2026, Sent folder, Asim: "Do all")
   1. Send a message has a Sent button. It opens every message sent from
      the Coordinator App, newest first, 20 at a time with More: who it

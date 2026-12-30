@@ -3083,6 +3083,44 @@ if (want("C71")) {
   await p.ctx.close();
 }
 
+/* C71b — A special's route over its seats (v1.286.0, audit PR 1-318, Asim
+   30 Dec 2026): the first screen has the same red "over by" line a Sunday
+   gets, and it opens the event's page. */
+if (want("C71b")) {
+  const w = await world();
+  const p = await page(w.env);
+  try {
+    await p.signIn(PIN);
+    await p.tap('#homeBody [data-go="special"]');
+    await p.tap('#specialBody [data-do="spnew"]');
+    const day = W.keyAddWeeks(TODAY, 1).slice(0, 8) + String(Number(W.keyAddWeeks(TODAY, 1).slice(8)) - 2).padStart(2, "0");
+    await p.pg.fill("#spName", "Vigil");
+    await p.pg.fill("#spDate", day);
+    await p.pg.fill("#spChurch", "21:55");
+    await p.pg.fill("#spCloseDate", day);
+    await p.pg.fill("#spClose", "18:00");
+    await p.go();
+    await p.wait(600);
+    const north = REAL.stops.filter((x) => x.active && x.route === "North" && x.kind !== "arrival")[0];
+    for (let i = 0; i < 10; i++) {
+      await w.db.prepare("INSERT INTO bookings (sunday, route, stop_id, stop, seats, device, pid, phone, status, received) VALUES (?,?,?,?,?,?,?,?,?,?)")
+        .bind(day, "North", north.id, north.stop, 2, "dev-c71b-" + i, "pidc71b" + i, "", "Booked", Date.now()).run();
+    }
+    await p.pg.reload({ waitUntil: "domcontentloaded" });
+    await p.wait(400);
+    await p.signIn(PIN);
+    await p.wait(800);
+    if (await p.sheetUp()) { await p.pg.click("#sheetNot"); await p.wait(300); }
+    const home = await p.text("#homeBody");
+    const line = await p.pg.$$eval("#homeBody [data-go^='special/']", (els) => els.map((e) => e.textContent.replace(/\s+/g, " ").trim()).filter((t) => /over by/.test(t)));
+    await p.shot("C71b-special-over-seats");
+    check("C71b", "A special's route over its seats: red 'North is over by' line on the first screen, opening its page",
+          line.length === 1 && /North is over by \d+ on /.test(line[0]) && !p.errs.length,
+          JSON.stringify({ line, home: home.slice(0, 600), errs: p.errs }).slice(0, 900));
+  } catch (e) { stopped("C71b", e); }
+  await p.ctx.close();
+}
+
 /* C72 — The first screen's cards stacked like Apple Wallet (v1.255.0, Asim,
    27 Dec 2026): a special service's card with the Sunday's, the earliest in
    front, the other's edge under it; a tap brings it forward. */
