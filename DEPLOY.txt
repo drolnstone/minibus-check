@@ -9,8 +9,10 @@ WHAT CHANGES (30 Dec 2026, Sent folder, Asim: "Do all")
   1. Send a message has a Sent button. It opens every message sent from
      the Coordinator App, newest first, 20 at a time with More: who it
      went to, the words, who sent it, when, and how many phones took it.
-  2. Every coordinator sees every message. Kept for good. Messages from
-     before this change are there too, without the phone count.
+  2. Every coordinator sees every message. All, Mine, or one other
+     coordinator's at the top. Your own show no name. Kept for good.
+     Messages from before this change are there too, without the phone
+     count.
   3. Alerts is unchanged: sent messages still show there for 7 days.
 
 PREVIOUSLY

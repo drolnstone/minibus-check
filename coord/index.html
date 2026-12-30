@@ -5486,12 +5486,20 @@ function paintActivity(){
    Asim, 30 Dec 2026: a Sent folder for Send a message. Every message sent,
    newest first, kept for good: when, who sent it, who it went to, the words
    and the phones it reached (none shown for messages before w2.213.0). */
-var SENT = { list: null, next: 0, loading: false };
+/* All, Mine, or one other coordinator's (Asim, 30 Dec 2026); his own
+   messages show no name. */
+var SENT = { list: null, next: 0, loading: false, by: "", senders: [] };
 function loadSent(more){
   if(SENT.loading) return;
   SENT.loading = true;
-  api("sent", more ? { before: SENT.next } : {}).then(function(out){
+  var ask = {};
+  if(more) ask.before = SENT.next;
+  if(SENT.by) ask.by = SENT.by;
+  var by = SENT.by;
+  api("sent", ask).then(function(out){
     SENT.loading = false;
+    if(by !== SENT.by) return loadSent(false);
+    SENT.senders = (out && out.senders) || SENT.senders;
     if(!out || !out.ok){ if(!more) $("sentBody").innerHTML = '<div class="card"><p class="say bad">'+esc(plain(out && out.error) || "No answer.")+'</p></div>'; return; }
     SENT.list = (more && SENT.list ? SENT.list : []).concat(out.sent || []);
     SENT.next = Number(out.next) || 0;
@@ -5501,16 +5509,30 @@ function loadSent(more){
 function paintSent(got){
   if(!got) loadSent(false);
   var list = SENT.list;
-  if(!list){ $("sentBody").innerHTML = '<div class="card"><p class="tiny" style="margin:0">Loading…</p></div>'; return; }
-  if(!list.length){ $("sentBody").innerHTML = '<div class="card"><p class="tiny" style="margin:0">Nothing sent yet.</p></div>'; return; }
+  var mine = function(n){ return String(n || "").trim().toLowerCase() === String(who || "").trim().toLowerCase(); };
+  var others = (SENT.senders || []).filter(function(n){ return !mine(n); });
+  var chips = [["", "All"], [who, "Mine"]].concat(others.map(function(n){ return [n, n]; }));
+  var h = '<div class="chips" id="sentBy" style="margin-bottom:12px">' + chips.map(function(c){
+    return '<button type="button" data-v="' + esc(c[0]) + '"' + (c[0] === SENT.by ? ' class="on"' : '') + '>' + esc(c[1]) + '</button>';
+  }).join("") + '</div>';
   var cap = function(t){ t = String(t || ""); return t.charAt(0).toUpperCase() + t.slice(1); };
-  var h = '<ul class="list">' + list.map(function(m){
+  if(!list) h += '<div class="card"><p class="tiny" style="margin:0">Loading…</p></div>';
+  else if(!list.length) h += '<div class="card"><p class="tiny" style="margin:0">Nothing sent yet.</p></div>';
+  else h += '<ul class="list">' + list.map(function(m){
     var ph = typeof m.phones === "number" ? ' · ' + m.phones + (m.phones === 1 ? ' phone' : ' phones') : '';
     return '<li><b>To ' + esc(cap(m.to).replace(/^To /, "")) + '</b><br>\u201C' + esc(m.text) + '\u201D' +
-           '<small>' + esc(m.by) + ', ' + esc(when(m.at)) + esc(ph) + '</small></li>';
+           '<small>' + (mine(m.by) ? '' : esc(m.by) + ', ') + esc(when(m.at)) + esc(ph) + '</small></li>';
   }).join("") + '</ul>';
-  if(SENT.next) h += '<button class="btn btn-ghost btn-wide" type="button" id="sentMore" style="margin-top:12px">More</button>';
+  if(list && SENT.next) h += '<button class="btn btn-ghost btn-wide" type="button" id="sentMore" style="margin-top:12px">More</button>';
   $("sentBody").innerHTML = h;
+  Array.prototype.forEach.call(document.querySelectorAll("#sentBy button"), function(b){
+    b.onclick = function(){
+      var v = b.getAttribute("data-v");
+      if(v === SENT.by) return;
+      SENT.by = v; SENT.list = null; SENT.next = 0;
+      paintSent(false);
+    };
+  });
   var mb = $("sentMore");
   if(mb) mb.onclick = function(){ mb.disabled = true; loadSent(true); };
 }

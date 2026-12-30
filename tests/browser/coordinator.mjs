@@ -2479,11 +2479,18 @@ if (want("C56c")) {
   const hash = await p.pg.evaluate(() => location.hash);
   const first = await p.text("#sentBody li");
   const sheetUp = await p.sheetUp();
+  const me = await p.pg.evaluate(() => who);
+  const chips = await p.pg.$$eval("#sentBy button", (els) => els.map((e) => e.textContent + (e.classList.contains("on") ? "*" : "")));
   await p.shot("C56c-sent-folder");
-  check("C56c", "Send a message: Sent lists the message just sent first, to drivers, with sender and phones",
+  await p.pg.click('#sentBy button:nth-child(2)');
+  await p.wait(1200);
+  const mineOn = await p.pg.$$eval("#sentBy button.on", (els) => els.map((e) => e.textContent).join(","));
+  const mineFirst = await p.text("#sentBody li");
+  check("C56c", "Send a message: Sent lists the message just sent first, to drivers, with phones, no own name; All and Mine",
         hash === "#sent" && /^To Drivers/.test(first) && /North leaves at 10:20 today\./.test(first) && /phones?/.test(first) &&
+        first.indexOf(me) === -1 && chips[0] === "All*" && chips[1] === "Mine" && mineOn === "Mine" && /North leaves/.test(mineFirst) &&
         !sheetUp && !p.errs.length,
-        JSON.stringify({ hash, first, sheetUp, errs: p.errs }).slice(0, 900));
+        JSON.stringify({ hash, first, me, chips, mineOn, mineFirst, sheetUp, errs: p.errs }).slice(0, 900));
   await p.ctx.close();
 }
 

@@ -92,6 +92,20 @@ export default async function (root) {
     a.eq(out.sent.length, 0);
   });
 
+  s.test("Filter by sender: all by default, one sender's alone when asked, senders listed", async (a) => {
+    const { env } = await fresh();
+    await atTime("2027-01-01T10:00:00Z", () => act(env, "Bro Asim", { kind: "message", text: "A1", to: ["coord"] }));
+    await atTime("2027-01-01T10:01:00Z", () => act(env, "Pst Kehinde", { kind: "message", text: "K1", to: ["coord"] }));
+    await atTime("2027-01-01T10:02:00Z", () => act(env, "Bro Asim", { kind: "message", text: "A2", to: ["coord"] }));
+    const all = await coord(env, "Bro Asim", { op: "sent" });
+    a.eq(all.sent.map((m) => m.text).join(","), "A2,K1,A1");
+    a.eq(all.senders.join(","), "Bro Asim,Pst Kehinde");
+    const k = await coord(env, "Bro Asim", { op: "sent", by: "Pst Kehinde" });
+    a.eq(k.sent.map((m) => m.text).join(","), "K1");
+    const mine = await coord(env, "Bro Asim", { op: "sent", by: "Bro Asim" });
+    a.eq(mine.sent.map((m) => m.text).join(","), "A2,A1");
+  });
+
   s.test("Coordinator App: Send a message has a Sent button that opens the Sent screen", async (a) => {
     const html = readFileSync(join(root, "coord", "index.html"), "utf8");
     a.has(html, 'id="msgSent"');

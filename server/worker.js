@@ -16420,15 +16420,21 @@ function sentRow(r) {
   return { id: r.id, by: r.by_name || "", at: Number(r.made) || 0, to: to, text: text || words,
            phones: typeof b.phones === "number" ? b.phones : null };
 }
-async function coordSent(env, before) {
+/* By whom (Asim, 30 Dec 2026): all, or one sender's alone; the senders
+   listed for the filter. */
+async function coordSent(env, before, by) {
   const lim = SENT_PAGE + 1;
-  const q = Number(before) > 0
-    ? await env.DB.prepare("SELECT * FROM coord_actions WHERE kind='message' AND seq < ? ORDER BY seq DESC LIMIT ?").bind(Number(before), lim).all()
-    : await env.DB.prepare("SELECT * FROM coord_actions WHERE kind='message' ORDER BY seq DESC LIMIT ?").bind(lim).all();
+  let sql = "SELECT * FROM coord_actions WHERE kind='message'";
+  const args = [];
+  if (Number(before) > 0) { sql += " AND seq < ?"; args.push(Number(before)); }
+  if (by) { sql += " AND by_name = ?"; args.push(String(by)); }
+  const q = await env.DB.prepare(sql + " ORDER BY seq DESC LIMIT ?").bind(...args, lim).all();
   const rows = q.results || [];
   const more = rows.length > SENT_PAGE;
   const page = rows.slice(0, SENT_PAGE);
-  return { ok: true, sent: page.map(sentRow), next: more ? Number(page[page.length - 1].seq) : 0 };
+  const w = await env.DB.prepare("SELECT by_name, MAX(seq) AS s FROM coord_actions WHERE kind='message' GROUP BY by_name ORDER BY s DESC").all();
+  return { ok: true, sent: page.map(sentRow), next: more ? Number(page[page.length - 1].seq) : 0,
+           senders: (w.results || []).map((r) => r.by_name).filter(Boolean) };
 }
 
 async function messageSend(env, me, id, to, text, key, only) {
@@ -18717,7 +18723,7 @@ async function handleCoord(env, body) {
   }
   /* The read-only key, made on first ask (w2.149.0). */
   /* Sent messages (w2.213.0). */
-  if (op === "sent") return { body: await coordSent(env, body.before) };
+  if (op === "sent") return { body: await coordSent(env, body.before, body.by) };
   if (op === "readkey") return { body: { ok: true, key: await readKeyGet(env, true) } };
   if (op === "bookings") return { body: await coordBookings(env, me, body.sunday) };
   if (op === "movetime") return { body: await coordMoveTime(env, body) };
