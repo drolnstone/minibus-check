@@ -24,7 +24,7 @@
    which backend served a page without opening anything.
    ========================================================================== */
 
-const SCRIPT_VERSION = "w2.214.0";
+const SCRIPT_VERSION = "w2.215.0";
 
 /* THE SHEET'S OWN VERSION, so both apps can print all three numbers on one
    line and nobody has to open the spreadsheet to find the third.
@@ -17913,7 +17913,11 @@ async function actBooking(env, me, act, actionId) {
     const seats = Math.floor(Number(act.seats));
     if (!(seats >= 1 && seats <= 12)) return { ok: false, error: "Between 1 and 12 seats." };
     const wasSeats = Number(row.seats) || 0, wasId = String(row.stop_id || "");
-    if (seats === wasSeats && stop.id === wasId) return { ok: false, error: "Nothing changed." };
+    /* Drop-off / Return alone may change (w2.215.0, UI check 30 Dec 2026:
+       the Coordinator App's Edit booking asks it, as Church Bus does). */
+    const homeWas = specialFor(key) ? (await specialHomes(env, key))[String(bid)] : undefined;
+    const homeNew = specialFor(key) && typeof act.home === "boolean" && act.home !== homeWas;
+    if (seats === wasSeats && stop.id === wasId && !homeNew) return { ok: false, error: "Nothing changed." };
     const rotaRow = await getRotaRow(env, key);
     /* Fewer seats at the same stop still go on a bus that is off (w2.204.0). */
     if (routeCancelled(rotaRow, stop.route) && !(stop.id === wasId && seats < wasSeats)) {
@@ -17944,13 +17948,16 @@ async function actBooking(env, me, act, actionId) {
     const note = coordMade ? String(row.note || "")
       : "Changed by " + me.name + " in the Coordinator App at " + londonHHMM(new Date()) + ".";
     const tail = row.phone ? ", number ending " + String(row.phone).slice(-3) : "";
+    const homeOnly = homeNew && seats === wasSeats && stop.id === wasId;
+    const homeLine = (isJourney(specialFor(key)) ? "Return" : "Drop-off") + (act.home ? " added" : " taken off");
     const stmts = [env.DB.prepare(
       "UPDATE bookings SET route=?, stop_id=?, stop=?, seats=?, note=?, received=?, synced=0 WHERE id=?")
       .bind(stop.route, stop.id, stop.stop, seats, note, Date.now(), bid)];
     return { ok: true, sunday: key, stmts: stmts,
              body: { op: "edit", bookingId: bid, sunday: key, stopId: stop.id, seats: seats,
                      wasStopId: wasId, wasSeats: wasSeats },
-             words: shortDay(key) + ". Changed " + seatWord(wasSeats) + " at " + row.stop + " to " +
+             words: homeOnly ? shortDay(key) + ". " + homeLine + " for " + seatWord(seats) + " at " + row.stop + tail + "."
+                    : shortDay(key) + ". Changed " + seatWord(wasSeats) + " at " + row.stop + " to " +
                     seatWord(seats) + movedTo(wasId, row.stop, stop) + tail + ".",
              after: async () => {
                await stampBooked(env, bid, stop.time, stop.id !== wasId);
@@ -17959,6 +17966,7 @@ async function actBooking(env, me, act, actionId) {
                   Stanley Close, now 1 seat." No stop codes for passengers. */
                try {
                  await tellBookingPhones(env, row.pid, "changed-" + bid, "Booking changed by " + me.name,
+                   homeOnly ? shortDay(key) + ": " + homeLine + " for " + seatWord(seats) + " at " + row.stop + "." :
                    shortDay(key) + ": " + seatWord(wasSeats) + " at " + row.stop + ", now " + seatWord(seats) +
                    movedTo(wasId, row.stop, stop) + ".", "");
                } catch (e) {}
