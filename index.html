@@ -1969,7 +1969,7 @@ var QKEY = "fleet.queue.v1";
    whoever is debugging off after the wrong thing entirely. If these three
    ever disagree again, the highest one is the truth and the others were
    forgotten. */
-var APP_VERSION = "v1.287.0";
+var APP_VERSION = "v1.288.0";
 /* How often an open screen asks the live server again (v1.201.0, Asim
    6 Dec 2026: every app as live as it can be). */
 var POLL_LIVE_MS = 5000;
@@ -9421,6 +9421,10 @@ function rotaPaintStops(){
   var view     = tripView(route);
   var onThis   = (trip.route===route) && !!trip.started && !trip.ended;
   var mayTap   = tripMayTap(route);
+  /* Call ahead on an event shown before its night (v1.288.0): the driver
+     named for this route on it, not the coming Sunday's. */
+  var evAhead  = (!spRunning() && stopsViewSp()) || null;
+  var callMine = evAhead ? !!(evAhead.kind!=="journey" && sameName(st.driver||"", route==="South" ? evAhead.south : evAhead.north)) : mayTap;
   var watching = !mayTap && tripMayWatch();
   var queued   = tripLoadQ().length;
   /* Any pickup on a route he cannot tap can be followed. */
@@ -9591,7 +9595,7 @@ function rotaPaintStops(){
        and see the passengers phone number so they can speak with them in
        advance"). Any booked stop not yet marked, before or during his own
        run. The next stop keeps its pop-up, which has Call passenger. */
-    if(!s.arrival && mayTap && n>0 && !done && !view.ended && dwAttr.indexOf("data-pickopen")<0){
+    if(!s.arrival && callMine && n>0 && !done && !view.ended && dwAttr.indexOf("data-pickopen")<0){
       cls+=" pick-row"; dwAttr+=' data-callopen="'+esc(s.id)+'" data-callroute="'+esc(route)+'" role="button" tabindex="0"';
     }
     html+='<div class="'+cls+'"'+dwAttr+'>'+
@@ -10755,18 +10759,20 @@ setInterval(function(){ if(rotaStopsOpen) pickSync(); }, 10000);
    trip too. */
 var aheadPeople = null, aheadStopId = "", aheadOn = "";
 function aheadRoute(){ return aheadOn; }
+/* The event's date when Stops shows one before its night (v1.288.0), else "". */
+function aheadDay(){ var v=(!spRunning() && stopsViewSp()) || null; return v ? v.date : ""; }
 function aheadFetch(route, cb){
   if(!LIVE_ENDPOINT || !navigator.onLine || pinGateNeeded()){ cb(); return; }
   callFetch(LIVE_ENDPOINT, {
     method:"POST", redirect:"follow",
     headers:{ "Content-Type":"text/plain;charset=utf-8" },
     body: JSON.stringify({ token: CFG.token||"", action:"stoppeople",
-                           who:{ driver: st.driver, pin: st.pin, route: route } })
+                           who:{ driver: st.driver, pin: st.pin, route: route, date: aheadDay() } })
   }, POLL_TIMEOUT)
     .then(function(r){ return r.text(); })
     .then(function(t){
       var out = JSON.parse(t);
-      aheadPeople = { route: route, at: Date.now(),
+      aheadPeople = { route: route, day: aheadDay(), at: Date.now(),
                       people: (out && out.ok === true && out.people) ? out.people : {} };
       cb();
     })
@@ -10785,7 +10791,7 @@ function aheadPaint(){
   (rotaStops||[]).forEach(function(x){ if(x.id===id) s = x; });
   if(!s){ aheadClose(); return; }
   var n = rotaStopCounts[s.id] || 0;
-  var fresh = aheadPeople && aheadPeople.route === aheadRoute();
+  var fresh = aheadPeople && aheadPeople.route === aheadRoute() && (aheadPeople.day||"") === aheadDay();
   var list = ((fresh && aheadPeople.people[s.id]) || []).filter(function(p){ return p && p.phone; });
   var h = '<p class="eyebrow">'+esc(s.time)+'</p>'+
           '<h2 id="aheadTitle">'+esc(s.stop)+'</h2>'+
@@ -10795,7 +10801,7 @@ function aheadPaint(){
   else if(!list.length) h += '<p class="pick-n">No number</p>';
   list.forEach(function(p){
     h += '<button class="btn btn-ghost pick-call" type="button" data-aheadcall="'+esc(pickPhoneHref(p.phone))+'">'+
-           'Call passenger<small>'+esc(p.phone)+(p.seats>1 ? ' · '+p.seats+' people' : '')+'</small></button>';
+           'Call passenger<small>'+esc(p.phone)+(p.seats>1 ? ' · '+p.seats+' people' : '')+(p.home ? ' · Drop-off' : '')+'</small></button>';
   });
   h += '<button class="btn btn-ghost" type="button" id="aheadShut">Close</button></div>';
   var box = $("aheadModal");
@@ -10913,10 +10919,15 @@ function spJourneyDue(){
 }
 /* The service's button (v1.260.0): once its bookings have closed, that
    night's Stops and bookings, where Start trip is; before, who is booked. */
+/* One screen, at any time (v1.288.0, Asim 30 Dec 2026, as the Sunday card):
+   the event's card opens its own Stops and bookings, where Start trip comes
+   on the night and each booked stop has Call passenger. A journey has no
+   stops, so it keeps its list of who is on each bus. */
 function spGo(){
   var sp=mySpecial(); if(!sp) return;
   if(sp.kind==="journey"){ spOpen(); return; }
-  if(sp.date===rotaKey(new Date()) && tripClosed && tripClosedFor===sp.date){ rotaOpenStops(); return; }
+  var v=stopsViewSp();
+  if(v && v.date===sp.date){ rotaOpenStops(); return; }
   spOpen();
 }
 /* Mileage now, at Start trip with no check (v1.260.0). */
@@ -11000,7 +11011,7 @@ function spOpen(){
 function aheadOpen(id, route){
   aheadStopId = id;
   aheadOn = route;
-  if(!(aheadPeople && aheadPeople.route === route && Date.now() - aheadPeople.at < 60000)) aheadPeople = null;
+  if(!(aheadPeople && aheadPeople.route === route && (aheadPeople.day||"") === aheadDay() && Date.now() - aheadPeople.at < 60000)) aheadPeople = null;
   aheadPaint();
   if(!aheadPeople) aheadFetch(route, function(){
     if(aheadStopId !== id) return;

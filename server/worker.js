@@ -12005,6 +12005,28 @@ async function handleStopPeople(env, body) {
     if (!gate.ok) return json({ ok: false, error: "bad pin" });
   }
 
+  /* An event before its night (w2.216.0, Asim 30 Dec 2026: its card opens
+     its own Stops and bookings): the driver named for this route on it. */
+  const evDay = String((body && body.date) || "").trim();
+  const ev = evDay && evDay !== runDay() ? specialFor(evDay) : null;
+  if (ev && !isJourney(ev)) {
+    let evRow = null;
+    try { evRow = await getRotaRow(env, ev.key); } catch (e) {}
+    const named = route === "South" ? ev.south : route === "North" ? ev.north : "";
+    if (routeCancelled(evRow, route) || !sameName(named, row.name)) return json({ ok: false, error: "not your run" });
+    const evStops = pickupsAndArrivals(await nightStops(env, ev, { noPlan: true }));
+    const on = {};
+    for (const s of evStops) if (s.route === route && !s.arrival) on[s.id] = true;
+    const homes = await specialHomes(env, ev.key);
+    const people = {};
+    for (const b of await liveBookings(env, ev.key)) {
+      if (!on[b.stopId] || !(b.seats > 0)) continue;
+      (people[b.stopId] = people[b.stopId] || []).push({
+        phone: String(b.phone || "").trim(), seats: b.seats, ...(homes[String(b.row)] === true ? { home: true } : {}) });
+    }
+    return json({ ok: true, date: ev.key, route: route, trip: null, people: people });
+  }
+
   const key = runDay();
   const state = await tripState(env, key, route);
   /* Before Start trip too, from w2.130.0 (Asim, 13 Dec 2026: the driver
@@ -12022,10 +12044,12 @@ async function handleStopPeople(env, body) {
   const onRoute = {};
   for (const s of stops) if (s.route === route && !s.arrival) onRoute[s.id] = true;
   const people = {};
+  /* Drop-off on the night itself too (w2.216.0). */
+  const homesNow = specialFor(key) ? await specialHomes(env, key) : {};
   for (const b of await liveBookings(env, key)) {
     if (!onRoute[b.stopId] || !(b.seats > 0)) continue;
     (people[b.stopId] = people[b.stopId] || []).push({
-      phone: String(b.phone || "").trim(), seats: b.seats });
+      phone: String(b.phone || "").trim(), seats: b.seats, ...(homesNow[String(b.row)] === true ? { home: true } : {}) });
   }
   return json({ ok: true, date: key, route: route, trip: state.trip, people: people });
 }
