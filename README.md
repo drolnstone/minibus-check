@@ -1347,7 +1347,16 @@ From 12:00 on its day until 00:00 the night is the run day (runDay in the
 Worker, spRunning in the Driver App): its named drivers drive, its times
 and booked numbers are on the Driver App, and Church Bus follows the bus
 live. Bookings, the rota and every Sunday window still read the Sunday.
-Hand over, the day plan and a second trip are Sundays only.
+Hand over and a second trip are Sundays only.
+
+The day plan (w2.209.0, Asim 29 Dec 2026): an event with pickups is
+planned from its booked stops when its bookings close, as a Sunday at
+06:00 (sweepSpecialPlans; kept in day_plan under the event's date, in its
+own times, laid on after specialTimes). "Your bus tonight" and "You are
+driving tonight" carry it (planEnsure makes it first if the minute has
+not). The Driver App hub button shows its driver's Depart (Check too only
+when Vehicle check needed is ticked; a journey, its Church time). A new
+time at Church moves the plan (dayPlanShift); a new date drops it.
 
 The night is a Bus used, not a Sunday morning (w2.172.0, Asim, 27 Dec
 2026): no check or departure alerts, no parked mileage. A run still open

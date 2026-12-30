@@ -24,7 +24,7 @@
    which backend served a page without opening anything.
    ========================================================================== */
 
-const SCRIPT_VERSION = "w2.207.0";
+const SCRIPT_VERSION = "w2.209.0";
 
 /* THE SHEET'S OWN VERSION, so both apps can print all three numbers on one
    line and nobody has to open the spreadsheet to find the third.
@@ -1727,14 +1727,18 @@ async function getStops(env, key, opt) {
   if (moves.length) list = applyStopMoves(list, moves);
   /* Trip 2's call at a full Trip 1 stop (w2.142.0), with or without the split. */
   try { list = await applySplitExtrasFor(env, k, list); } catch (e) {}
-  /* The day's plan from booked stops (w2.127.0), once bookings have closed. */
-  if (!(opt && opt.noPlan)) { try { list = await applyDayPlansFor(env, k, list); } catch (e) {} }
+  const sp = specialFor(k);
+  /* The day's plan from booked stops (w2.127.0), once bookings have closed.
+     A special's plan is in its own times, so it goes on after them (w2.209.0). */
+  if (!sp && !(opt && opt.noPlan) && new Date(k + "T12:00:00Z").getUTCDay() === 0) { try { list = await applyDayPlansFor(env, k, list); } catch (e) {} }
   /* A second trip for overflow (w2.106.0), unless asked for without it. */
   if (!(opt && opt.noSplit)) { try { list = await applySplitsFor(env, k, list); } catch (e) {} }
   /* A special service's own times (w2.163.0). */
-  const sp = specialFor(k);
   if (sp && isJourney(sp)) return journeyStops(sp);
-  if (sp) list = specialTimes(list, sp);
+  if (sp) {
+    list = specialTimes(list, sp);
+    if (!(opt && opt.noPlan)) { try { list = await applyDayPlansFor(env, k, list); } catch (e) {} }
+  }
   return list;
 }
 /* A JOURNEY (w2.191.0, Asim, 28 Dec 2026: e.g. Festival of Life). No
@@ -2888,9 +2892,13 @@ function spDayWord(key) {
 }
 /* The night's stops and times (w2.172.0, audit 27 Dec 2026): the Bus Stops
    tab as it stands, with no Sunday's moves, splits or plan laid over it. */
-async function nightStops(env, sp) {
+async function nightStops(env, sp, opt) {
   if (isJourney(sp)) return journeyStops(sp);
-  return specialTimes(await getStopsRaw(env), sp);
+  const list = specialTimes(await getStopsRaw(env), sp);
+  /* Its own plan from booked stops (w2.209.0, Asim 29 Dec 2026: the driver
+     should know when to depart Church), once bookings have closed. */
+  if (opt && opt.noPlan) return list;
+  try { return await applyDayPlansFor(env, sp.key, list); } catch (e) { return list; }
 }
 function specialOver(s, t) { const e = specialEnd(s); return !e || t >= e.getTime(); }
 function specialsOpen(now) {
@@ -8623,6 +8631,13 @@ async function wakeSpecialPassengers(env) {
     const from = Math.max(close.getTime(), jFrom || specialStart(sp).getTime());
     if (now < from || today !== sp.key) continue;
     if (now >= spSendUntil(sp, await nightStops(env, sp), from)) continue;
+    /* With the night's plan in it (w2.209.0): made now if not yet. */
+    if (!isJourney(sp)) {
+      let row0 = null;
+      try { row0 = await getRotaRow(env, sp.key); } catch (e) {}
+      const rts = routeNames(pickupsAndArrivals(await nightStops(env, sp, { noPlan: true }))).filter((rt) => !routeCancelled(row0, rt));
+      await planEnsure(env, sp, rts);
+    }
     const once = await env.DB.prepare("INSERT OR IGNORE INTO settings (k, v) VALUES (?, ?)")
       .bind("sptonight|" + sp.key, JSON.stringify({ at: now })).run();
     if (once && once.meta && typeof once.meta.changes === "number" && once.meta.changes === 0) continue;
@@ -9045,6 +9060,17 @@ async function checkTimesFor(env, all, route, who) {
   return { depart: d.time, check: hhmmLess(d.time, lead), lead };
 }
 
+/* A SPECIAL'S DRIVER TIMES (w2.209.0, Asim 29 Dec 2026): leaving Church
+   (a journey: its Church time), planned from booked stops once bookings
+   close; the check time only when Vehicle check needed is ticked. */
+async function specialDutyTimes(env, sp, all, route, who) {
+  const depart = isJourney(sp) ? String(sp.church || "") : ((departStopFor(all, route) || {}).time || "");
+  if (!depart) return null;
+  let check = "";
+  if (sp.check) { try { check = hhmmLess(depart, await checkLeadFor(env, who)); } catch (e) {} }
+  return { depart, check };
+}
+
 /* A CHECK STARTED, told by the phone when its first stage opens. Kept for
    the day, by the driver's name and by the bus, so neither check push goes
    to somebody halfway through one. */
@@ -9136,7 +9162,8 @@ async function handleDuty(env, body) {
   const route = routeNames(stops).find((rt) => rotaDriverFor(rotaRow, rt).toLowerCase() === me) || "";
   if (!route) return json({ ok: true, sunday: key, route: "", hand });
   if (routeCancelled(rotaRow, route)) return json({ ok: true, sunday: key, route, off: true, hand });
-  const ck = await checkTimesFor(env, all, route, who);
+  const spDay = specialFor(key);
+  const ck = spDay ? await specialDutyTimes(env, spDay, all, route, who) : await checkTimesFor(env, all, route, who);
   const out = { ok: true, sunday: key, route, hand,
                 depart: ck ? ck.depart : "", check: ck ? ck.check : "", state: "" };
   const p = londonParts(new Date());
@@ -9474,6 +9501,9 @@ async function wakeSpecialDuty(env) {
     const dayFrom = isJourney(sp) ? londonMoment(sp.key, minHHMM(Math.max(0, hhmmMin(sp.church) - 120))).getTime() : specialStart(sp).getTime();
     const dutyFrom = Math.max(close.getTime(), dayFrom);
     if (now < dutyFrom || now >= spSendUntil(sp, all, dutyFrom)) continue;
+    /* With the night's planned departure (w2.209.0): made now if not yet. */
+    await planEnsure(env, sp, routes);
+    const planned = await nightStops(env, sp);
     const list = [];
     for (const rt of routes) {
       const who = String((rt === "North" ? sp.north : rt === "South" ? sp.south : rotaDriverFor(row, rt)) || "").trim();
@@ -9485,7 +9515,7 @@ async function wakeSpecialDuty(env) {
       const once = await env.DB.prepare("INSERT OR IGNORE INTO settings (k, v) VALUES (?, ?)")
         .bind(mark, JSON.stringify({ at: now, who: who })).run();
       if (once && once.meta && typeof once.meta.changes === "number" && once.meta.changes === 0) continue;
-      const dep = all.find((x) => x.route === rt && x.depart) || null;
+      const dep = planned.find((x) => x.route === rt && x.depart) || null;
       const booked = await routeBooked(env, sp.key, rt, all);
       list.push({ name: who, mark, title: "You are driving " + spDayWord(sp.key),
                   body: (isJourney(sp) ? journeyBusName(rt) + ". Depart Church " + sp.church + "." : rt + "." + (dep && dep.time ? " Depart " + dep.time + "." : "")) +
@@ -11712,6 +11742,20 @@ async function specialsForDriversBuses(env, list) {
     for (const rt of ["North", "South"]) {
       try { x[rt === "North" ? "northBus" : "southBus"] = (await busFor(env, x.date, rt, buses, row)).reg || ""; } catch (e) {}
     }
+    /* Its driver's Depart (and Check, when ticked) on the hub button (w2.209.0). */
+    try {
+      const sp = specialList().find((y) => y && y.key === x.date) || null;
+      if (sp) {
+        const night = await nightStops(env, sp);
+        for (const rt of ["North", "South"]) {
+          const who = rt === "North" ? sp.north : sp.south;
+          const tm = await specialDutyTimes(env, sp, night, rt, who || "");
+          const pre = rt === "North" ? "north" : "south";
+          x[pre + "Dep"] = tm ? tm.depart : "";
+          x[pre + "Check"] = tm ? tm.check : "";
+        }
+      }
+    } catch (e) {}
     /* A journey's Bus 2 (w2.194.0): anybody on it, so its driver is asked
        for Bus used only when it went. */
     if (x.kind === "journey") {
@@ -14593,6 +14637,27 @@ async function dayPlanPut(env, key, route, rec) {
   return rec;
 }
 
+/* A special's plan moved by its new time at Church (w2.209.0), or dropped. */
+async function dayPlanShift(env, key, by) {
+  const day = await dayPlanDay(env, key);
+  if (!day || !by || isNaN(by)) return;
+  const mv = (t) => (/^\d{1,2}:\d{2}$/.test(String(t || "")) ? minHHMM(hhmmMin(t) + by) : t);
+  const mvAll = (o) => { const x = {}; for (const k of Object.keys(o || {})) x[k] = mv(o[k]); return x; };
+  for (const route of Object.keys(day)) {
+    const rec = day[route];
+    if (!rec || rec.frozen) continue;
+    await dayPlanPut(env, key, route, Object.assign({}, rec, { times: mvAll(rec.times), told: mvAll(rec.told), dep: mv(rec.dep), sig: "",
+      /* What the driver was told moves too: the save tells him itself. */
+      driverTold: String(rec.driverTold || "").replace(/\b\d{2}:\d{2}\b/g, mv) }));
+  }
+}
+async function dayPlanDrop(env, key) {
+  const all = await dayPlanAll(env);
+  if (!all[key]) return;
+  delete all[key];
+  await cachePut(env, DAY_PLAN_KEY, all).run();
+}
+
 const dayPlanOn = (rec) => !!(rec && rec.times && Object.keys(rec.times).length);
 
 /* The plan laid over the list: planned stops carry planned:true and their
@@ -14728,6 +14793,12 @@ function dayPlanDriverBody(line, rec) {
 
 /* Every minute on a Sunday from 06:01 until each route's run starts. */
 async function sweepDayPlan(env) {
+  let n = 0;
+  try { n += await sweepSundayPlan(env); } catch (e) {}
+  try { n += await sweepSpecialPlans(env); } catch (e) {}
+  return n;
+}
+async function sweepSundayPlan(env) {
   const now = Date.now();
   const key = londonKey(new Date(now));
   if (londonParts(new Date(now)).dow !== 0 || key !== runSunday()) return 0;
@@ -14739,12 +14810,53 @@ async function sweepDayPlan(env) {
   const raw = await getStops(env, key, { noSplit: true, noPlan: true });
   let rotaRow = null;
   try { rotaRow = await getRotaRow(env, key); } catch (e) {}
-  const day = (await dayPlanDay(env, key)) || {};
-  const booked = await bookedStopIds(env, key);
-  const set = await etaSettings(env);
   let morning = null;
   try { morning = await cacheGet(env, "morning_done"); } catch (e) {}
   const told = !!(morning && morning.key === key);
+  return await planRoutes(env, key, raw, rotaRow, told);
+}
+
+/* A SPECIAL SERVICE'S PLAN (w2.209.0, Asim 29 Dec 2026: "the driver should
+   know when to depart from Church"). As a Sunday's, on the night's own times
+   and booked stops: every minute from bookings closing until each route's
+   run starts. "Your bus tonight" and "You are driving tonight" carry it
+   (planEnsure); after them a stop whose time changed is told once, and the
+   driver once. Not for a journey, which has no pickups. */
+async function sweepSpecialPlans(env, only) {
+  const now = Date.now();
+  let n = 0;
+  for (const sp of specialsOpen()) {
+    if (only && sp.key !== only) continue;
+    if (isJourney(sp) || String(sp.status || "") === "Cancelled/declined") continue;
+    const close = specialCloseAt(sp), end = specialEnd(sp);
+    if (!close || now < close.getTime() || (end && now >= end.getTime())) continue;
+    const raw = await nightStops(env, sp, { noPlan: true });
+    let rotaRow = null;
+    try { rotaRow = await getRotaRow(env, sp.key); } catch (e) {}
+    let told = false;
+    try { told = !!(await env.DB.prepare("SELECT k FROM settings WHERE k=?").bind("sptonight|" + sp.key).first()); } catch (e) {}
+    n += await planRoutes(env, sp.key, raw, rotaRow, told, true);
+  }
+  return n;
+}
+
+/* A special's plan made now when it is not yet, for the messages that
+   carry its times ("Your bus tonight", "You are driving tonight"), so they
+   never go out ahead of it, whatever order the minute runs in. */
+async function planEnsure(env, sp, routes) {
+  if (isJourney(sp)) return;
+  const day = (await dayPlanDay(env, sp.key)) || {};
+  if ((routes || []).every((rt) => !!day[rt])) return;
+  try { await sweepSpecialPlans(env, sp.key); } catch (e) {}
+}
+
+/* Each route's plan for one day, Sunday or special. told: the day's first
+   message (07:00, or "Your bus tonight") has gone. */
+async function planRoutes(env, key, raw, rotaRow, told, special) {
+  const now = Date.now();
+  const day = (await dayPlanDay(env, key)) || {};
+  const booked = await bookedStopIds(env, key);
+  const set = await etaSettings(env);
   let n = 0;
 
   for (const route of routeNames(pickupsAndArrivals(raw))) {
@@ -14771,6 +14883,9 @@ async function sweepDayPlan(env) {
     if (!split) {
       try { const sd = await splitDay(env, key); if (sd && sd[route] && sd[route].told && !sd[route].lateOnly) split = sd[route]; } catch (e) {}
     }
+    /* A special's route called off keeps its plan (w2.209.0): put back on,
+       its phones hear "Bus back on" with the times they had, once. */
+    if (special && routeCancelled(rotaRow, route) && !split) continue;
     if (routeCancelled(rotaRow, route) || split) {
       if (rec) await dayPlanPut(env, key, route, null);
       continue;
@@ -14802,7 +14917,9 @@ async function sweepDayPlan(env) {
         rec = await dayPlanPut(env, key, route, Object.assign({}, p, {
           sig, at: now, legsOk: got.ok, legs: got.legs,
           told: (rec && rec.told) || {}, driverTold: (rec && rec.driverTold) || "",
-          base: rec ? rec.base : (told ? "" : "morning") }));
+          /* A special's route first planned after "Your bus tonight" was
+             off then (w2.209.0): its "Bus back on" carries these times. */
+          base: rec ? rec.base : (told && !special ? "" : "morning") }));
       }
     }
     if (!told) continue;
@@ -18142,6 +18259,7 @@ async function actSpecial(env, me, act) {
        has its time and each driver his departure. So the save tells them. */
     const retimed = !!(had && church !== had.church && bookingsClosed(had.key));
     const oldNight = retimed ? await stopsOf(had) : [];
+    const oldChurch = had ? String(had.church || "") : "", oldKey = had ? had.key : "";
     /* Vehicle check needed (w2.178.0, Asim, 28 Dec 2026): unticked by
        default, as a special service is a Bus used; ticked for a journey. */
     const check = act.check === true || act.check === "1" || act.check === "true";
@@ -18174,6 +18292,12 @@ async function actSpecial(env, me, act) {
        route gets "You are driving" with the day and the time leaving Church;
        one taken off, or whose day moved, is told too. Driver App, else email. */
     r.after = async () => {
+      /* Its plan from booked stops (w2.209.0) moves with the time at Church,
+         so the new times are worked out from it; another date drops it. */
+      try {
+        if (oldKey && oldKey !== key) await dayPlanDrop(env, oldKey);
+        else if (oldKey && oldChurch !== church) await dayPlanShift(env, key, hhmmMin(church) - hhmmMin(oldChurch));
+      } catch (e) {}
       try {
         const night = await stopsOf(rec);
         const tell = [];

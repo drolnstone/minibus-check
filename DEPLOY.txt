@@ -1,10 +1,31 @@
 MINIBUS
 =======
-  pages v1.281.0 · server w2.207.0 · sheet v1.172.0
+  pages v1.283.0 · server w2.209.0 · sheet v1.172.0
 
-YOU ARE ON   pages v1.281.0 · server w2.206.0 · sheet v1.172.0
+YOU ARE ON   pages v1.281.0 · server w2.207.0 · sheet v1.172.0
 MERGING      takes you to the line above. Nothing to run by hand.
 
+WHAT CHANGES (29 Dec 2026, a special's depart time, Asim: "All")
+  1. Driver App hub: the event's button carries its driver's time under
+     the name, "Depart 20:17"; "Check 19:47 · Depart 20:17" only when
+     Vehicle check needed is ticked; a journey "Depart Church 09:00".
+  2. An event with pickups is planned from its booked stops when its
+     bookings close, as a Sunday is at 06:00 (same drive times, stands
+     and rules): with the first stops unbooked the bus leaves Church
+     later. Until the close, the timetable moved to the night.
+  3. "Your bus tonight" and Church Bus give each passenger the planned
+     time; a coordinator booking after the close re-plans, and a stop
+     whose time changed is told once.
+  4. "You are driving tonight" and the night's list carry the planned
+     Depart; a later change sends "North: Leave Church 20:25" once.
+  5. Any card with no check time reads "Depart 20:17" (it read only the
+     route).
+  6. A journey: nothing to plan (no pickups); its button shows its time.
+  A time at Church changed after the close moves the plan with it; a
+  route called off and put back keeps its plan (told once, by "Bus back
+  on"). Sundays unchanged.
+
+PREVIOUSLY
 WHAT CHANGES (29 Dec 2026, audit of PRs 311 and 312, Asim: "Yes")
   1. On an event's own day, the "back on" minute check reads two small
      lists per route, as the days before do, not the whole settings table
