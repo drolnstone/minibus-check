@@ -80,7 +80,7 @@ export default async function (root) {
     G.reply(new Response("", { status: 500 }));
     G.reply(new Response("", { status: 500 }));
     await atTime(AT("10:12"), () => W.wakeAppHidden(env));
-    /* From w2.208.0 (audit PR 313) the line stays on the phone and the
+    /* From w2.210.0 (audit PR 313) the line stays on the phone and the
        clock pushes it again the next minute; before, it was given back
        for the next sweep. Either way it arrives once. */
     const tag = "hidden|" + KEY + "|North|t1|" + T("10:10");

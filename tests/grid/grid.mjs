@@ -257,7 +257,7 @@ export async function runGrid(root, opts) {
   }
 
   /* Messages: every push, read as the phone would show it, and every email row. */
-  /* Per database: each cell has its own, numbered from 1 (w2.208.0). One
+  /* Per database: each cell has its own, numbered from 1 (w2.210.0). One
      count for all of them hid a cell's emails behind an earlier cell's. */
   const mailSeenOf = new WeakMap();
   async function drain(env, db) {

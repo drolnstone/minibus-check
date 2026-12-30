@@ -1065,6 +1065,8 @@ body.no-foot .trip-actions{padding-bottom:calc(10px + var(--safe-b))}
 .pick-call{display:flex;flex-direction:column;align-items:center;justify-content:center;
   min-height:58px;line-height:1.15}
 .pick-n.bad{color:var(--stop);font-weight:700}
+#toSpecial{flex-direction:column;line-height:1.15}
+#toSpecial .sp-times{display:block;font-family:inherit;font-size:15px;font-weight:600;letter-spacing:0;opacity:.85}
 .pick-call small{font-family:inherit;font-size:13px;font-weight:400;color:var(--muted);letter-spacing:0}
 .pick-moving{display:none;margin:0 0 10px;padding:11px 12px;border-radius:12px;
   background:var(--stop);color:var(--stop-on);font-weight:700;text-align:center}
@@ -1953,7 +1955,7 @@ var QKEY = "fleet.queue.v1";
    whoever is debugging off after the wrong thing entirely. If these three
    ever disagree again, the highest one is the truth and the others were
    forgotten. */
-var APP_VERSION = "v1.281.0";
+var APP_VERSION = "v1.283.0";
 /* How often an open screen asks the live server again (v1.201.0, Asim
    6 Dec 2026: every app as live as it can be). */
 var POLL_LIVE_MS = 5000;
@@ -3281,7 +3283,7 @@ function paintLinks(){
   var live = tripClosed && !!rotaStops.length && !checkOwed;
   var stops=$("toStops"), rota=$("toRota"), check=$("toCheck");
   var spb=$("toSpecial"), mySp=mySpecial();
-  if(spb){ spb.style.display = mySp ? "" : "none"; if(mySp) spb.textContent = mySp.name+" \u00B7 "+spDay(mySp.date); }
+  if(spb){ spb.style.display = mySp ? "" : "none"; if(mySp) spb.innerHTML = esc(mySp.name+" \u00B7 "+spDay(mySp.date))+spTimesHtml(mySp); }
   if(stops) stops.className = "btn btn-wide "+(live?"btn-main":"btn-ghost");
   if(rota)  rota.className  = "btn btn-ghost btn-wide";
   var usedB=$("toUsed");
@@ -6875,7 +6877,9 @@ function dutyHtml(){
     return '<div class="dw dw-warn"><p class="dw-eyebrow">'+eyebrow+'</p>'+
            '<p class="dw-big">'+esc(d.route)+' not running</p></div>';
   }
-  var big = d.check ? "Check "+esc(d.check)+" · Depart "+esc(d.depart) : esc(d.route);
+  /* Depart alone when there is no check time: a special with Vehicle check
+     needed unticked (v1.283.0). */
+  var big = d.check ? "Check "+esc(d.check)+" · Depart "+esc(d.depart) : d.depart ? "Depart "+esc(d.depart) : esc(d.route);
   var cls = "", sub = "";
   var state = today ? d.state : "";
   /* His bus stopped by today's check (v1.278.0, grid test part two): it
@@ -10900,6 +10904,18 @@ function spMilesAsk(reg, then){
   box.onclick=function(e){ if(e.target===box) shut(); };
   box.classList.add("is-on"); box.setAttribute("aria-hidden","false");
   setTimeout(function(){ try{ inp.focus(); }catch(e){} }, 50);
+}
+/* His Depart under the special's name (v1.283.0, Asim 29 Dec 2026: the
+   driver should know when to depart Church): planned from booked stops once
+   bookings close; Check first only when Vehicle check needed is ticked; a
+   journey departs Church at its agreed time. */
+function spTimesHtml(sp){
+  var n = sameName(sp.north, st.driver), pre = n ? "north" : "south";
+  var dep = sp[pre+"Dep"] || (sp.kind==="journey" ? sp.church : "") || "";
+  if(!dep) return "";
+  var ck = sp.check ? (sp[pre+"Check"] || "") : "";
+  var t = (ck ? "Check "+ck+" \u00B7 " : "")+(sp.kind==="journey" ? "Depart Church " : "Depart ")+dep;
+  return '<small class="sp-times">'+esc(t)+'</small>';
 }
 function spDay(k){ var d=rotaDateFromKey(k); return d.toLocaleDateString("en-GB",{weekday:"short",day:"numeric",month:"short"}).replace(",",""); }
 function spClose(){ var box=$("spModal"); box.classList.remove("is-on"); box.setAttribute("aria-hidden","true"); $("spBody").innerHTML=""; }
