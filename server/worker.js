@@ -16654,15 +16654,23 @@ async function coordLoad(env, me) {
     /* Kept 30 s (w2.216.0, audit of PRs 319-320, Asim 30 Dec 2026): the app
        asks every 5 s. A booking or coordinator change on this server drops
        it at once. */
+    /* And only while its bookings are as they were: one small count, so a
+       seat taken by any road shows at once. */
+    let mark = "";
+    try {
+      const f = await env.DB.prepare("SELECT COUNT(*) AS n, COALESCE(SUM(seats),0) AS s, COALESCE(MAX(received),0) AS r, " +
+        "SUM(CASE WHEN lower(status)='cancelled' THEN 1 ELSE 0 END) AS c FROM bookings WHERE sunday = ?").bind(sp.key).first();
+      mark = f ? [f.n, f.s, f.r, f.c].join("|") : "";
+    } catch (e) { mark = String(Math.random()); }
     const kept = spSeatsKept(env)[sp.id];
-    if (kept && Date.now() - kept.at < SP_SEATS_KEEP_MS) { out.specialSeats[sp.id] = kept.v; continue; }
+    if (kept && kept.mark === mark && Date.now() - kept.at < SP_SEATS_KEEP_MS) { out.specialSeats[sp.id] = kept.v; continue; }
     try {
       let row = null;
       try { row = await getRotaRow(env, sp.key); } catch (e) { row = null; }
       const all = await nightStops(env, sp);
       const routes = routeNames(pickupsAndArrivals(all)).filter((rt) => !routeCancelled(row, rt));
       out.specialSeats[sp.id] = await specialSeatsNow(env, sp, row, all, routes);
-      spSeatsKept(env)[sp.id] = { at: Date.now(), v: out.specialSeats[sp.id] };
+      spSeatsKept(env)[sp.id] = { at: Date.now(), mark: mark, v: out.specialSeats[sp.id] };
     } catch (e) {}
   }
 

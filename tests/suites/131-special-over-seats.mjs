@@ -85,14 +85,14 @@ export default async function (root) {
     });
   });
 
-  s.test("First-screen seats kept 30 s, dropped by a booking (w2.216.0, audit of PRs 319-320)", async (a) => {
+  s.test("First-screen seats kept 30 s while bookings stand still (w2.216.0, audit of PRs 319-320)", async (a) => {
     const { env, sp } = await fresh();
     await atTime("2026-12-29T12:00:00Z", async () => {
       const L0 = (await coord(env, { op: "load" })).specialSeats[sp.id];
       await env.DB.prepare("INSERT INTO bookings (sunday, route, stop_id, stop, seats, status, received) VALUES (?,?,?,?,?,?,1)")
         .bind(SP, "South", "S03", "x", 3, "Booked").run();
       const L1 = (await coord(env, { op: "load" })).specialSeats[sp.id];
-      a.eq(L1.South.booked, L0.South.booked, "a change behind its back waits for the 30 s");
+      a.eq(L1.South.booked, L0.South.booked + 3, "a seat put in by any road shows at once");
       await book(env, 70, "S04", 1);
       const L2 = (await coord(env, { op: "load" })).specialSeats[sp.id];
       a.eq(L2.South.booked, L0.South.booked + 4, "a booking shows at once");
