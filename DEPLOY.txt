@@ -1,10 +1,21 @@
 MINIBUS
 =======
-  pages v1.284.0 · server w2.212.0 · sheet v1.172.0
+  pages v1.285.0 · server w2.213.0 · sheet v1.172.0
 
-YOU ARE ON   pages v1.284.0 · server w2.211.0 · sheet v1.172.0
+YOU ARE ON   pages v1.284.0 · server w2.212.0 · sheet v1.172.0
 MERGING      takes you to the line above. Nothing to run by hand.
 
+WHAT CHANGES (30 Dec 2026, Sent folder, Asim: "Do all")
+  1. Send a message has a Sent button. It opens every message sent from
+     the Coordinator App, newest first, 20 at a time with More: who it
+     went to, the words, who sent it, when, and how many phones took it.
+  2. Every coordinator sees every message. All, Mine, or one other
+     coordinator's at the top. Your own show no name. Kept for good.
+     Messages from before this change are there too, without the phone
+     count.
+  3. Alerts is unchanged: sent messages still show there for 7 days.
+
+PREVIOUSLY
 WHAT CHANGES (30 Dec 2026, audit of PR 316, Asim: "Do all. Now")
   1. The push-again list tries the phone waiting longest first, and a
      failed try goes to the back. In the same order every minute, two
@@ -14,7 +25,6 @@ WHAT CHANGES (30 Dec 2026, audit of PR 316, Asim: "Do all. Now")
      "New time at". If the tonight line never landed before its window
      shut, that phone had neither.
 
-PREVIOUSLY
 WHAT CHANGES (30 Dec 2026, audit of PRs 314 and 315, Asim: "fix all")
   1. A push the phone's push service did not answer at all is pushed
      again each minute, like a busy one. Only busy answers were (the
@@ -32,7 +42,6 @@ WHAT CHANGES (30 Dec 2026, audit of PRs 314 and 315, Asim: "fix all")
      the event's button is the highlighted one, not Vehicle check. On the
      day, Vehicle check leads only when Vehicle check needed is ticked.
 
-PREVIOUSLY
 WHAT CHANGES (30 Dec 2026, audit of PR 313, Asim: "proceed")
   1. A special's "No bus" whose push fails is tried again the next minute.
      It was never sent.

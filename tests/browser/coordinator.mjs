@@ -2462,6 +2462,38 @@ if (want("C56")) {
   await p.ctx.close();
 }
 
+/* C56c — Sent (v1.285.0, Asim, 30 Dec 2026): Send a message's Sent button
+   opens every message sent, newest first, with who it went to, the words,
+   the sender and the phones it reached. */
+if (want("C56c")) {
+  const p = await page(env);
+  await p.signIn(PIN);
+  await p.tap('[data-do="message"]');
+  await p.pg.fill("#msgText", "North leaves at 10:20 today.");
+  await p.pg.click('#msgTo button[data-v="drivers"]');
+  await p.pg.click("#sheetGo");
+  await p.wait(1500);
+  await p.tap('[data-do="message"]');
+  await p.pg.click("#msgSent");
+  await p.wait(1200);
+  const hash = await p.pg.evaluate(() => location.hash);
+  const first = await p.text("#sentBody li");
+  const sheetUp = await p.sheetUp();
+  const me = await p.pg.evaluate(() => who);
+  const chips = await p.pg.$$eval("#sentBy button", (els) => els.map((e) => e.textContent + (e.classList.contains("on") ? "*" : "")));
+  await p.shot("C56c-sent-folder");
+  await p.pg.click('#sentBy button:nth-child(2)');
+  await p.wait(1200);
+  const mineOn = await p.pg.$$eval("#sentBy button.on", (els) => els.map((e) => e.textContent).join(","));
+  const mineFirst = await p.text("#sentBody li");
+  check("C56c", "Send a message: Sent lists the message just sent first, to drivers, with phones, no own name; All and Mine",
+        hash === "#sent" && /^To Drivers/.test(first) && /North leaves at 10:20 today\./.test(first) && /phones?/.test(first) &&
+        first.indexOf(me) === -1 && chips[0] === "All*" && chips[1] === "Mine" && mineOn === "Mine" && /North leaves/.test(mineFirst) &&
+        !sheetUp && !p.errs.length,
+        JSON.stringify({ hash, first, me, chips, mineOn, mineFirst, sheetUp, errs: p.errs }).slice(0, 900));
+  await p.ctx.close();
+}
+
 /* C57 — every driver's phone number on Drivers, one tap to ring (v1.111.0,
    Asim, 11 Oct 2026). */
 if (want("C57")) {
