@@ -7739,6 +7739,12 @@ async function pushAgain(env) {
   const keys = await vapidKeys(env);
   const t0 = Date.now();
   let n = 0;
+  /* Longest waiting first (w2.212.0, audit PR 316, Asim: "Do all"): in the
+     same order every minute, two phones whose push service hangs used the
+     whole 20 seconds each time, and phones behind them waited out their 30
+     minutes. A failed try goes to the back of the line. */
+  const when = (x) => { try { const it = JSON.parse(x.v); return Number(it.tried) || Number(it.at) || 0; } catch (e) { return 0; } };
+  due.sort((p, q) => when(p) - when(q));
   for (const x of due) {
     if (Date.now() - t0 > PUSH_AGAIN_BUDGET_MS) break;
     let it = null; try { it = JSON.parse(x.v); } catch (e) {}
@@ -7761,6 +7767,8 @@ async function pushAgain(env) {
       if (it.tag) {
         try { await env.DB.prepare("INSERT OR REPLACE INTO settings (k, v) VALUES (?, ?)").bind("wk|" + it.tag + "|" + sub.id, JSON.stringify({ at: Date.now() })).run(); } catch (e) {}
       }
+    } else {
+      try { await env.DB.prepare("UPDATE settings SET v=? WHERE k=?").bind(JSON.stringify(Object.assign({}, it, { tried: Date.now() })), x.k).run(); } catch (e) {}
     }
   }
   return n;
@@ -8841,6 +8849,11 @@ async function tonightOwed(env, key, route, sub) {
   try {
     if (!(await env.DB.prepare("SELECT k FROM settings WHERE k=?").bind("sptonight|" + key).first())) return false;
     if (await wkAt(env, "morn|" + key + "|" + baseRoute(route), sub.id)) return false;
+    /* Not while its push is failing (w2.212.0, audit PR 316, Asim: "Do
+       all"): if it never lands before the window shuts, that phone had
+       neither line. "New time at" goes; the sweep sends the tonight line
+       again while it is owed. */
+    if (await env.DB.prepare("SELECT k FROM settings WHERE k=?").bind("pr|" + sub.id).first()) return false;
     const close = specialCloseAt(sp);
     const from = Math.max(close ? close.getTime() : 0, specialStart(sp).getTime());
     return Date.now() < spSendUntil(sp, await nightStops(env, sp), from);

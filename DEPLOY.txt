@@ -16,6 +16,15 @@ WHAT CHANGES (30 Dec 2026, Sent folder, Asim: "Do all")
   3. Alerts is unchanged: sent messages still show there for 7 days.
 
 PREVIOUSLY
+WHAT CHANGES (30 Dec 2026, audit of PR 316, Asim: "Do all. Now")
+  1. The push-again list tries the phone waiting longest first, and a
+     failed try goes to the back. In the same order every minute, two
+     phones whose push service hung used the whole 20 seconds, and phones
+     behind them waited out their 30 minutes.
+  2. An event: a phone whose "Your bus tonight" push is failing still gets
+     "New time at". If the tonight line never landed before its window
+     shut, that phone had neither.
+
 WHAT CHANGES (30 Dec 2026, audit of PRs 314 and 315, Asim: "fix all")
   1. A push the phone's push service did not answer at all is pushed
      again each minute, like a busy one. Only busy answers were (the
