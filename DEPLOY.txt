@@ -2,9 +2,16 @@ MINIBUS
 =======
   pages v1.288.0 · server w2.216.0 · sheet v1.172.0
 
-YOU ARE ON   pages v1.287.0 · server w2.215.0 · sheet v1.172.0
+YOU ARE ON   pages v1.288.0 · server w2.215.0 · sheet v1.172.0
 MERGING      takes you to the line above. Nothing to run by hand.
 
+WHAT CHANGES (30 Dec 2026, Asim: "Fix all")
+  Cloudflare's build of PR 321 ran past its time limit, so server w2.216.0
+  never went live. The build now runs the grid once (as it is); the grid
+  with failing pushes keeps running on GitHub on every change. Merging this
+  puts w2.216.0 live.
+
+PREVIOUSLY
 WHAT CHANGES (30 Dec 2026, audit of PRs 319 and 320, Asim: "Go all")
   1. Edit booking on a booking never asked about the drop-off (made
      before the question came in): choosing No says "No drop-off" ("No
