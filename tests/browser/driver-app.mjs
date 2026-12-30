@@ -559,7 +559,7 @@ if (want("T19")) {
         !first.bar && first.brand && first.icon === "Driver App" &&
         hub.bar && hub.title === "Driver" && hub.sub === SAMPLE && !hub.plate && !hub.lamps && hub.hubLine === "" &&
         choosing.title === "Vehicle check" && choosing.sub === SAMPLE && !choosing.plate && !choosing.lamps &&
-        chosen.plate === "NH56 FWP" && chosen.lamps && chosen.title === "Vehicle check" && /Transit/.test(chosen.sub),
+        /* v1.287.0: Back on the bar here, so the plate waits for the next step. */ !chosen.plate && chosen.title === "Vehicle check" && /Transit/.test(chosen.sub),
         JSON.stringify({ first, hub, choosing, chosen }));
   await me.ctx.close();
 }
