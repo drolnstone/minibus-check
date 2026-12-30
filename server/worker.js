@@ -24,7 +24,7 @@
    which backend served a page without opening anything.
    ========================================================================== */
 
-const SCRIPT_VERSION = "w2.211.0";
+const SCRIPT_VERSION = "w2.213.0";
 
 /* THE SHEET'S OWN VERSION, so both apps can print all three numbers on one
    line and nobody has to open the spreadsheet to find the third.
@@ -16376,7 +16376,8 @@ async function actMessage(env, me, act, id) {
     const reply1 = { message: { phones: 0, people: [] } };
     return { ok: true, local: "Sent.", sunday: key, body: { to: ["booked"], text: text, stopId, route },
              words: "Message to " + label + ": " + text, reply: reply1,
-             after: async () => { Object.assign(reply1.message, await messageSend(env, me, id, ["booked"], text, key, only)); } };
+             after: async () => { Object.assign(reply1.message, await messageSend(env, me, id, ["booked"], text, key, only));
+                                  await sentPhones(env, id, reply1.message.phones); } };
   }
   const names = { coord: "coordinators", drivers: "drivers", rota: "drivers on " + shortDay(key),
                   passengers: "passengers", booked: "passengers booked for " + shortDay(key),
@@ -16388,7 +16389,46 @@ async function actMessage(env, me, act, id) {
   return { ok: true, local: "Sent.", sunday: key, body: { to: to, text: text },
            words: "Message to " + toWords + ": " + text,
            reply: reply,
-           after: async () => { Object.assign(reply.message, await messageSend(env, me, id, to, text, key)); } };
+           after: async () => { Object.assign(reply.message, await messageSend(env, me, id, to, text, key));
+                                await sentPhones(env, id, reply.message.phones); } };
+}
+
+/* ---- SENT, from w2.213.0 (Asim, 30 Dec 2026) --------------------------------
+   Every message sent from Send a message, kept for good, newest first, for
+   every coordinator: when, who sent it, who it went to, the words and how
+   many phones took it. Each send is already its own coord_actions row
+   (kind "message"); the phones it reached are added to its body once sent.
+   Rows from before w2.213.0 have no count. */
+const SENT_PAGE = 20;
+async function sentPhones(env, id, phones) {
+  try {
+    const row = await env.DB.prepare("SELECT body FROM coord_actions WHERE id=?").bind(id).first();
+    let b = {};
+    try { b = JSON.parse((row && row.body) || "{}") || {}; } catch (e) {}
+    b.phones = Number(phones) || 0;
+    await env.DB.prepare("UPDATE coord_actions SET body=? WHERE id=?").bind(JSON.stringify(b), id).run();
+  } catch (e) {}
+}
+function sentRow(r) {
+  let b = {};
+  try { b = JSON.parse(r.body || "{}") || {}; } catch (e) {}
+  const words = String(r.words || "");
+  const text = String(b.text || "");
+  let to = words.replace(/^Message to /, "");
+  if (text && to.slice(-(text.length + 2)) === ": " + text) to = to.slice(0, -(text.length + 2));
+  else { const i = to.indexOf(": "); if (i !== -1) to = to.slice(0, i); }
+  return { id: r.id, by: r.by_name || "", at: Number(r.made) || 0, to: to, text: text || words,
+           phones: typeof b.phones === "number" ? b.phones : null };
+}
+async function coordSent(env, before) {
+  const lim = SENT_PAGE + 1;
+  const q = Number(before) > 0
+    ? await env.DB.prepare("SELECT * FROM coord_actions WHERE kind='message' AND seq < ? ORDER BY seq DESC LIMIT ?").bind(Number(before), lim).all()
+    : await env.DB.prepare("SELECT * FROM coord_actions WHERE kind='message' ORDER BY seq DESC LIMIT ?").bind(lim).all();
+  const rows = q.results || [];
+  const more = rows.length > SENT_PAGE;
+  const page = rows.slice(0, SENT_PAGE);
+  return { ok: true, sent: page.map(sentRow), next: more ? Number(page[page.length - 1].seq) : 0 };
 }
 
 async function messageSend(env, me, id, to, text, key, only) {
@@ -18676,6 +18716,8 @@ async function handleCoord(env, body) {
     return { body: { ok: true, alerts: await coordAlertsFor(env, me.name) } };
   }
   /* The read-only key, made on first ask (w2.149.0). */
+  /* Sent messages (w2.213.0). */
+  if (op === "sent") return { body: await coordSent(env, body.before) };
   if (op === "readkey") return { body: { ok: true, key: await readKeyGet(env, true) } };
   if (op === "bookings") return { body: await coordBookings(env, me, body.sunday) };
   if (op === "movetime") return { body: await coordMoveTime(env, body) };

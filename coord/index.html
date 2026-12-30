@@ -883,6 +883,7 @@ button,.btn,a{-webkit-tap-highlight-color:transparent}
   <section class="screen" id="s-report"><div id="reportBody"></div></section>
   <section class="screen" id="s-pdf"><div id="pdfBody"></div></section>
   <section class="screen" id="s-activity"><div id="activityBody"></div></section>
+  <section class="screen" id="s-sent"><div id="sentBody"></div></section>
   <section class="screen" id="s-alerts"><div id="alertsBody"></div></section>
 </main>
 
@@ -922,7 +923,7 @@ button,.btn,a{-webkit-tap-highlight-color:transparent}
 
 /* Bump with APP_VERSION in index.html, CACHE in sw.js and the passenger
    page's two. One number for every page in the release. */
-var PAGE_VERSION = "v1.284.0";
+var PAGE_VERSION = "v1.285.0";
 
 var CFG = window.CONFIG || {};
 var LIVE = String(CFG.liveEndpoint || "").replace(/\/+$/, "");
@@ -1341,7 +1342,7 @@ function say(id, t, bad){
 
 var TITLES = { home:"Coordinator", rota:"Rota", plan:"Plan the rota", sunday:"Sunday", requests:"Rota requests", bookings:"Bookings", special:"Special service",
                defects:"Defects", buses:"Buses", bus:"Bus", drivers:"Drivers", stops:"Bus stops", runs:"Run record", look:"Have a look", report:"Have a look", pdf:"PDF reports",
-               activity:"What has been done", alerts:"Alerts", sign:"Coordinator" };
+               activity:"What has been done", sent:"Sent", alerts:"Alerts", sign:"Coordinator" };
 
 /* Each screen is a step in the phone's own history, so its back gesture
    works. The bar's back arrow never leaves the app: at the first step it
@@ -1490,6 +1491,7 @@ function paint(name, arg){
   if(name === "report") return paintReport(arg || "bookings");
   if(name === "pdf") return paintPdf();
   if(name === "activity") return paintActivity();
+  if(name === "sent") return paintSent();
   if(name === "alerts") return paintAlerts();
 }
 
@@ -2019,7 +2021,9 @@ function sendMessage(){
           ready.map(function(r){ return '<option value="'+esc(r.v)+'">'+esc(r.t)+'</option>'; }).join("") + '</select></div>' +
           '<div class="field"><label for="msgText">Message</label><textarea id="msgText" maxlength="200" placeholder="e.g. North leaves at 10:20 today"></textarea></div>' +
           '<p class="tiny" style="margin:14px 0 4px">To</p><div class="chips" id="msgTo">' +
-          groups.map(function(g){ return '<button type="button" data-v="'+g[0]+'">'+esc(g[1])+'</button>'; }).join("") + '</div>',
+          groups.map(function(g){ return '<button type="button" data-v="'+g[0]+'">'+esc(g[1])+'</button>'; }).join("") + '</div>' +
+          /* SENT (v1.285.0, Asim, 30 Dec 2026). */
+          '<button class="btn btn-ghost btn-wide" type="button" id="msgSent" style="margin-top:14px">Sent</button>',
     go: "Send",
     onGo: function(){
       var text = String($("msgText").value || "").replace(/\s+/g, " ").trim();
@@ -2029,6 +2033,7 @@ function sendMessage(){
       act({ kind: "message", text: text, to: to }, function(out){
         var n = (out && out.message && Number(out.message.phones)) || 0;
         toast("Sent to " + n + (n === 1 ? " phone." : " phones."));
+        SENT.list = null;
       });
     } });
   var paint = function(){
@@ -2044,6 +2049,7 @@ function sendMessage(){
       if(!busy) sheetSay("");
     };
   });
+  $("msgSent").onclick = function(){ closeSheet(); go("sent"); };
   $("msgPick").onchange = function(){
     var r = ready.filter(function(x){ return x.v === $("msgPick").value; })[0];
     if(r){
@@ -5473,6 +5479,40 @@ function paintActivity(){
            (x.state === "refused" && x.result ? '. '+esc(x.result) : '')+'</small></li>';
   }).join("") + '</ul>';
   $("activityBody").innerHTML = h;
+}
+
+/* ---- sent messages, from v1.285.0 ---------------------------------------------------
+
+   Asim, 30 Dec 2026: a Sent folder for Send a message. Every message sent,
+   newest first, kept for good: when, who sent it, who it went to, the words
+   and the phones it reached (none shown for messages before w2.213.0). */
+var SENT = { list: null, next: 0, loading: false };
+function loadSent(more){
+  if(SENT.loading) return;
+  SENT.loading = true;
+  api("sent", more ? { before: SENT.next } : {}).then(function(out){
+    SENT.loading = false;
+    if(!out || !out.ok){ if(!more) $("sentBody").innerHTML = '<div class="card"><p class="say bad">'+esc(plain(out && out.error) || "No answer.")+'</p></div>'; return; }
+    SENT.list = (more && SENT.list ? SENT.list : []).concat(out.sent || []);
+    SENT.next = Number(out.next) || 0;
+    if(current().name === "sent") paintSent(true);
+  }, function(){ SENT.loading = false; if(!more && !SENT.list) $("sentBody").innerHTML = '<div class="card"><p class="say bad">No answer.</p></div>'; });
+}
+function paintSent(got){
+  if(!got) loadSent(false);
+  var list = SENT.list;
+  if(!list){ $("sentBody").innerHTML = '<div class="card"><p class="tiny" style="margin:0">Loading…</p></div>'; return; }
+  if(!list.length){ $("sentBody").innerHTML = '<div class="card"><p class="tiny" style="margin:0">Nothing sent yet.</p></div>'; return; }
+  var cap = function(t){ t = String(t || ""); return t.charAt(0).toUpperCase() + t.slice(1); };
+  var h = '<ul class="list">' + list.map(function(m){
+    var ph = typeof m.phones === "number" ? ' · ' + m.phones + (m.phones === 1 ? ' phone' : ' phones') : '';
+    return '<li><b>To ' + esc(cap(m.to).replace(/^To /, "")) + '</b><br>\u201C' + esc(m.text) + '\u201D' +
+           '<small>' + esc(m.by) + ', ' + esc(when(m.at)) + esc(ph) + '</small></li>';
+  }).join("") + '</ul>';
+  if(SENT.next) h += '<button class="btn btn-ghost btn-wide" type="button" id="sentMore" style="margin-top:12px">More</button>';
+  $("sentBody").innerHTML = h;
+  var mb = $("sentMore");
+  if(mb) mb.onclick = function(){ mb.disabled = true; loadSent(true); };
 }
 
 /* ---- the two things that cannot wait, through the actions that already do them ---- */
