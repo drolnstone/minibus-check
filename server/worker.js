@@ -24,7 +24,7 @@
    which backend served a page without opening anything.
    ========================================================================== */
 
-const SCRIPT_VERSION = "w2.226.0";
+const SCRIPT_VERSION = "w2.227.0";
 
 /* THE SHEET'S OWN VERSION, so both apps can print all three numbers on one
    line and nobody has to open the spreadsheet to find the third.
@@ -2803,8 +2803,13 @@ async function wakeRunEnded(env) {
    Counting only the routes that began was the fault of 16 August: North did
    its checks and never started, South ran and tapped End, and South's last
    tap rolled the page for North's passengers, some still at a kerb. */
-async function runComplete(env, stops, rows) {
-  const key = runDay();
+/* THE SUNDAY IT IS ASKED ABOUT (w2.227.0, Asim, 31 Dec 2026): it read
+   runDay(), which on an event's night is the event. At 22:03 on the
+   Crossover the runs had reached Church, so "is this Sunday over?" was
+   answered yes for 3 January, and Church Bus and the Coordinator App moved
+   on to 10 January. Always the Sunday's own key now. */
+async function runComplete(env, stops, rows, sundayKey) {
+  const key = sundayKey || runSunday();
   if (!bookingsClosed(key)) return false;
 
   const backstop = londonMoment(key, p2(RUN_BACKSTOP_HOUR) + ":" + p2(RUN_BACKSTOP_MIN));
@@ -2828,7 +2833,7 @@ async function busCurrentSunday(env, stops) {
   const sunday = sundayKeyOf(new Date());
   if (sundayOverNow()) return keyAddWeeks(sunday, 1);
   const rows = await liveBookings(env, sunday);
-  return (await runComplete(env, stops, rows)) ? keyAddWeeks(sunday, 1) : sunday;
+  return (await runComplete(env, stops, rows, sunday)) ? keyAddWeeks(sunday, 1) : sunday;
 }
 
 /* SUNDAY OVER AT 16:00 (w2.153.0, Asim, 21 Dec 2026): what used to move on
@@ -2994,26 +2999,41 @@ function specialPublic(now) {
    somebody booked has a run that has ended (Church fence, End it, or the
    server's close), Church Bus moves on to the next event; else 00:00. Church Bus only: bookings, runs
    and the coordinator's card keep their own times. */
+/* NOTHING STILL TO COME (w2.227.0, Asim, 31 Dec 2026: "Church bus can
+   roll over provided the two buses are back and no other trip is pending").
+   At 22:03 on the Crossover the runs had reached Church and Church Bus left
+   the event with the drop-off still to come. Now it moves on early only
+   when every booked route's run has ended, no second trip is waiting and
+   nobody booked a drop-off (a journey: nobody booked a return). Otherwise
+   the event stays until its own end (Event ends, else 00:00), when
+   specialsOpen lets it go. Where it goes is the coming Sunday: see
+   runComplete. */
 async function specialBusesBack(env, sp, now) {
   const t = now || new Date();
-  /* A journey has no run (w2.192.0, audit of PRs 292-297): it has gone once
-     it departs Church. */
-  if (sp && isJourney(sp)) { const dep = londonMoment(sp.key, sp.church); return !!(dep && t.getTime() >= dep.getTime()); }
   if (!sp || londonKey(t) !== sp.key || !bookingsClosed(sp.key)) return false;
-  /* As a Sunday's runComplete: every route with somebody booked on it,
-     and not called off, has started and ended. */
+  const rows = await liveBookings(env, sp.key);
+  const homes = await specialHomes(env, sp.key);
+  /* A drop-off or return booked: a trip is still to come. */
+  if (rows.some((b) => b.seats > 0 && homes[String(b.row)] === true)) return false;
+  if (isJourney(sp)) { const dep = londonMoment(sp.key, sp.church); return !!(dep && t.getTime() >= dep.getTime()); }
   const night = await nightStops(env, sp);
-  const counts = bookingCounts(await liveBookings(env, sp.key));
+  const counts = bookingCounts(rows);
   const routes = [];
   for (const s of night) {
     if (s.arrival || s.depart || !(Number(counts[s.id]) > 0)) continue;
     if (routeCancelled({ status: sp.status || "" }, s.route)) continue;
-    if (routes.indexOf(s.route) < 0) routes.push(s.route);
+    const rt = baseRoute(s.route);
+    if (routes.indexOf(rt) < 0) routes.push(rt);
   }
   for (const rt of routes) {
     let tr = null;
     try { tr = await tripState(env, sp.key, rt); } catch (e) { return false; }
     if (!tr || !tr.started || !tr.ended) return false;
+    /* A second trip planned and not yet driven back. */
+    try {
+      const rec = await splitActive(env, sp.key, rt);
+      if (rec) { const ph = await splitPhase(env, sp.key, rt); if (!ph.t2Ended) return false; }
+    } catch (e) { return false; }
   }
   return true;
 }
@@ -4245,7 +4265,7 @@ async function handleBooking(env, b) {
       return json({ ok: false, error: "Bookings for that Sunday have closed. Reopen the page for the next one." });
     }
     const rowsNow = await liveBookings(env, key);
-    if (key !== runDay() || (await runComplete(env, stops, rowsNow))) {
+    if (key !== runDay() || (await runComplete(env, stops, rowsNow, key))) {
       return json({ ok: false, error: "That Sunday is over. Reopen the page for the next one." });
     }
     late = true;
@@ -12258,7 +12278,7 @@ async function handleStopPeople(env, body) {
     for (const b of await liveBookings(env, ev.key)) {
       if (!on[b.stopId] || !(b.seats > 0)) continue;
       (people[b.stopId] = people[b.stopId] || []).push({
-        phone: String(b.phone || "").trim(), seats: b.seats, ...(homes[String(b.row)] === true ? { home: true } : {}) });
+        phone: String(b.phone || "").trim(), seats: b.seats, home: homes[String(b.row)] === true });
     }
     return json({ ok: true, date: ev.key, route: route, trip: null, people: people });
   }
@@ -12285,7 +12305,10 @@ async function handleStopPeople(env, body) {
   for (const b of await liveBookings(env, key)) {
     if (!onRoute[b.stopId] || !(b.seats > 0)) continue;
     (people[b.stopId] = people[b.stopId] || []).push({
-      phone: String(b.phone || "").trim(), seats: b.seats, ...(homesNow[String(b.row)] === true ? { home: true } : {}) });
+      phone: String(b.phone || "").trim(), seats: b.seats,
+      /* "No drop-off" said, not left blank (w2.227.0, Asim 31 Dec 2026):
+         an event's bookings carry yes or no; a Sunday's carry neither. */
+      ...(specialFor(key) ? { home: homesNow[String(b.row)] === true } : {}) });
   }
   return json({ ok: true, date: key, route: route, trip: state.trip, people: people });
 }
@@ -17107,7 +17130,7 @@ async function coordBookings(env, me, sundayIn) {
 
   const homes = specialFor(key) ? await specialHomes(env, key) : null;
   const one = (b) => ({ id: Number(b.id), stopId: b.stop_id, stop: b.stop, seats: Number(b.seats) || 0,
-                        home: homes ? homes[String(b.id)] : undefined,
+                        home: homes ? homes[String(b.id)] === true : undefined,
                         phone: b.phone || "", status: b.status, received: Number(b.received) || 0,
                         note: b.note || "", coord: String(b.device || "").indexOf("coord-") === 0 });
   const out = { ok: true, sunday: key, cutoff: cutoffWordsFor(key), closed: bookingsClosed(key),

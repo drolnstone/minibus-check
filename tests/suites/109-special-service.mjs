@@ -720,8 +720,10 @@ export default async function (root) {
   });
 
   /* Asim, 28 Dec 2026 (w2.188.0): the driver keeps the night's list until
-     06:00; Church Bus moves on once the buses are back. */
-  s.test("after the night: the driver's list until 06:00; Church Bus moves on once every route has ended", async (a) => {
+     06:00. Asim, 31 Dec 2026 (w2.227.0): Church Bus moves on early only
+     when the buses are back and no drop-off is to come, else at its end; always to the coming Sunday, never the
+     Sunday after (it showed 10 January at 22:03 on the Crossover). */
+  s.test("after the night: the driver's list until 06:00; Church Bus keeps the event while a drop-off is to come, then the coming Sunday", async (a) => {
     let env, db;
     await atTime(NOW, async () => {
       ({ db, env } = await fresh());
@@ -736,7 +738,7 @@ export default async function (root) {
     });
     const ask = () => W.default.fetch(new Request("https://worker.test/", { method: "POST",
       body: JSON.stringify({ token: "minibusapp", action: "specialpeople", who: { driver: "Bro Moses", pin: "4321", date: SP } }) }), env, {}).then(J);
-    const dates = async () => { const o = await J(await get(env)); return { date: o.date, sp: (o.specials || []).map((x) => x.date) }; };
+    const dates = async () => { const o = await J(await get(env)); return { date: o.date, rolled: o.rolled, sunday: o.sunday, sundays: o.sundays, sp: (o.specials || []).map((x) => x.date) }; };
     const run = (rt, ev, t) => W.handleTrip(env, { trip: "t" + rt, route: rt, driver: rt === "North" ? "Bro Moses" : "Bro Tunde",
       reg: "YS70 PWE", sunday: SP, phone: "", events: [{ event: ev, at: Date.parse(t) }] });
     await atTime("2026-12-31T20:20:00Z", () => run("North", "start", "2026-12-31T20:20:00Z"));
@@ -745,7 +747,28 @@ export default async function (root) {
       a.eq((await dates()).date, SP, "the booked bus still out: the Crossover stands");
       await run("North", "end", "2026-12-31T21:30:00Z");
       const d = await dates();
-      a.ok(d.date !== SP && d.sp.indexOf(SP) === -1, "the booked route back (South has nobody): next event, " + JSON.stringify(d));
+      a.eq(d.date, SP, "the booked route back, the service still on: the Crossover stands, " + JSON.stringify(d));
+      a.eq(d.sunday, "2027-01-03", "its Sunday is the coming one");
+      a.eq((d.sundays || [])[0], "2027-01-03", "the date list starts on 3 January, " + JSON.stringify(d.sundays));
+      a.eq((await J(await coord(env, { op: "load" }))).open, "2027-01-03", "the Coordinator App books 3 January");
+      /* The drop-off is the trip still to come. Without one, the buses back
+         is the end of it: the coming Sunday, with no "buses are back". */
+      const homes = await W.specialHomes(env, SP);
+      for (const id of Object.keys(homes)) await W.specialHomeSet(env, SP, id, false);
+      const d2 = await dates();
+      a.eq(d2.date, "2027-01-03", "no drop-off, buses back: 3 January, " + JSON.stringify(d2));
+      a.ok(!d2.rolled, "no \"buses are back\" line");
+      for (const id of Object.keys(homes)) await W.specialHomeSet(env, SP, id, true);
+      a.eq((await dates()).date, SP, "drop-off booked again: the Crossover");
+    });
+    await atTime("2026-12-31T23:59:00Z", async () => {
+      a.eq((await dates()).date, SP, "23:59: still the Crossover");
+    });
+    await atTime("2027-01-01T00:00:30Z", async () => {
+      const d = await dates();
+      a.eq(d.date, "2027-01-03", "00:00: the coming Sunday, " + JSON.stringify(d));
+      a.ok(!d.rolled, "no \"buses are back\" line");
+      a.ok(d.sp.indexOf(SP) === -1, "the Crossover gone from the list");
     });
     await atTime("2027-01-01T01:30:00Z", async () => {
       const r = await ask();

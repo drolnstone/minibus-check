@@ -173,11 +173,17 @@ export default async function (root) {
       await W.loadSpecials(env);
       a.ok(!(await W.specialBusesBack(env, spOf(JD))), "before it departs");
     });
+    /* w2.227.0 (Asim, 31 Dec 2026): a return booked is a trip still to come. */
     await atTime("2027-01-08T07:00:30Z", async () => {
       await W.loadSpecials(env);
-      a.ok(await W.specialBusesBack(env, spOf(JD)), "departed");
+      a.ok(!(await W.specialBusesBack(env, spOf(JD))), "departed, return to come: still on");
       const page = await J(await W.default.fetch(new Request("https://worker.test/?bus=1&ref=x"), env, {}));
-      a.ok(page.date !== JD, page.date);
+      a.eq(page.date, JD, "departed, not ended: the journey stands");
+    });
+    await atTime("2027-01-08T22:00:30Z", async () => {
+      await W.loadSpecials(env);
+      const page = await J(await W.default.fetch(new Request("https://worker.test/?bus=1&ref=x"), env, {}));
+      a.ok(page.date !== JD, "ended: moved on, " + page.date);
     });
   });
 
