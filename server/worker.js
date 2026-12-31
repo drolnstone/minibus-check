@@ -24,7 +24,7 @@
    which backend served a page without opening anything.
    ========================================================================== */
 
-const SCRIPT_VERSION = "w2.217.0";
+const SCRIPT_VERSION = "w2.218.0";
 
 /* THE SHEET'S OWN VERSION, so both apps can print all three numbers on one
    line and nobody has to open the spreadsheet to find the third.
@@ -8626,6 +8626,14 @@ async function wakeBookingReminders(env) {
 
   const subs = await subsWhere(env, "role <> 'driver'", []);
 
+  /* AN EVENT'S LINE FIRST (w2.218.0, audit PR 1-323, Asim 31 Dec 2026: "Go.
+     All"). A Wednesday or Saturday event whose bookings close at 18:00 sends
+     "Your bus tonight" in the same minute as this line, and a phone holds one
+     line at a time: the Sunday line was never shown. A phone booked on it
+     gets that first and this one 5 minutes after it has had it (5 minutes
+     after the event's line starts, if its push has not landed). */
+  const evFirst = await spLineFirst(env);
+
   /* TAGGED BY THE DAY, NOT BY THE WINDOW'S PLACE IN THE LIST.
 
      An index would mean reordering the list re-nudged everybody who had
@@ -8643,6 +8651,7 @@ async function wakeBookingReminders(env) {
 
   let n = 0, nBook = 0, nBooked = 0;
   for (const sub of subs) {
+    if (await evFirst(sub)) continue;
     const has = (sub.ref && booked["d:" + sub.ref]) || (sub.pid && booked["p:" + sub.pid]);
     if (has) {
       if (hit.booked) nBooked += await wake(env, [sub], bookedTag);
@@ -8657,6 +8666,44 @@ async function wakeBookingReminders(env) {
                      body: "Book your seat: " + trailPhones(nBook, "passenger") + "." +
                            (hit.booked ? " You are booked: " + trailPhones(nBooked, "passenger") + "." : "") });
   return n;
+}
+
+/* Whether a phone waits for an event's "Your bus tonight" before the Sunday
+   line (w2.218.0): booked on an event today whose line is going now, and it
+   has not had that line 5 minutes ago (nor has 5 minutes passed since the
+   line started). */
+const SP_LINE_GAP_MS = 5 * 60000;
+async function spLineFirst(env) {
+  const now = Date.now();
+  const today = londonKey(new Date(now));
+  const evs = [];
+  for (const sp of specialsOpen()) {
+    if (!sp || sp.key !== today) continue;
+    const close = specialCloseAt(sp);
+    if (!close || now < close.getTime()) continue;
+    const jFrom = isJourney(sp) ? londonMoment(sp.key, minHHMM(Math.max(0, hhmmMin(sp.church) - 120))).getTime() : 0;
+    const from = Math.max(close.getTime(), jFrom || specialStart(sp).getTime());
+    if (now < from) continue;
+    try { if (now >= spSendUntil(sp, await nightStops(env, sp), from)) continue; } catch (e) { continue; }
+    const booked = {};
+    try {
+      for (const b of await liveBookings(env, sp.key)) {
+        if (!(Number(b.seats) > 0)) continue;
+        if (b.device && !b.pid) booked["d:" + b.device] = 1;
+        if (b.pid) booked["p:" + b.pid] = 1;
+      }
+    } catch (e) {}
+    evs.push({ sp, from, booked });
+  }
+  return async (sub) => {
+    for (const ev of evs) {
+      if (!((sub.ref && ev.booked["d:" + sub.ref]) || (sub.pid && ev.booked["p:" + sub.pid]))) continue;
+      let had = 0;
+      for (const rt of ["North", "South", "Hired"]) had = Math.max(had, await wkAt(env, "morn|" + ev.sp.key + "|" + rt, sub.id));
+      if (had ? now - had < SP_LINE_GAP_MS : now - ev.from < SP_LINE_GAP_MS) return true;
+    }
+    return false;
+  };
 }
 
 /* A SPECIAL SERVICE'S PASSENGERS (w2.172.0, audit 27 Dec 2026, Asim: yes).
@@ -11292,6 +11339,16 @@ async function pushWhat(env, endpoint, opts) {
     if (bits[0] === "after" && bits[2]) {
       return { ok: true, tag: "bus", url: "./", title: "Remember your bus immediately after service",
                body: "The " + bits[2] + " bus home." };
+    }
+  }
+
+  /* The Sunday's booking line on an event's day (w2.218.0, audit PR 1-323):
+     the run day is the event's from 12:00, so the words come from the
+     Sunday's seat, not the night's run. */
+  {
+    const bits = String(sub.last || "").split("|");
+    if ((bits[0] === "book" || bits[0] === "booked") && bits[1] && bits[1] !== runDay() && specialRunning()) {
+      try { return seatWords(await seatFor(env, sub)); } catch (e) { /* the ordinary answer, below */ }
     }
   }
 
@@ -18598,6 +18655,9 @@ async function actSpecial(env, me, act) {
     let bus3 = act.bus3 === undefined ? Number((had && had.bus3) || 0) : Number(act.bus3) || 0;
     if (!kind) bus3 = 0;
     if (bus3 < 0 || bus3 > 80 || Math.floor(bus3) !== bus3) return { ok: false, error: "Type Bus 3's seats, e.g. 16." };
+    /* The record as it was, for "what changed" below (w2.218.0, audit of
+       PRs 321-323): the save writes into the same object. */
+    const old = had ? Object.assign({}, had) : null;
     const rec = Object.assign(had || { id: "sp" + t.toString(36), stops: [] },
       { name, key, church, closeDate, close, openAt, north, south, check, ends, kind, bus3, by: me.name, at: t });
     /* A new journey's buses (Asim, 28 Dec 2026): Bus 1 YS70 PWE, Bus 2 NH56 FWP. */
@@ -18618,28 +18678,31 @@ async function actSpecial(env, me, act) {
        edit says what moved; a driver change names the driver and who it was. */
     const nm = (v) => String(v || "").trim() || "no driver";
     const moved = [];
-    if (had) {
-      if (had.name !== name) moved.push("renamed " + name);
-      if (String(had.kind || "") !== kind) moved.push(kind ? "now a journey" : "no longer a journey");
-      if (had.key !== key) moved.push("date " + shortDay(key));
-      if (String(had.church || "") !== church) moved.push((kind ? "depart Church " : "at Church ") + church);
-      if (String(had.closeDate || "") !== closeDate || String(had.close || "") !== close) moved.push("bookings close " + shortDay(closeDate) + " " + close);
-      if ((Number(had.openAt) || 0) !== openAt && (openAt || Number(had.openAt) > t)) moved.push(openAt ? when.charAt(0).toLowerCase() + when.slice(1) : "bookings open now");
+    let driverMoves = 0;
+    if (old) {
+      if (old.name !== name) moved.push("renamed " + name);
+      if (String(old.kind || "") !== kind) moved.push(kind ? "now a journey" : "no longer a journey");
+      if (old.key !== key) moved.push("date " + shortDay(key));
+      if (String(old.church || "") !== church) moved.push((kind ? "depart Church " : "at Church ") + church);
+      if (String(old.closeDate || "") !== closeDate || String(old.close || "") !== close) moved.push("bookings close " + shortDay(closeDate) + " " + close);
+      if ((Number(old.openAt) || 0) !== openAt && (openAt || Number(old.openAt) > t)) moved.push(openAt ? when.charAt(0).toLowerCase() + when.slice(1) : "bookings open now");
       for (const rt of ["North", "South"]) {
         const now = rt === "North" ? north : south;
-        if (!sameName(now, was[rt])) moved.push((kind ? journeyBusName(rt) : rt) + " " + nm(now) + " (was " + nm(was[rt]) + ")");
+        if (!sameName(now, was[rt])) driverMoves++, moved.push((kind ? journeyBusName(rt) : rt) + " " + nm(now) + " (was " + nm(was[rt]) + ")");
       }
-      if (String(had.ends || "") !== ends) moved.push(ends ? (kind ? "back at Church " : "service ends ") + ends : (kind ? "no time back" : "no end time"));
-      if (!!had.check !== check) moved.push(check ? "vehicle check needed" : "no vehicle check");
-      if ((Number(had.bus3) || 0) !== bus3) moved.push(bus3 ? "Bus 3 " + bus3 + " seats" : "no Bus 3");
+      if (String(old.ends || "") !== ends) moved.push(ends ? (kind ? "back at Church " : "service ends ") + ends : (kind ? "no time back" : "no end time"));
+      if (!!old.check !== check) moved.push(check ? "vehicle check needed" : "no vehicle check");
+      if ((Number(old.bus3) || 0) !== bus3) moved.push(bus3 ? "Bus 3 " + bus3 + " seats" : "no Bus 3");
     }
     const r = put(moved.length
-      ? (had.name !== name ? had.name : name) + ", " + shortDay(had.key) + ": " + moved.join(", ") + "."
+      ? (old.name !== name ? old.name : name) + ", " + shortDay(old.key) + ": " + moved.join(", ") + "."
       : name + ", " + shortDay(key) + ", at Church " + church + ". " +
         (shut ? "Bookings closed." : when + ", close " + shortDay(closeDate) + " " + close + "."), key);
-    /* Who is told as a driver below is not told it again as a coordinator. */
+    /* Who is told as a driver below is not told it again as a coordinator,
+       when the drivers are all that changed; with anything else in the same
+       save they hear the Change by too (w2.218.0, audit of PRs 321-323). */
     r.notCoord = [];
-    for (const rt of ["North", "South"]) {
+    if (moved.length === driverMoves) for (const rt of ["North", "South"]) {
       const now = rt === "North" ? north : south, before = was[rt];
       if (routeCancelled({ status: rec.status || "" }, rt)) continue;
       if (now && (!sameName(now, before) || was.key !== key)) r.notCoord.push(now);

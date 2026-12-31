@@ -1,10 +1,30 @@
 MINIBUS
 =======
-  pages v1.289.0 · server w2.217.0 · sheet v1.172.0
+  pages v1.290.0 · server w2.218.0 · sheet v1.172.0
 
-YOU ARE ON   pages v1.288.0 · server w2.216.0 · sheet v1.172.0
+YOU ARE ON   pages v1.289.0 · server w2.217.0 · sheet v1.172.0
 MERGING      takes you to the line above. Nothing to run by hand.
 
+WHAT CHANGES (31 Dec 2026, audits of PRs 321-323 and PR 1-323, Asim: "Go. All")
+  1. Editing an event tells coordinators what changed, whatever it is
+     (service ends, vehicle check, Bus 3, time at Church, name, date,
+     closing time), e.g. "Tarry night, Sat 9 Jan: service ends 02:00."
+     Before, only a driver change was named; anything else repeated the
+     whole event ("Bookings open now ...").
+  2. A coordinator put on or taken off as an event's driver also gets the
+     "Change by" when something else changed in the same save.
+  3. A Wednesday or Saturday event whose bookings close at 18:00: a phone
+     booked on it gets "Your bus tonight" at 18:00 and the Sunday line
+     ("Book your seat(s) for Sunday" / "You are booked for Sunday") 5
+     minutes later, each shown as itself. Before, the Sunday line was
+     never shown on those phones.
+  4. Driver App: an event's card opens that event's Stops and bookings on
+     any date (an event after the coming Sunday, or the second of two in
+     a week), not the list.
+  5. Cloudflare's build no longer runs the grid (GitHub runs it on every
+     change), so the server goes live sooner after a merge.
+
+PREVIOUSLY
 WHAT CHANGES (31 Dec 2026, Crossover morning alerts, Asim: "All")
   1. Coordinator App first screen: the Bookings line follows the card at
      the front. On the Crossover's day it reads "N booked · Crossover" and
