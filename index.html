@@ -7603,8 +7603,19 @@ function parkStop(){ if(parkTimer){ clearInterval(parkTimer); parkTimer = null; 
    open; any other day the phone's copy is emptied. */
 function parkWanted(){
   var d = new Date();
-  /* An event's night too (v1.295.0), and until its buses are keyed. */
-  return (d.getDay() === 0 && d.getHours() >= 10) || !!spRunning() || parkEvLive();
+  /* An event's night too (v1.295.0), and until its buses are keyed. From
+     v1.296.0 (audit PRs 328-330) also from the event's start until six hours
+     after its end, so a phone first opened after the end (a driver handed
+     the run, opening the 00:00 reminder) still asks for his bus. */
+  return (d.getDay() === 0 && d.getHours() >= 10) || !!spRunning() || parkEvLive() || parkEvWindow();
+}
+/* An event (journeys too) from its start until six hours after its end. */
+function parkEvWindow(){
+  var t = Date.now();
+  return (SPECIALS_D || []).some(function(x){
+    return x && x.from && x.end && x.status !== "Cancelled/declined" &&
+           t >= Number(x.from) && t < Number(x.end) + 6 * 3600000;
+  });
 }
 /* Event entries still in their window (end + 6 hours). */
 function parkEvLive(){

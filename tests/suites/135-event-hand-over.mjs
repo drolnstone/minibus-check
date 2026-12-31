@@ -127,6 +127,18 @@ export default async function (root) {
     });
   });
 
+  /* Audit PRs 328-330 (v1.296.0): a phone first opened after the event's
+     end still asks for its parked mileage; the event page names the driver
+     holding the run. */
+  s.test("pages: parked ask from event start to end + 6 h; Driver line follows the hand over", async (a) => {
+    const { readFileSync } = await import("node:fs");
+    const drv = readFileSync(join(root, "index.html"), "utf8");
+    a.ok(/\|\| parkEvLive\(\) \|\| parkEvWindow\(\);/.test(drv), "parkWanted asks in the event window");
+    a.ok(/function parkEvWindow\(\)\{[\s\S]{0,300}t >= Number\(x\.from\) && t < Number\(x\.end\) \+ 6 \* 3600000/.test(drv), "start to end + 6 h");
+    const co = readFileSync(join(root, "coord", "index.html"), "utf8");
+    a.ok(/if\(run && run\.started && run\.driver\) name = run\.driver;/.test(co), "Driver line names who holds the run");
+  });
+
   s.test("no event running: refused", async (a) => {
     await atTime("2027-01-09T11:00:00Z", async () => {
       const { env } = await fresh();
