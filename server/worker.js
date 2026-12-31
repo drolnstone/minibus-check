@@ -24,7 +24,7 @@
    which backend served a page without opening anything.
    ========================================================================== */
 
-const SCRIPT_VERSION = "w2.222.0";
+const SCRIPT_VERSION = "w2.223.0";
 
 /* THE SHEET'S OWN VERSION, so both apps can print all three numbers on one
    line and nobody has to open the spreadsheet to find the third.
@@ -1612,7 +1612,7 @@ async function dayPlanFor(env, sundayIn) {
   const splits = {};
   const day = (await splitDay(env, key)) || {};
   for (const rt of Object.keys(day)) if (splitOn(day[rt])) splits[rt] = (day[rt].t2 || []).slice();
-  /* A special service's night (w2.172.0): its name, for the run report. */
+  /* A special event's night (w2.172.0): its name, for the run report. */
   const sp = specialList().find((x) => x && x.key === key) || null;
   /* Its own stops (w2.177.0), so the report lists one booked and never marked. */
   const nightOnly = sp ? (sp.stops || []).map((x) => ({ id: x.id, route: x.route, stop: x.stop, after: x.after || "" })) : [];
@@ -1733,7 +1733,7 @@ async function getStops(env, key, opt) {
   if (!sp && !(opt && opt.noPlan) && new Date(k + "T12:00:00Z").getUTCDay() === 0) { try { list = await applyDayPlansFor(env, k, list); } catch (e) {} }
   /* A second trip for overflow (w2.106.0), unless asked for without it. */
   if (!(opt && opt.noSplit)) { try { list = await applySplitsFor(env, k, list); } catch (e) {} }
-  /* A special service's own times (w2.163.0). */
+  /* A special event's own times (w2.163.0). */
   if (sp && isJourney(sp)) return journeyStops(sp);
   if (sp) {
     list = specialTimes(list, sp);
@@ -2020,7 +2020,7 @@ async function getBuses(env) {
 }
 
 async function getRotaRow(env, key) {
-  /* A special service's night (w2.170.0): its own drivers, named on its
+  /* A special event's night (w2.170.0): its own drivers, named on its
      card, and no bus of its own, so each route takes the usual one. */
   const sp = specialList().find((s) => s && s.key === key);
   /* Its own bus per route when chosen on its page (w2.183.0, Asim, 28 Dec
@@ -2156,7 +2156,7 @@ function cutoffWordsFor(key) {
    Not the same as the one the booking page is offering — see busCurrentSunday. */
 const runSunday = () => sundayKeyOf(new Date());
 /* THE RUN DAY (w2.170.0, Asim, 27 Dec 2026: the Crossover runs live, like a
-   Sunday). From 12:00 on a special service's own day until 00:00 (w2.171.0) the next
+   Sunday). From 12:00 on a special event's own day until 00:00 (w2.171.0) the next
    morning, the run the apps follow is that service's, not the coming
    Sunday's. Only the run reads this: bookings, the rota and every Sunday
    window still read runSunday(), so a Sunday is never touched by it. */
@@ -2166,7 +2166,7 @@ function specialRunning(t) {
     at >= specialStart(s).getTime() && !specialOver(s, at) && !isJourney(s)) || null;
 }
 const runDay = () => { const s = specialRunning(); return s ? s.key : runSunday(); };
-/* Today is a run day: a Sunday, or a special service's night. */
+/* Today is a run day: a Sunday, or a special event's night. */
 function serviceDay(t) {
   const at = t || new Date().getTime();
   return londonParts(new Date(at)).dow === 0 || !!specialRunning(at);
@@ -2526,7 +2526,7 @@ async function closeFinishedRuns(env) {
     try { out = JSON.parse(await res.text()); } catch (e) {}
     if (out && out.ok) n++;
   }
-  /* A special service's run still open at 00:00 is ended then (w2.171.0). */
+  /* A special event's run still open at 00:00 is ended then (w2.171.0). */
   const at = Date.now();
   for (const sp of specialList()) {
     const end = sp && sp.key ? specialEnd(sp) : null;
@@ -2841,7 +2841,7 @@ function sundayOverNow(now) {
   return p.dow === 0 && p.hh * 60 + p.mi >= SUNDAY_OVER_AT;
 }
 
-/* A SPECIAL SERVICE (w2.163.0, Asim, 27 Dec 2026): one night that runs
+/* A SPECIAL EVENT (w2.163.0, Asim, 27 Dec 2026): one night that runs
    like a Sunday at another day and time, booked ahead beside the Sunday.
    The Sunday routes and stops, every time moved so the bus is at Church at
    the service's own Church time, plus any stops made for that night alone.
@@ -2880,7 +2880,7 @@ function specialList() { return SPECIALS || SPECIAL_DEFAULT; }
    know when the drop-offs will happen and when they will end"). */
 function specialEnd(s) {
   /* ITS OWN END (w2.190.0, Asim, 28 Dec 2026: a Tarry night runs 21:00 to
-     01:00). "Service ends" on its page; at or before its Church time it is
+     01:00). "Event ends" on its page; at or before its Church time it is
      the next day. None saved: 00:00, as before. */
   const e = /^\d{2}:\d{2}$/.test(String((s && s.ends) || "")) ? String(s.ends) : "";
   if (e) {
@@ -3125,7 +3125,7 @@ async function busPayload(env, keyIn, ref, pid) {
     stopGone,
     seats,
     trip2,
-    /* A special service bookable beside the Sunday (w2.163.0): the page
+    /* A special event bookable beside the Sunday (w2.163.0): the page
        offers both in its date line. */
     special: ((x) => x ? specialOne(x) : null)(passengerSp[0]),
     specials: passengerSp.map(specialOne),
@@ -3811,7 +3811,7 @@ async function handAskOn(env, trip) {
 /* The run a driver holds today that may still be handed over: open, or over
    with its parked mileage still to key. */
 async function handableRun(env, key, who, all) {
-  /* Or a special event's night while it runs (w2.222.0, Asim 31 Dec 2026:
+  /* Or a special event's night while it runs (w2.223.0, Asim 31 Dec 2026:
      "The app must always work the same way"), over until Bus used is in. */
   const night = !!(who && evHandSp(key));
   if (!who || (!night && (key !== londonKey(new Date()) || londonParts(new Date()).dow !== 0))) return null;
@@ -3837,7 +3837,7 @@ async function handleHandAsk(env, body) {
   let key = runDay();
   const all = await getStops(env);
   let run = await handableRun(env, key, who, all);
-  /* An event's run after its end, past midnight (w2.222.0). */
+  /* An event's run after its end, past midnight (w2.223.0). */
   for (const k of evHandKeys()) { if (run) break; key = k; run = await handableRun(env, k, who, all); }
   if (!run || run.route !== String((body && body.route) || "")) return { ok: false, error: "Nothing to hand over." };
   const d = await env.DB.prepare("SELECT name FROM drivers WHERE active=1 AND lower(name)=lower(?)")
@@ -4009,7 +4009,7 @@ async function boardPayload(env, route, phone, driver, fix, ctx, keyIn, dateIn) 
   const out = { ok: true };
   const key = runDay();
   /* THE DAY SHOWN (w2.179.0, Asim, 28 Dec 2026): Stops and bookings shows the
-     earliest day that comes, so the Driver App may ask for a special service
+     earliest day that comes, so the Driver App may ask for a special event
      before the coming Sunday. Only its counts, stops and seats; the run and
      everything about it stay on the run day. */
   const want = String(dateIn || "");
@@ -5792,7 +5792,7 @@ async function cachedRota(env, from, weeks) {
   try {
     if (Array.isArray(out.stops)) out.stops = await applyDayPlansFor(env, runSunday(), out.stops);
   } catch (e) { /* the shelf as it stands */ }
-  /* A special service's night (w2.170.0): the driver's timetable is that
+  /* A special event's night (w2.170.0): the driver's timetable is that
      night's, its times and its own stops, and runDay says which. */
   try {
     const sp = specialRunning();
@@ -6420,7 +6420,7 @@ async function runsByBus(env, day) {
    is still the newest. */
 async function parkedOpen(env, now, wide) {
   const out = await parkedOpenSunday(env, now, wide);
-  /* EVERY PLANNED EVENT ENDS AS A SUNDAY DOES (w2.222.0, Asim, 31 Dec 2026):
+  /* EVERY PLANNED EVENT ENDS AS A SUNDAY DOES (w2.223.0, Asim, 31 Dec 2026):
      parked mileage and fuel, not Bus used. */
   try {
     for (const e of await parkedOpenEvents(env, Number(now) || Date.now())) {
@@ -6430,7 +6430,7 @@ async function parkedOpen(env, now, wide) {
   return out;
 }
 
-/* A PLANNED EVENT'S BUSES (w2.222.0, Asim, 31 Dec 2026: "the app must always
+/* A PLANNED EVENT'S BUSES (w2.223.0, Asim, 31 Dec 2026: "the app must always
    work the same way, whether it is a special event or a regular Sunday").
    Each bus whose run that night has ended (a journey: once it is back at
    Church), from then until six hours after the event ends, for the driver
@@ -6439,7 +6439,7 @@ async function parkedOpen(env, now, wide) {
    measured from the mileage keyed at Start trip, and filed on the Vehicle
    Log as Parked mileage. Not once Bus used for that bus and day is in. */
 const EV_PARK_KEEP_MS = 6 * 3600000;
-/* An event whose run may still be handed over (w2.222.0): from its start
+/* An event whose run may still be handed over (w2.223.0): from its start
    until six hours after its end, as a Sunday's runs stay handable until its
    parked mileage is in. Not a journey (no run). */
 function evHandSp(key, at) {
@@ -6519,7 +6519,7 @@ async function parkedOpenEvents(env, at) {
 async function parkedOpenSunday(env, now, wide) {
   const at = Number(now) || Date.now();
   const today = new Date(at);
-  /* Sundays only (w2.172.0, Asim, 27 Dec 2026: a special service's night
+  /* Sundays only (w2.172.0, Asim, 27 Dec 2026: a special event's night
      is a Bus used, not a Sunday morning; see wakeUsedAsk). */
   const sunday = londonParts(today).dow === 0;
   if (!wide && !sunday) return [];
@@ -6637,7 +6637,7 @@ async function handleParked(env, p, sure) {
     .bind(checkId, reg, miles, fuel, who, made, now, sure === "key" ? 1 : 0).run();
   const is = await kept();
   if (is && (Number(is.made) !== made || Number(is.miles) !== miles)) return { ok: true, again: true, parked: said(is) };
-  /* An event with no walkaround (w2.222.0): no Checks row to hold it, so the
+  /* An event with no walkaround (w2.223.0): no Checks row to hold it, so the
      Vehicle Log has it, as Parked mileage. One row for each reading keyed. */
   if (checkId.indexOf("ev-") === 0) {
     try {
@@ -6811,7 +6811,7 @@ async function wakeParkAsk(env) {
   }
   return n;
 }
-/* RECORD BUS USED (w2.172.0, Asim, 27 Dec 2026: a special service's night
+/* RECORD BUS USED (w2.172.0, Asim, 27 Dec 2026: a special event's night
    "won't be treated as a Sunday morning situation. It will only be a
    bus-used kind of situation, but with booked passengers and stops"). At
    00:00, as everything ends, each driver who drove a run that night is
@@ -6819,7 +6819,7 @@ async function wakeParkAsk(env) {
    bus on that day is already on the Vehicle Log. */
 /* WHEN BUS USED IS ASKED (w2.194.0, Asim, 28 Dec 2026: "on the clock and
    30 minutes after. Anything outside that is not necessary"). At its end
-   (Service ends, 00:00 when none is set; a journey's Back at Church), and
+   (Event ends, 00:00 when none is set; a journey's Back at Church), and
    once more 30 minutes later while Bus used is still not on the Vehicle Log. */
 /* The words (w2.205.0, Asim, 29 Dec 2026: "the notification should say
    record bus used after drop-offs"). Sent when it was, at the end and 30
@@ -6828,7 +6828,7 @@ const USED_ASK_TITLE = "Record Bus used after drop-offs";
 const USED_ASK_AGAIN_MS = 30 * 60000;
 const USED_ASK_FIRST_LATE_MS = 20 * 60000, USED_ASK_AGAIN_LATE_MS = 2 * 3600000;
 async function wakeUsedAsk(env) {
-  /* Parked mileage instead (w2.222.0, Asim, 31 Dec 2026): a planned event
+  /* Parked mileage instead (w2.223.0, Asim, 31 Dec 2026): a planned event
      ends as a Sunday does. Bus used stays for unplanned use. */
   return await wakeEventParkAsk(env);
 }
@@ -6880,8 +6880,8 @@ async function wakeEventParkAsk(env) {
    immediately after service. I think that should apply to everything").
    At the service's end, every phone with a seat going home is told once:
    a Sunday at 13:00 (standard Sundays finish at roughly 1 p.m.), everyone
-   booked on a route whose bus went out; a special service at its end
-   (Service ends, else 00:00), only those who asked for the drop-off. Not a
+   booked on a route whose bus went out; a special event at its end
+   (Event ends, else 00:00), only those who asked for the drop-off. Not a
    journey: its end is the bus back at Church. */
 const SUNDAY_SERVICE_ENDS = "13:00";
 /* Up to 30 minutes late (w2.198.0, resilience pass on PR 303, Asim: "Go"):
@@ -7396,7 +7396,7 @@ async function fitBookingsToStops(env) {
   const stops = pickupsAndArrivals(await getStopsRaw(env)).filter((s) => !s.arrival);
   if (!stops.length) return 0;
 
-  /* And each open special service's Church time and own stops (w2.172.0),
+  /* And each open special event's Church time and own stops (w2.172.0),
      so a changed night moves its seats too. */
   const sig = stops.map((s) => [s.id, s.route, s.time, s.stop].join("|")).join("~") + "#" +
     JSON.stringify(specialsOpen().map((x) => [x.key, x.church, (x.stops || []).map((t) => [t.id, t.after, t.time])]));
@@ -8216,7 +8216,7 @@ async function wakeCancelled(env) {
   return n;
 }
 
-/* A SPECIAL SERVICE'S ROUTE CALLED OFF (w2.176.0, audit 27 Dec 2026, Asim:
+/* A SPECIAL EVENT'S ROUTE CALLED OFF (w2.176.0, audit 27 Dec 2026, Asim:
    yes). Each phone booked on it is told once, from the moment it is called
    off, any day before its night; once per phone and per calling off (the
    time it was called off is in the key), so a phone booked on an off Sunday
@@ -8272,7 +8272,7 @@ async function wakeSpecialOff(env, skip) {
 /* With or without a Bus 3 (w2.203.0, audit PR 308): the whole journey off. */
 function journeyAllOff(sp, rotaRow) { return journeyOff(sp, rotaRow); }
 
-/* What a phone booked on a special service's called-off route reads. */
+/* What a phone booked on a special event's called-off route reads. */
 async function specialOffWords(env, sub, key, route) {
   const sp = specialFor(key);
   if (!sp) return null;
@@ -8364,7 +8364,7 @@ async function wakeNotLeft(env) {
     try { anyBooked = await routeBooked(env, key, route, all); } catch (e) { anyBooked = 1; }
     if (!anyBooked) continue;
     const driver = (state && state.driver) || rotaDriverFor(rotaRow, route);
-    /* On a special service's night (w2.180.0, week audit 28 Dec 2026) the
+    /* On a special event's night (w2.180.0, week audit 28 Dec 2026) the
        alert opens that night's page, not the coming Sunday's. */
     const spNight = specialFor(key);
     await trail(env, { once: "p|late|" + key + "|" + route, plain: true, kind: "late",
@@ -8832,7 +8832,7 @@ async function spLineFirst(env) {
   };
 }
 
-/* A SPECIAL SERVICE'S PASSENGERS (w2.172.0, audit 27 Dec 2026, Asim: yes).
+/* A SPECIAL EVENT'S PASSENGERS (w2.172.0, audit 27 Dec 2026, Asim: yes).
    Book your seat: every passenger phone with no seat on it, the day before
    bookings close and on the day, each from 12:00 to 14:00 (the Sunday
    nudges go at 18:00, so the two never meet). Your bus tonight: every phone
@@ -8946,7 +8946,7 @@ async function wakeSpecialPassengers(env) {
   return n;
 }
 
-/* What a phone woken for a special service's booking reminder reads: the
+/* What a phone woken for a special event's booking reminder reads: the
    seat if it has one by now, else the reminder. */
 async function specialNudgeWords(env, sub, key, which) {
   const sp = specialList().find((x) => x && x.key === key) || null;
@@ -9072,7 +9072,7 @@ async function wakeBackOn(env) {
   return n;
 }
 
-/* The same for a special service put back on after its one "Your bus
+/* The same for a special event put back on after its one "Your bus
    tonight" has gone (w2.202.0): each phone told "No bus" for it hears its
    bus again, once each calling off, until the run starts (a journey: until
    it departs). */
@@ -9476,7 +9476,7 @@ async function handleDuty(env, body) {
   /* A run he may hand over (w2.77.0), with his latest ask on it. */
   let hand = null;
   try {
-    /* On a special event's night, that night's run (w2.222.0). */
+    /* On a special event's night, that night's run (w2.223.0). */
     let hk = runDay();
     let run = await handableRun(env, hk, who, hk === key ? all : await getStops(env));
     for (const k of evHandKeys()) { if (run) break; hk = k; run = await handableRun(env, k, who, await getStops(env)); }
@@ -9766,7 +9766,7 @@ async function wakeWednesdayDuty(env) {
   return r.pushed.length + r.mailed.length;
 }
 
-/* A SPECIAL SERVICE'S DRIVERS (w2.180.0, week audit 28 Dec 2026, Asim:
+/* A SPECIAL EVENT'S DRIVERS (w2.180.0, week audit 28 Dec 2026, Asim:
    "do all"). Two things a Sunday has and a special did not:
    - No driver named on a route that runs: every coordinator is told
      "<name>: North needs a driver", once at 12:00 the day before and once at
@@ -11163,7 +11163,7 @@ async function pushWhat(env, endpoint, opts) {
     /* Only when that is what this phone was last woken for: these words
        must not stand in for a check, set-off or stopped-bus push. */
     const woke = String(sub.last || "").split("|")[0];
-    /* Record Bus used after a special service's night (w2.172.0). */
+    /* Record Bus used after a special event's night (w2.172.0). */
     if (woke === "usedask") {
       const bits = String(sub.last).split("|");
       const sp = specialList().find((x) => x && x.key === bits[1]) || null;
@@ -11212,7 +11212,7 @@ async function pushWhat(env, endpoint, opts) {
     }
 
     /* WOKEN FOR A STOPPED BUS, ANY DAY (w2.201.0, grid test part two). On
-       a special service's day the rota row is not his, and a "stopped"
+       a special event's day the rota row is not his, and a "stopped"
        push read "Nothing outstanding". The bus it named, as the record
        has it now. */
     if ((woke === "stopped" || woke === "clear") && !todays.mine) {
@@ -11443,7 +11443,7 @@ async function pushWhat(env, endpoint, opts) {
     } catch (e) { /* the ordinary answer, below */ }
   }
 
-  /* A special service's route called off (w2.176.0): that night's words,
+  /* A special event's route called off (w2.176.0): that night's words,
      whatever day it is read on. */
   {
     const bits = String(sub.last || "").split("|");
@@ -12091,7 +12091,7 @@ async function handlePin(env, body) {
    { driver, pin, route }. Answers { people: { stopId: [{ phone, seats }] } }
    for the route's bookings this Sunday, numbers or not. */
 /* THE NIGHT'S LIST FOR ITS DRIVER (w2.169.0, Asim, 27 Dec 2026): a driver
-   named on a special service sees that night's stops on his route, the time
+   named on a special event sees that night's stops on his route, the time
    at each, who is booked with Call passenger, and Bus home. Until it is over. */
 function specialsForDrivers(now) {
   const t = (now || new Date()).getTime();
@@ -15230,7 +15230,7 @@ async function sweepSundayPlan(env) {
   return await planRoutes(env, key, raw, rotaRow, told);
 }
 
-/* A SPECIAL SERVICE'S PLAN (w2.209.0, Asim 29 Dec 2026: "the driver should
+/* A SPECIAL EVENT'S PLAN (w2.209.0, Asim 29 Dec 2026: "the driver should
    know when to depart from Church"). As a Sunday's, on the night's own times
    and booked stops: every minute from bookings closing until each route's
    run starts. "Your bus tonight" and "You are driving tonight" carry it
@@ -16629,7 +16629,7 @@ async function actMessage(env, me, act, id) {
   const stopId = String((act && act.stopId) || "").toUpperCase().trim();
   const route = act && (act.route === "North" || act.route === "South") ? act.route : "";
   if (stopId || route) {
-    /* A special service's passengers, from its own page (w2.175.0). */
+    /* A special event's passengers, from its own page (w2.175.0). */
     const day = String((act && act.date) || "").trim();
     /* Until six hours after it ends (w2.199.0, grid test): the drop-off is
        after the service, and its page still offers the button. */
@@ -16637,7 +16637,7 @@ async function actMessage(env, me, act, id) {
     if (day) {
       spMsg = specialFor(day) || specialList().find((x) => x && x.key === day && specialEnd(x) &&
                                                      Date.now() < specialEnd(x).getTime() + 6 * 3600000) || null;
-      if (!spMsg) return { ok: false, error: "That special service is not on the live server." };
+      if (!spMsg) return { ok: false, error: "That special event is not on the live server." };
       key = day;
     }
     const dayStops = spMsg ? await nightStops(env, spMsg) : await getStops(env, key);
@@ -16978,10 +16978,10 @@ async function coordLoad(env, me) {
                        handed: t.handed || null };
     } catch (e) {}
   }
-  /* A special service's night (w2.172.0, audit 27 Dec 2026): its runs,
+  /* A special event's night (w2.172.0, audit 27 Dec 2026): its runs,
      from 12:00 on its day until 00:00, for the first screen. */
   try {
-    /* Until six hours after its end (w2.222.0): Hand over stays. */
+    /* Until six hours after its end (w2.223.0): Hand over stays. */
     const sp = specialRunning() || evHandSp("");
     if (sp) {
       const night = pickupsAndArrivals(await nightStops(env, sp));
@@ -16991,7 +16991,7 @@ async function coordLoad(env, me) {
         const arr = night.find((x) => x.route === rt && x.arrival) || null;
         nr[rt] = { trip: t.trip, driver: t.driver, reg: t.reg, started: t.started, ended: t.ended,
                    lastStop: t.lastStop, arrival: arr ? arr.time : "",
-                   /* Over with Bus used still to record: Hand over stays (w2.222.0). */
+                   /* Over with Bus used still to record: Hand over stays (w2.223.0). */
                    parkedOwed: !!(t.started && t.ended && !isJourney(sp) && (await parkedOpenEvents(env, Date.now()))
                      .some((o) => o.day === sp.key && o.reg === String(t.reg0 || t.reg || "").toUpperCase() && !o.parked)) };
       }
@@ -17535,7 +17535,7 @@ async function currentRota(env, key) {
   return raw ? rotaNorm(raw, false) : null;
 }
 
-/* HAND OVER ON A SPECIAL EVENT'S NIGHT (w2.222.0, Asim, 31 Dec 2026): the
+/* HAND OVER ON A SPECIAL EVENT'S NIGHT (w2.223.0, Asim, 31 Dec 2026): the
    run, open or over with Bus used still to record, given to another driver.
    The run's record, its Trip Events start row and the Bus used ask follow
    the new driver from then on. Nothing goes to the sheet's rota. */
@@ -17972,7 +17972,7 @@ async function handoverPlan(env, me, key, cur, act, set) {
   const to = String(set[field] || "").trim();
   const others = Object.keys(set).filter((f) => f !== field);
   if (!to || others.length) return { error: "Choose who takes the run." };
-  /* A SPECIAL EVENT'S NIGHT (w2.222.0, Asim, 31 Dec 2026: "I need to formally
+  /* A SPECIAL EVENT'S NIGHT (w2.223.0, Asim, 31 Dec 2026: "I need to formally
      hand it over to him", the Crossover's drop-off driven by another): its
      run, while it is running, handed over as a Sunday's is. No bus change. */
   const sp = evHandSp(key);
@@ -18197,7 +18197,7 @@ async function actBooking(env, me, act, actionId) {
     if (key < (specialFor(key) ? londonKey(new Date()) : runSunday())) return { ok: false, error: isSundayKey(key) ? "That Sunday has been and gone." : "That day has been and gone." };
     if (!busDateAllowed(key)) return { ok: false, error: "Only this Sunday and next can be booked." };
     let stop = stops.find((s) => s.id === String(act.stopId || "").trim() && !s.arrival) || null;
-    /* A special service's own time at that stop (w2.163.0). */
+    /* A special event's own time at that stop (w2.163.0). */
     if (stop && specialFor(key)) {
       const sx = (await getStops(env, key)).find((s) => s.id === stop.id);
       if (sx) stop = Object.assign({}, stop, { time: sx.time });
@@ -18294,7 +18294,7 @@ async function actBooking(env, me, act, actionId) {
     const key = anyToKey(act.sunday);
     if (!busDateAllowed(key)) return { ok: false, error: "Only this Sunday and next can be booked." };
     let stop = stops.find((s) => s.id === String(act.stopId || "").trim() && !s.arrival) || null;
-    /* A special service's own time at that stop (w2.163.0). */
+    /* A special event's own time at that stop (w2.163.0). */
     if (stop && specialFor(key)) {
       const sx = (await getStops(env, key)).find((s) => s.id === stop.id);
       if (sx) stop = Object.assign({}, stop, { time: sx.time });
@@ -18638,8 +18638,8 @@ async function coordAct(env, me, act) {
   return Object.assign({ ok: true, action: activityRow(row) }, r.reply || {});
 }
 
-/* ---- SPECIAL SERVICES, made in the Coordinator App, from w2.165.0 ---------
-   Asim, 27 Dec 2026: a special service at any date and Church time, live at
+/* ---- SPECIAL EVENTS, made in the Coordinator App, from w2.165.0 ---------
+   Asim, 27 Dec 2026: a special event at any date and Church time, live at
    once or from a set time. Saved here alone (settings "special_services"). */
 async function specialSeats(env, key) {
   try { return (await liveBookings(env, key)).reduce((n, b) => n + (Number(b.seats) || 0), 0); } catch (e) { return 0; }
@@ -18745,7 +18745,7 @@ async function actSpecial(env, me, act) {
   const hhmm = (v) => /^\d{2}:\d{2}$/.test(String(v || "")) && hhmmMin(v) < 1440 ? String(v) : "";
   const sid = String(act.sid || "");
   const had = sid ? list.find((x) => x.id === sid) || null : null;
-  if (sid && !had) return { ok: false, error: "That special service is not on the live server." };
+  if (sid && !had) return { ok: false, error: "That special event is not on the live server." };
   /* A JOURNEY THAT HAS LEFT (w2.199.0, grid test): it has no run to say so,
      and its passengers were told "No bus" or a new time after the bus had gone. */
   let departed = false;
@@ -18770,12 +18770,12 @@ async function actSpecial(env, me, act) {
                  (act.spKind === undefined || (act.spKind === "journey") === isJourney(had));
     const ends = act.ends === undefined ? String(had.ends || "") : hhmm(act.ends);
     if (!same || ends === String(had.ends || "")) return { ok: false, error: had.name + " has departed." };
-    if (act.ends && !ends) return { ok: false, error: "Type when the service ends, e.g. 01:00." };
+    if (act.ends && !ends) return { ok: false, error: "Type when the event ends, e.g. 01:00." };
     if (ends && hhmmMin(ends) === hhmmMin(had.church)) return { ok: false, error: "The event must end after the time at Church." };
     had.ends = ends;
     had.by = me.name;
     had.at = t;
-    return put(had.name + ", " + shortDay(had.key) + ": service ends " + (ends || "00:00") + ".", had.key);
+    return put(had.name + ", " + shortDay(had.key) + ": event ends " + (ends || "00:00") + ".", had.key);
   }
   const stopsOf = (sp) => nightStops(env, sp);
 
@@ -18808,7 +18808,7 @@ async function actSpecial(env, me, act) {
       if (o.getTime() >= cAt.getTime()) return { ok: false, error: "Bookings must open before they close." };
       openAt = o.getTime() <= t ? 0 : o.getTime();
     }
-    if (list.some((x) => x.key === key && x.id !== sid)) return { ok: false, error: "A special service is on " + shortDay(key) + " already." };
+    if (list.some((x) => x.key === key && x.id !== sid)) return { ok: false, error: "A special event is on " + shortDay(key) + " already." };
     if (had && had.key !== key && (await specialSeats(env, had.key))) {
       return { ok: false, error: "Seats are booked for " + shortDay(had.key) + ". The date cannot change." };
     }
@@ -18841,11 +18841,11 @@ async function actSpecial(env, me, act) {
     const oldNight = retimed ? await stopsOf(had) : [];
     const oldChurch = had ? String(had.church || "") : "", oldKey = had ? had.key : "";
     /* Vehicle check needed (w2.178.0, Asim, 28 Dec 2026): unticked by
-       default, as a special service is a Bus used; ticked for a journey. */
+       default, as a special event is a Bus used; ticked for a journey. */
     const check = act.check === true || act.check === "1" || act.check === "true";
-    /* Service ends (w2.190.0): optional; at or before the Church time = next day. */
+    /* Event ends (w2.190.0): optional; at or before the Church time = next day. */
     const ends = act.ends === undefined ? String((had && had.ends) || "") : hhmm(act.ends);
-    if (act.ends && !ends) return { ok: false, error: "Type when the service ends, e.g. 01:00." };
+    if (act.ends && !ends) return { ok: false, error: "Type when the event ends, e.g. 01:00." };
     if (ends && hhmmMin(ends) === hhmmMin(church)) return { ok: false, error: "The event must end after the time at Church." };
     /* A hired Bus 3 for a journey (w2.191.0): its seats, 0 for none. */
     let bus3 = act.bus3 === undefined ? Number((had && had.bus3) || 0) : Number(act.bus3) || 0;
@@ -18886,7 +18886,7 @@ async function actSpecial(env, me, act) {
         const now = rt === "North" ? north : south;
         if (!sameName(now, was[rt])) driverMoves++, moved.push((kind ? journeyBusName(rt) : rt) + " " + nm(now) + " (was " + nm(was[rt]) + ")");
       }
-      if (String(old.ends || "") !== ends) moved.push(ends ? (kind ? "back at Church " : "service ends ") + ends : (kind ? "no time back" : "no end time"));
+      if (String(old.ends || "") !== ends) moved.push(ends ? (kind ? "back at Church " : "event ends ") + ends : (kind ? "no time back" : "no end time"));
       if (!!old.check !== check) moved.push(check ? "vehicle check needed" : "no vehicle check");
       if ((Number(old.bus3) || 0) !== bus3) moved.push(bus3 ? "Bus 3 " + bus3 + " seats" : "no Bus 3");
     }
@@ -18940,7 +18940,7 @@ async function actSpecial(env, me, act) {
     return r;
   }
   if (op === "remove") {
-    if (!had) return { ok: false, error: "Choose a special service." };
+    if (!had) return { ok: false, error: "Choose a special event." };
     const n = await specialSeats(env, had.key);
     if (n) return { ok: false, error: n + (n === 1 ? " seat is" : " seats are") + " booked. Cancel them first." };
     list.splice(list.indexOf(had), 1);
@@ -18951,7 +18951,7 @@ async function actSpecial(env, me, act) {
      route called off are told by the sweep (wakeSpecialOff); its named
      driver is told here, and told again if it runs after all. */
   if (op === "status") {
-    if (!had) return { ok: false, error: "Choose a special service." };
+    if (!had) return { ok: false, error: "Choose a special event." };
     const mode = String(act.mode || "");
     const want = { on: "", North: "North cancelled", South: "South cancelled", all: "Cancelled/declined" }[mode];
     if (want === undefined) return { ok: false, error: "unknown status" };
@@ -19003,7 +19003,7 @@ async function actSpecial(env, me, act) {
      bus already on the other route swaps over. Its named driver is told
      "Bus changed", as on a Sunday. Not once that route's run has started. */
   if (op === "bus") {
-    if (!had) return { ok: false, error: "Choose a special service." };
+    if (!had) return { ok: false, error: "Choose a special event." };
     const rt = String(act.route || "");
     if (["North", "South"].indexOf(rt) === -1) return { ok: false, error: "Choose North or South." };
     const ot = rt === "North" ? "South" : "North";
@@ -19047,7 +19047,7 @@ async function actSpecial(env, me, act) {
     return r;
   }
   if (op === "addstop") {
-    if (!had) return { ok: false, error: "Choose a special service." };
+    if (!had) return { ok: false, error: "Choose a special event." };
     const stop = String(act.stop || "").replace(/\s+/g, " ").trim().slice(0, 40);
     const route = String(act.route || "");
     if (!stop) return { ok: false, error: "Type the stop's name." };
@@ -19064,7 +19064,7 @@ async function actSpecial(env, me, act) {
     return put(had.name + ": " + stop + " added to " + route + (got && got.time ? ", " + got.time : "") + ".", had.key);
   }
   if (op === "dropstop") {
-    if (!had) return { ok: false, error: "Choose a special service." };
+    if (!had) return { ok: false, error: "Choose a special event." };
     const x = (had.stops || []).find((y) => y.id === String(act.stopId || "")) || null;
     if (!x) return { ok: false, error: "That stop is not on the live server." };
     const rows = await liveBookings(env, had.key);
@@ -19072,7 +19072,7 @@ async function actSpecial(env, me, act) {
     had.stops = had.stops.filter((y) => y !== x);
     return put(had.name + ": " + x.stop + " taken off.", had.key);
   }
-  return { ok: false, error: "unknown special service change" };
+  return { ok: false, error: "unknown special event change" };
 }
 
 /* A READ-ONLY KEY (w2.149.0, Asim, 20 Dec 2026): Claude reads the Alerts
@@ -19280,13 +19280,13 @@ export default {
         if (p.get("vapid")) return json({ ok: true, key: (await vapidKeys(env)).pub });
         if (p.get("rota")) {
           const ro = await cachedRota(env, p.get("from"), p.get("weeks"));
-          /* Special services and who drives them (w2.169.0), for the Driver App. */
+          /* Special events and who drives them (w2.169.0), for the Driver App. */
           try { if (ro && ro.ok) ro.specials = await specialsForDriversBuses(env, specialsForDrivers()); } catch (e) {}
           return json(ro);
         }
         if (p.get("last")) return json(await cachedLast(env));
         if (p.get("bus")) {
-          /* A date the page chose (w2.165.0): a special service, or the Sunday. */
+          /* A date the page chose (w2.165.0): a special event, or the Sunday. */
           const d = String(p.get("date") || "");
           return json(await busPayload(env, d && busDateAllowed(d) ? d : "", p.get("ref"), p.get("pid")));
         }

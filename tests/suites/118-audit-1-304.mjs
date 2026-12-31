@@ -270,7 +270,7 @@ export default async function (root) {
   s.test("Coordinator App: the whole event's button reads Edit", (a) => {
     a.ok(cpage.indexOf('wide("spedit", "Edit")') !== -1);
     a.ok(cpage.indexOf('wide("spedit", "Change")') === -1);
-    a.ok(cpage.indexOf('title: sp ? "Edit" : "New special service"') !== -1);
+    a.ok(cpage.indexOf('title: sp ? "Edit" : "New special event"') !== -1);
   });
   return s;
 }

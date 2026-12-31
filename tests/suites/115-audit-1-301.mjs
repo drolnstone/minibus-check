@@ -119,7 +119,7 @@ export default async function (root) {
   s.test("Driver App: drop-off list kept after the end; the event's card leads, parked mileage on the hub; called off shown", async (a) => {
     a.ok(/if\(x\.end\) return t < x\.end \+ 6\*3600000;/.test(page), "list until end + 6 h");
     a.ok(!/held = function\(x\)\{[^}]*spUsedSaved/.test(page), "Bus used does not end the list");
-    a.ok(/if\(ranOn\(sp\.date\)\) return "special";/.test(page), "the event's card leads after its run (w2.222.0)");
+    a.ok(/if\(ranOn\(sp\.date\)\) return "special";/.test(page), "the event's card leads after its run (w2.223.0)");
     a.ok(/return o\.end \? d\.getTime\(\) >= Number\(o\.end\)/.test(page), "parked mileage overdue from the event's end");
     a.ok(/is called off\.<\/b><\/p>/.test(page) && /out\.error==="called off"/.test(page), "called off line and refusal handled");
   });

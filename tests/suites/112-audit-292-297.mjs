@@ -74,7 +74,7 @@ export default async function (root) {
     });
   });
 
-  s.test("3: parked mileage asked at Back at Church of Bus 1's driver; Bus 2's only when somebody is on it (w2.222.0)", async (a) => {
+  s.test("3: parked mileage asked at Back at Church of Bus 1's driver; Bus 2's only when somebody is on it (w2.223.0)", async (a) => {
     let env, db;
     await atTime(NOW, async () => { ({ env, db } = await fresh()); await journey(env); await bk(env, "d1", "07700 900201", 3); });
     await db.prepare("INSERT INTO push_subs (endpoint, role, driver, route, made) VALUES ('https://push.example/moses', 'driver', 'Bro Moses', 'North', 1)").run();

@@ -299,7 +299,7 @@ if (want("C1") || true) {
      first screen scrolls on a phone. What must hold: the Sunday is in view
      without scrolling, and nothing runs off the side. */
   const onScreen = await me.pg.evaluate(() => {
-    /* The card in front: the coming Sunday's, or a special service's that
+    /* The card in front: the coming Sunday's, or a special event's that
        comes first (stacked since v1.255.0); after Sunday 16:00 the next
        Sunday's, which is not "now" (fixed 28 Dec 2026, audit of PRs 278-281). */
     const card = document.querySelector("#homeBody .sun");
@@ -1459,7 +1459,7 @@ if (want("C30g")) {
   const p = await page(env);
   await p.signIn(PIN);
   const cards = (runs, at) => p.pg.evaluate((o) => {
-    /* The Sunday's card alone: no special service stacked in front (v1.255.0). */
+    /* The Sunday's card alone: no special event stacked in front (v1.255.0). */
     D.londonToday = D.today; D.open = o.next; D.runs = o.runs; D.specials = [];
     const realHhmm = hhmm; hhmm = function(){ return o.at; };
     paintHome();
@@ -1651,7 +1651,7 @@ if (want("C36")) {
   try {
     const menu = await p.text("#homeBody .menu");
     const rotaItem = await p.pg.$$eval('#homeBody .menu [data-go="rota"]', (x) => x.length);
-    /* With a special service stacked in front (v1.255.0), the Sunday's edge brings it forward first. */
+    /* With a special event stacked in front (v1.255.0), the Sunday's edge brings it forward first. */
     if (await p.pg.$('#homeBody .peek[data-front="sun"]')) { await p.pg.click('#homeBody .peek[data-front="sun"]'); await p.wait(300); }
     const cue = await p.text("#homeBody .sun .sun-cue");
     await p.pg.click("#homeBody .sun");
@@ -2775,7 +2775,7 @@ if (want("C64")) {
       D.parkKey = [{ reg: reg, day: t2, checkId: "c-park", miles: 57000 }];
       hhmm = function(){ return "16:00"; };
       const at16 = line();
-      D.specials = [];   /* Sundays only here; a special service adds its own chip (v1.249.0) */
+      D.specials = [];   /* Sundays only here; a special event adds its own chip (v1.249.0) */
       const chips = (paintBookings(bookDay()), Array.from(document.querySelectorAll("#bookingsBody .chips [data-go]")).map((b) => b.getAttribute("data-go")));
       hhmm = function(){ return "15:00"; };
       D.parkKey = [{ reg: reg, day: rnAddDays(t, -1), checkId: "c-park", miles: 57000 }];
@@ -3051,7 +3051,7 @@ if (want("C70")) {
   await q.ctx.close();
 }
 
-/* C71 — Special service (v1.249.0, Asim, 27 Dec 2026): made from the first
+/* C71 — Special event (v1.249.0, Asim, 27 Dec 2026): made from the first
    screen with a date, Church time, open now and close; a stop for that night
    added; its card says so. */
 if (want("C71")) {
@@ -3083,8 +3083,8 @@ if (want("C71")) {
     await p.wait(600);
     const card2 = await vig();
     await p.shot("C71-special-card");
-    check("C71", "Special service: made with date, Church time and close; a stop for that night shows on its card",
-          /Special service/.test(onMenu) && /At Church 21:55/.test(card) && /Bookings close/.test(card) &&
+    check("C71", "Special event: made with date, Church time and close; a stop for that night shows on its card",
+          /Special event/.test(onMenu) && /At Church 21:55/.test(card) && /Bookings close/.test(card) &&
           /Tesco Old Swan/.test(card2) && !p.errs.length, JSON.stringify({ onMenu, card, card2, errs: p.errs }).slice(0, 900));
   } catch (e) { stopped("C71", e); }
   await p.ctx.close();
@@ -3129,7 +3129,7 @@ if (want("C71b")) {
 }
 
 /* C72 — The first screen's cards stacked like Apple Wallet (v1.255.0, Asim,
-   27 Dec 2026): a special service's card with the Sunday's, the earliest in
+   27 Dec 2026): a special event's card with the Sunday's, the earliest in
    front, the other's edge under it; a tap brings it forward. */
 if (want("C72")) {
   const w72 = await world();
@@ -3199,7 +3199,7 @@ if (want("C73")) {
   await p.ctx.close();
 }
 
-/* C74 — Choose on a special service's Driver line (v1.263.0, Asim, 28 Dec
+/* C74 — Choose on a special event's Driver line (v1.263.0, Asim, 28 Dec
    2026: "no button to assign a driver"): a list of drivers, Save, the name
    shows on the line and the rest of the special is unchanged. */
 if (want("C74")) {
@@ -3224,14 +3224,14 @@ if (want("C74")) {
       return c ? c.textContent : "";
     });
     await p.shot("C74b-named");
-    check("C74", "a special service's Driver line has Choose; picking a driver and Save shows the name",
+    check("C74", "a special event's Driver line has Choose; picking a driver and Save shows the name",
           word === "Choose" && !!pick && line.indexOf(pick) !== -1 && /Change/.test(line) && !p.errs.length,
           JSON.stringify({ word, pick, line: line.slice(0, 200), errs: p.errs }));
   } catch (e) { stopped("C74", e); }
   await p.ctx.close();
 }
 
-/* C75 — Change on a special service's Bus line (v1.264.0, Asim, 28 Dec
+/* C75 — Change on a special event's Bus line (v1.264.0, Asim, 28 Dec
    2026): the list of buses, the other route's marked "swap them"; choosing it
    swaps the two on the page. */
 if (want("C75")) {
@@ -3254,7 +3254,7 @@ if (want("C75")) {
     await p.wait(1500);
     const now = await regs();
     await p.shot("C75b-swapped");
-    check("C75", "a special service's Bus line has Change; the other route's bus says swap them; choosing it swaps the two",
+    check("C75", "a special event's Bus line has Change; the other route's bus says swap them; choosing it swaps the two",
           was.length === 2 && hints.some((h) => /swap them/.test(h)) && !!pick && now[0] === "North=" + pick &&
           now[1] === "South=" + was[0].split("=")[1] && !p.errs.length,
           JSON.stringify({ was, hints, pick, now, errs: p.errs }));
