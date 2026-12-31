@@ -24,7 +24,7 @@
    which backend served a page without opening anything.
    ========================================================================== */
 
-const SCRIPT_VERSION = "w2.218.0";
+const SCRIPT_VERSION = "w2.219.0";
 
 /* THE SHEET'S OWN VERSION, so both apps can print all three numbers on one
    line and nobody has to open the spreadsheet to find the third.
@@ -3991,9 +3991,15 @@ async function boardPayload(env, route, phone, driver, fix, ctx, keyIn, dateIn) 
      before the coming Sunday. Only its counts, stops and seats; the run and
      everything about it stay on the run day. */
   const want = String(dateIn || "");
-  const view = (want && want !== key && specialFor(want) && want >= londonKey(new Date())) ? want : key;
+  /* BEFORE ITS BOOKINGS OPEN TOO (w2.219.0, audit PR 1-324, Asim 31 Dec
+     2026: "All"). The Driver App lists every coming event and its card opens
+     Stops on any date; an event whose bookings open later showed the
+     Sunday's stop times. Its own times now, with nobody booked. */
+  const ahead = (want && want !== key && !specialFor(want) && want >= londonKey(new Date()))
+    ? specialList().find((s) => s && s.key === want && !isJourney(s) && !specialOver(s, Date.now())) || null : null;
+  const view = (want && want !== key && (specialFor(want) || ahead) && want >= londonKey(new Date())) ? want : key;
 
-  const all = await getStops(env, view);
+  const all = ahead ? await nightStops(env, ahead) : await getStops(env, view);
   const stops = pickupsAndArrivals(all);
   /* The run's own stops, for the live parts below. */
   const runAll = view === key ? all : await getStops(env);
