@@ -1,4 +1,4 @@
-/* A SPECIAL SERVICE'S BUS PER ROUTE, 28 December 2026. server w2.183.0.
+/* A SPECIAL EVENT'S BUS PER ROUTE, 28 December 2026. server w2.183.0.
 
    Asim: "what if it is just an event with one bus?" Change on each route's
    Bus line: any active bus, or back to the monthly bus; the bus on the
@@ -15,7 +15,7 @@ const SP = "2026-12-31";
 const PIN = "1234";
 
 export default async function (root) {
-  const s = new Suite("a special service's bus per route");
+  const s = new Suite("a special event's bus per route");
   const G = installGlobals();
   const { mod: W } = await loadWorker(root);
   const J = async (r) => JSON.parse(await r.text());

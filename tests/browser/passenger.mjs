@@ -501,8 +501,8 @@ if (want("P18")) {
         JSON.stringify({ open, shut }));
 }
 
-/* P19: a special service (v1.249.0, Asim 27 Dec 2026): the date line is a
-   choice of the Sunday and the special service, and choosing it reloads the
+/* P19: a special event (v1.249.0, Asim 27 Dec 2026): the date line is a
+   choice of the Sunday and the special event, and choosing it reloads the
    page for that date. */
 if (want("P19")) {
   const SP = { date: "2026-12-31", name: "Crossover", church: "21:55", close: "18:00", closeDate: "2026-12-31", closed: false };
@@ -517,14 +517,14 @@ if (want("P19")) {
   const chosen = await me.pg.$eval("#whenPick", (s) => s.value).catch(() => "");
   const kept = await me.pg.evaluate(() => { try { return JSON.parse(sessionStorage.getItem("mb_view")).v; } catch (e) { return ""; } });
   await me.shot("P19-crossover-chosen");
-  check("P19", "a special service: the date line offers it beside the Sunday, and choosing it loads that date",
+  check("P19", "a special event: the date line offers it beside the Sunday, and choosing it loads that date",
         opts.length === 2 && opts.some((o) => /^Thu 31 Dec · Crossover$/.test(o)) && vals.join() === vals.slice().sort().join() &&
         asked && chosen === SP.date && kept === SP.date && !me.errs.length,
         JSON.stringify({ opts, vals, asked, chosen, kept, errs: me.errs }));
   await me.ctx.close();
 }
 
-/* P20: Bus home too? (v1.250.0, Asim 27 Dec 2026): on a special service's
+/* P20: Bus home too? (v1.250.0, Asim 27 Dec 2026): on a special event's
    booking, under How many of you, unanswered until tapped; Confirm waits for
    it and the answer goes with the booking. Not asked on a Sunday. */
 if (want("P20")) {
@@ -545,7 +545,7 @@ if (want("P20")) {
   const live = await me.pg.$eval("#save", (b) => !b.disabled);
   await me.pg.click("#save"); await me.pg.waitForTimeout(800);
   const sent = me.asked.filter((q) => q.indexOf("POST ") === 0 && q.indexOf('"booking"') !== -1).pop() || "";
-  check("P20", "Bus home too? on a special service: unanswered until tapped, Confirm waits, the answer is sent; not on a Sunday",
+  check("P20", "Bus home too? on a special event: unanswered until tapped, Confirm waits, the answer is sent; not on a Sunday",
         !onSunday && waits && say === "Drop-off too?" && live && /"home":true/.test(sent) && /"date":"2026-12-31"/.test(sent) && !me.errs.length,
         JSON.stringify({ onSunday: !!onSunday, waits, say, live, sent, errs: me.errs }));
   await me.ctx.close();

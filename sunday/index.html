@@ -19,7 +19,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="Church Bus">
-<!-- BUILD v1.293.0 · keep in step with CACHE in sw.js and APP_VERSION in the
+<!-- BUILD v1.294.0 · keep in step with CACHE in sw.js and APP_VERSION in the
      driver app. Up here so a raw fetch of this file answers "which copy is
      live?" without running a line of it. -->
 <title>Church Bus · RCCG Dominion Assembly Liverpool</title>
@@ -281,7 +281,7 @@ h1{font-family:"Barlow Condensed",sans-serif;font-size:36px;font-weight:700;
 .when{font-family:"Barlow Condensed",sans-serif;font-size:20px;font-weight:600;
   letter-spacing:.03em;color:var(--accent-ink);margin:0 0 16px}
 .lede{color:var(--muted);margin:0 0 14px}
-/* The date line as a choice, when a special service can be booked too
+/* The date line as a choice, when a special event can be booked too
    (v1.248.0, Asim 27 Dec 2026). Looks like the date, with a caret. */
 .when-pick{font:inherit;letter-spacing:inherit;color:inherit;background:transparent;border:0;
   padding:0 18px 0 0;margin:0;-webkit-appearance:none;appearance:none;cursor:pointer;
@@ -830,7 +830,7 @@ button,.btn,a{-webkit-tap-highlight-color:transparent}
    Bump alongside CACHE in sw.js and APP_VERSION in the driver app. All three
    are one number. It is also in a comment in the head of this file, so it can
    be read from the raw source without running anything. */
-var PAGE_VERSION = "v1.293.0";
+var PAGE_VERSION = "v1.294.0";
 
 /* THE OTHER TWO NUMBERS, so all three read at one glance and nobody has to
    open the spreadsheet to find the third.
@@ -1151,7 +1151,7 @@ var watchStop = "";
    Nothing had been sent. The driver had no idea they were coming. */
 var TRIP2={};
 var STOPS=[], ARRIVALS=[], COUNTS={}, CLOSED=false, ROLLED=false, DATE="", CUTOFF="";
-/* A SPECIAL SERVICE (v1.248.0, Asim 27 Dec 2026): a night like a Sunday on
+/* A SPECIAL EVENT (v1.248.0, Asim 27 Dec 2026): a night like a Sunday on
    another day, booked ahead beside the Sunday. The page opens on the first
    date that comes (v1.249.0); VIEW is a date chosen in the date line, kept
    while the page is open, or "" for the first date. */
@@ -1181,7 +1181,7 @@ function baseStops(list){
 /* Routes the coordinator has marked off in the Rota. Usually empty. */
 var OFF=[];
 /* The day's words (v1.272.0, audit 28 Dec 2026): "this Sunday", or the
-   special service by name. */
+   special event by name. */
 function dayOffWords(){
   var sp = isSpecialDay(DATE) ? SPECIAL.filter(function(x){ return x.date===DATE; })[0] : null;
   return sp ? "for "+String(sp.name||"") : "this Sunday";
@@ -1200,7 +1200,7 @@ function busWords(){
   if(!(JOURNEY && BUSNAME) || JOFF) return '';
   return ' '+esc(BUSNAME)+(BUSOFF ? ' is not running.' : '.');
 }
-/* BUS HOME TOO? (v1.250.0, Asim 27 Dec 2026): asked on a special service's
+/* BUS HOME TOO? (v1.250.0, Asim 27 Dec 2026): asked on a special event's
    booking, unanswered until tapped, like How many of you. */
 var home=null, HOMEASK=false, RUNDAY="";
 function homeOf(m){ return (m && typeof m.home==="boolean") ? m.home : null; }
@@ -1234,7 +1234,7 @@ function dirty(){
   return chosen!==booked.stopId || seats!==booked.seats || (HOMEASK && home!==booked.home);
 }
 
-/* "Thu 31 Dec", for a special service in the date line (v1.249.0). */
+/* "Thu 31 Dec", for a special event in the date line (v1.249.0). */
 function shortDate(key){
   var p=String(key).split("-");
   if(p.length!==3) return "";
@@ -1261,7 +1261,7 @@ function applyBus(out){
   SPECIAL=(out.specials && out.specials.length) ? out.specials : (out.special ? [out.special] : null); SUNDAYKEY=out.sunday||DATE;
   SUNDAYS=(out.sundays && out.sundays.length) ? out.sundays.slice() : [SUNDAYKEY];
   SUNDAYSOFF=(out.sundaysOff && out.sundaysOff.length) ? out.sundaysOff.slice() : [];
-  /* The special service is over, or was never offered here: the Sunday. */
+  /* The special event is over, or was never offered here: the Sunday. */
   if(VIEW && VIEW!==DATE) viewSave("");
   OFF = (out.off && out.off.length) ? out.off : [];
 
@@ -1576,7 +1576,7 @@ function paintWhen(){
 }
 
 function liveStart(){
-  /* A special service is live only on its own night (v1.252.0), when the
+  /* A special event is live only on its own night (v1.252.0), when the
      server's run day is that date. Before then its page keeps asking. */
   if(isSpecialDay(DATE) && RUNDAY!==DATE){ liveStop(); live=null; paintLive(); gateStart(); return; }
   liveStop();

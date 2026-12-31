@@ -1410,7 +1410,7 @@ button,.btn,a{-webkit-tap-highlight-color:transparent}
       <button class="rota-back" id="stopsBack" type="button">&#8249; Back</button>
     </div>
     <div id="stopsBody"></div>
-    <!-- A special service's night (v1.260.0): its list of people booked, one tap away. -->
+    <!-- A special event's night (v1.260.0): its list of people booked, one tap away. -->
     <button class="btn btn-ghost btn-wide" id="stopsWho" type="button" style="display:none;margin-top:12px">Who is booked</button>
   </section>
 
@@ -1496,7 +1496,7 @@ button,.btn,a{-webkit-tap-highlight-color:transparent}
       <button class="btn btn-ghost btn-wide" id="toCoord" type="button" style="display:none">Coordinator</button>
       <button class="btn btn-ghost btn-wide" id="toRota" type="button">Driving rota</button>
       <button class="btn btn-ghost btn-wide" id="toStops" type="button">Stops and bookings</button>
-      <!-- A special service he is named on (v1.251.0, Asim 27 Dec 2026). -->
+      <!-- A special event he is named on (v1.251.0, Asim 27 Dec 2026). -->
       <button class="btn btn-ghost btn-wide" id="toSpecial" type="button" style="display:none"></button>
       <button class="btn btn-ghost btn-wide" id="toPending" type="button" style="display:none">Waiting to send</button>
       <button class="btn btn-main btn-wide" id="toCheck" type="button">Vehicle check</button>
@@ -1638,7 +1638,7 @@ button,.btn,a{-webkit-tap-highlight-color:transparent}
      WhatsApp mid-run and never came back, and live location stops with the
      page). Once, straight after Start trip: the Church pop-up's own red line
      and OK. -->
-<!-- Mileage now, at Start trip on a special service's night with no check
+<!-- Mileage now, at Start trip on a special event's night with no check
      (v1.260.0, Asim, 28 Dec 2026): kept for Bus used after the run. -->
 <div class="rota-modal pick-modal" id="milesModal" aria-hidden="true">
   <div class="rota-sheet pick-sheet" role="dialog" aria-modal="true" aria-labelledby="milesTitle">
@@ -1972,7 +1972,7 @@ var QKEY = "fleet.queue.v1";
    whoever is debugging off after the wrong thing entirely. If these three
    ever disagree again, the highest one is the truth and the others were
    forgotten. */
-var APP_VERSION = "v1.293.0";
+var APP_VERSION = "v1.294.0";
 /* How often an open screen asks the live server again (v1.201.0, Asim
    6 Dec 2026: every app as live as it can be). */
 var POLL_LIVE_MS = 5000;
@@ -3305,7 +3305,7 @@ function paintLinks(){
   if(rota)  rota.className  = "btn btn-ghost btn-wide";
   var usedB=$("toUsed");
   if(usedB) usedB.className = "btn btn-ghost btn-wide";
-  /* A SPECIAL SERVICE'S DAY (v1.260.0, Asim, 28 Dec 2026): its own button is
+  /* A SPECIAL EVENT'S DAY (v1.260.0, Asim, 28 Dec 2026): its own button is
      the obvious one; Vehicle check first only when its coordinator ticked
      Vehicle check needed; Stops and bookings while the run is on; Bus used
      once it has ended, until saved (that night or the morning after). */
@@ -3526,7 +3526,7 @@ var goRotaWanted = (location.hash === "#rota");
    "Time for the vehicle check" opens the check, rota alerts the Rota, run
    alerts Stops and bookings. */
 var goCheckWanted = (location.hash === "#check");
-/* "Record Bus used" after a special service's night (v1.254.0). */
+/* "Record Bus used" after a special event's night (v1.254.0). */
 var goUsedWanted = usedHashOf(location.hash);
 function usedHashOf(h){
   var m = /^#?used\/(\d{4}-\d{2}-\d{2})\/(.*)$/.exec(String(h || ""));
@@ -3599,7 +3599,7 @@ function show(n){
   if(n==="hub" && goCheckWanted && st.driver){ goCheckWanted=false; setTimeout(function(){ $("toCheck").click(); }, 0); }
   if(n==="hub" && goUsedWanted && st.driver){ var uw=goUsedWanted; goUsedWanted=null; setTimeout(function(){ usedGo(uw); }, 0); }
   if(n==="hub") dutyStart(); else dutyStop();
-  /* Who is booked, under a special service's night stops (v1.260.0). */
+  /* Who is booked, under a special event's night stops (v1.260.0). */
   if(n==="stops"){ var sw=$("stopsWho"), msp=mySpecial(); if(sw) sw.style.display = (msp && msp.date===rotaKey(new Date())) ? "" : "none"; }
   rotaWatch(n==="rota");
   if(n==="hub") parkStart(); else parkStop();
@@ -6686,7 +6686,7 @@ function tripMayCover(route){
      button a stray thumb away from his own morning. A driver who really does
      change routes is changed on the Rota tab. */
   if(rotaMyRoute()) return false;
-  /* Stops showing a special service that is not running yet (v1.261.0). */
+  /* Stops showing a special event that is not running yet (v1.261.0). */
   if(stopsViewSp() && !spRunning()) return false;
   if(tripOpenBy(route)) return false;         /* somebody is already out */
   if(!tripClosed) return false;               /* bookings still open; too early */
@@ -7413,7 +7413,7 @@ function usedOpen(){
   }
   var one = VEHICLES.length === 1 ? VEHICLES[0].reg : "";
   USED = { reg:one, day:"", taken:"", miles:"", fuel:0, noFuel:false, say:"", bad:false, busy:false };
-  /* The mileage keyed at Start trip on a special service's night (v1.260.0). */
+  /* The mileage keyed at Start trip on a special event's night (v1.260.0). */
   var tk=null; try{ tk=JSON.parse(store.get(SP_TAKEN_KEY)||"null"); }catch(e){ tk=null; }
   if(tk && tk.miles && sameName(tk.driver||"", st.driver||"") && !spUsedSaved(tk.day) &&
      usedDayList().some(function(x){ return x.key===tk.day; })){
@@ -7846,7 +7846,7 @@ function tripStart(route, reg, anyway){
      he has already checked will do what this one did — tap straight through
      a second check in two minutes — and that teaches him the warning means
      nothing, which is the one habit this whole gate exists to prevent. */
-  /* A special service's night is a Bus used (v1.258.0, Asim, 28 Dec 2026:
+  /* A special event's night is a Bus used (v1.258.0, Asim, 28 Dec 2026:
      "There is no vehicle inspection on Thursday"): no check is asked for
      and the run is not filed as Unchecked. A stopped bus or expired papers
      still refuse, above. */
@@ -9305,7 +9305,7 @@ function rotaPaintStops(){
 
   /* Counts belong to one Sunday. Showing last week's against this week's
      stops would be worse than showing none at all. */
-  /* The run day's (v1.254.0, audit 27 Dec 2026): on a special service's
+  /* The run day's (v1.254.0, audit 27 Dec 2026): on a special event's
      night the counts are that night's, not the coming Sunday's. */
   var showCounts = rotaStopCountsFor && rotaStopCountsFor===stopsDayKey();
   /* Bookings closed for the Sunday these counts are for (v1.218.0). */
@@ -10894,12 +10894,12 @@ function aheadPaint(){
   box.classList.add("is-on");
   box.setAttribute("aria-hidden","false");
 }
-/* ---- a special service's list, from v1.251.0 (Asim, 27 Dec 2026) --------
-   A driver named on a special service: that night's stops on his route,
+/* ---- a special event's list, from v1.251.0 (Asim, 27 Dec 2026) --------
+   A driver named on a special event: that night's stops on his route,
    the time at each, who is booked, Call passenger, Bus home. */
 var SPECIALS_D = (function(){ try{ return JSON.parse(localStorage.getItem("drv.specials.v1")||"[]")||[]; }catch(e){ return []; } })();
 var spList = null;
-/* THE SPECIAL SERVICE'S NIGHT (v1.252.0, Asim 27 Dec 2026: the Crossover
+/* THE SPECIAL EVENT'S NIGHT (v1.252.0, Asim 27 Dec 2026: the Crossover
    runs live, like a Sunday). From 12:00 on its day until 00:00 (v1.253.0) the next
    morning, the run on this phone is that night's: its date on every tap,
    and its named drivers in place of the rota. The server's run day agrees. */
@@ -10914,12 +10914,12 @@ function spRunning(){
     return x.date===today && h>=12;
   })[0] || null;
 }
-/* A special service's night is a Bus used, not a Sunday morning (v1.254.0,
+/* A special event's night is a Bus used, not a Sunday morning (v1.254.0,
    Asim, 27 Dec 2026): no parked mileage; "Record Bus used" at 00:00 opens
    Bus used on that night's day and bus (#used/<date>/<reg>). */
 function runDayKey(){ var sp=spRunning(); return sp ? sp.date : rotaKey(rotaBaseSunday(0)); }
 /* The day Stops and bookings shows (v1.261.0, Asim, 28 Dec 2026): the
-   earliest that comes, so a special service before the coming Sunday (the
+   earliest that comes, so a special event before the coming Sunday (the
    Crossover before Sun 3 Jan) is shown first, its drivers named or not. */
 /* The event whose card opened Stops (v1.290.0, audit of PRs 321-323): any
    date, after the coming Sunday or the second of two in a week, while that
@@ -10966,7 +10966,7 @@ function mySpecial(){
   return (SPECIALS_D||[]).filter(function(x){ return x && (x.date >= today || held(x)) && (sameName(x.north, st.driver) || sameName(x.south, st.driver)); })
     .sort(function(a,b){ return a.date<b.date ? -1 : a.date>b.date ? 1 : 0; })[0] || null;
 }
-/* Which hub button leads on a special service's day, or "" (v1.260.0). */
+/* Which hub button leads on a special event's day, or "" (v1.260.0). */
 function spUsedSaved(day){
   var u=null; try{ u=JSON.parse(store.get(USED_KEY)||"null"); }catch(e){ u=null; }
   return !!(u && u.day===day && sameName(u.driver||"", st.driver||""));
@@ -11861,7 +11861,7 @@ function paintRotaHint(){
   var me=st.driver.trim();
   if(!me) return;
   /* THE EARLIEST EVENT (v1.272.0, Asim, 28 Dec 2026: "No account of the
-     next actual task"): a special service before the coming Sunday is named
+     next actual task"): a special event before the coming Sunday is named
      with its drivers, his own name included. */
   var ev=stopsViewSp();
   if(ev && String(ev.status||"")!=="Cancelled/declined"){

@@ -1,4 +1,4 @@
-/* A SPECIAL SERVICE. 27 December 2026. pages v1.248.0 · server w2.163.0.
+/* A SPECIAL EVENT. 27 December 2026. pages v1.248.0 · server w2.163.0.
 
    Asim: the crossover service on Thursday 31 December, buses at Church for
    21:55, booked ahead beside the Sunday from the date line. Same routes and
@@ -18,7 +18,7 @@ const SP = "2026-12-31";
 const PIN = "1234";
 
 export default async function (root) {
-  const s = new Suite("a special service beside the Sunday");
+  const s = new Suite("a special event beside the Sunday");
   installGlobals();
   const { mod: W } = await loadWorker(root);
   const J = async (r) => JSON.parse(await r.text());
@@ -754,7 +754,7 @@ export default async function (root) {
   });
 
   /* Asim, 28 Dec 2026 (w2.190.0): each event's own times. */
-  s.test("Service ends: a Tarry night to 01:00 runs past midnight; a morning event starts early; kept when not sent", async (a) => {
+  s.test("Event ends: a Tarry night to 01:00 runs past midnight; a morning event starts early; kept when not sent", async (a) => {
     await atTime(NOW, async () => {
       const { env } = await fresh();
       const sp = (await J(await coord(env, { op: "load" }))).specials[0];

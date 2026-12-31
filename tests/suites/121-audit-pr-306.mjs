@@ -4,7 +4,7 @@
    was silent still gets the sheet's email. A route, or a special's route,
    put back on after "Your bus today" (or tonight) has gone: each phone told
    "No bus" hears its bus again, once, and nobody else is woken. A journey
-   that has left can still have its Service ends moved, nothing else. */
+   that has left can still have its Event ends moved, nothing else. */
 
 import { join } from "node:path";
 import { Suite } from "../lib/t.mjs";
@@ -152,7 +152,7 @@ export default async function (root) {
     a.eq(await minutes(b.env, b.db, b.p1, tag, "2026-12-31T17:59:30Z", 4), 1, "only the tonight line");
   });
 
-  s.test("A journey that has left: Service ends can move, nothing else", async (a) => {
+  s.test("A journey that has left: Event ends can move, nothing else", async (a) => {
     const { env } = await fresh();
     const JD = "2027-01-09";
     await atTime("2027-01-02T12:00:00Z", () => act(env, { kind: "special", op: "save", name: "Festival of Life", date: JD, church: "07:00",
@@ -163,7 +163,7 @@ export default async function (root) {
       closeDate: "2027-01-07", close: "18:00", spKind: "journey", north: "Bro Moses", south: "Bro Tunde", bus3: 0 }, x);
     const r = await atTime("2027-01-09T15:00:00Z", () => act(env, form({ ends: "23:30" })));
     a.ok(r.ok, JSON.stringify(r));
-    a.eq(r.action.words, "Festival of Life, Sat 9 Jan: service ends 23:30.");
+    a.eq(r.action.words, "Festival of Life, Sat 9 Jan: event ends 23:30.");
     await W.loadSpecials(env);
     a.eq(W.specialFor(JD).ends, "23:30");
     a.eq((await atTime("2027-01-09T15:01:00Z", () => act(env, form({ ends: "23:30", church: "08:00" })))).error, "Festival of Life has departed.");

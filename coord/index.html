@@ -8,7 +8,7 @@
 <meta name="apple-mobile-web-app-title" content="Coordinator App">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
-<!-- BUILD v1.293.0 · THE COORDINATOR'S APP.
+<!-- BUILD v1.294.0 · THE COORDINATOR'S APP.
 
      What the coordinator used to open the spreadsheet for, on his phone: the
      rota, rota requests, bookings, defects, each bus's dates and records (from
@@ -368,7 +368,7 @@ h3{font-family:"Barlow Condensed",sans-serif;font-weight:700;font-size:15px;lett
 .stack .peek .sun-date{font-size:16px}
 .sun:active{background:var(--press)}
 /* One line, Open › always top right (v1.287.0, UI check 30 Dec 2026): on
-   the Special service list it dropped under the date. */
+   the Special event list it dropped under the date. */
 .sun-head{display:flex;align-items:center;gap:6px;flex-wrap:nowrap;margin-bottom:4px}
 .sun-head .sun-date{flex:1 0 auto}
 .sun-head .tag{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -928,7 +928,7 @@ button,.btn,a{-webkit-tap-highlight-color:transparent}
 
 /* Bump with APP_VERSION in index.html, CACHE in sw.js and the passenger
    page's two. One number for every page in the release. */
-var PAGE_VERSION = "v1.293.0";
+var PAGE_VERSION = "v1.294.0";
 
 var CFG = window.CONFIG || {};
 var LIVE = String(CFG.liveEndpoint || "").replace(/\/+$/, "");
@@ -1345,7 +1345,7 @@ function say(id, t, bad){
 
 /* ---- screens ------------------------------------------------------------- */
 
-var TITLES = { home:"Coordinator", rota:"Rota", plan:"Plan the rota", sunday:"Sunday", requests:"Rota requests", bookings:"Bookings", special:"Special service",
+var TITLES = { home:"Coordinator", rota:"Rota", plan:"Plan the rota", sunday:"Sunday", requests:"Rota requests", bookings:"Bookings", special:"Special event",
                defects:"Defects", buses:"Buses", bus:"Bus", drivers:"Drivers", stops:"Bus stops", runs:"Run record", look:"Have a look", report:"Have a look", pdf:"PDF reports",
                activity:"What has been done", sent:"Sent", alerts:"Alerts", sign:"Coordinator" };
 
@@ -1632,7 +1632,7 @@ function spBookedAny(sp){
 }
 /* A journey (v1.271.0, Asim, 28 Dec 2026): Bus 1 / Bus 2, a hired Bus 3. */
 function spRt(sp, rt){ return sp && sp.kind === "journey" ? (rt === "South" ? "Bus 2" : rt === "Hired" ? "Bus 3" : "Bus 1") : rt; }
-/* A special service's card (v1.255.0), shaped like the Sunday's. */
+/* A special event's card (v1.255.0), shaped like the Sunday's. */
 function spCard(sp, front){
   var h = '<button class="sun'+(sp.date === calToday()?' now':'')+'" type="button" data-go="special/'+esc(sp.id)+'">' +
           '<div class="sun-head"><span class="sun-date">'+esc(front ? longDay(sp.date) : shortDay(sp.date))+'</span>' +
@@ -1770,7 +1770,7 @@ function needs(){
       out.push({ tone:"warn", text:"The " + rt + " run is still open.", btn:"End it", data:'data-do="endrun" data-route="'+esc(rt)+'"' });
     }
   });
-  /* A special service's night (v1.254.0, audit 27 Dec 2026): a run still
+  /* A special event's night (v1.254.0, audit 27 Dec 2026): a run still
      open 30 minutes after its Church time. */
   var nt = D && D.night;
   if(nt && nt.runs) Object.keys(nt.runs).forEach(function(rt){
@@ -1910,7 +1910,7 @@ function paintHome(){
      every run on it has ended and its parked mileage is in, then the next
      Sunday's in its place. One still owed keeps today's until 16:00
      (v1.239.0; was midnight). */
-  /* Stacked with any special service's card, earliest in front (v1.255.0). */
+  /* Stacked with any special event's card, earliest in front (v1.255.0). */
   if(sundayOver()) h += homeStack(plusWeeks(D.today, 1), false);
   else if(sundayDone() && D.open && D.open !== D.today) h += homeStack(D.open, false);
   else h += homeStack(D.today, true);
@@ -1949,7 +1949,7 @@ function paintHome(){
        item("bookings/" + bk, "Bookings", booked + " booked \u00B7 " + bkWords, "") +
        (D && D.buses && D.buses.length ? '<li><button type="button" data-do="recordpick"><span class="t">Record something</span><span class="go">›</span></button></li>' : '') +
        item("runs", "Run record", "") +
-       item("special", "Special service", nightOut().length ? nightOut().join(", ") + " on the road" : (D.specials || []).length ? (D.specials.length === 1 ? D.specials[0].name : D.specials.length + " coming") : "", "") +
+       item("special", "Special event", nightOut().length ? nightOut().join(", ") + " on the road" : (D.specials || []).length ? (D.specials.length === 1 ? D.specials[0].name : D.specials.length + " coming") : "", "") +
        (D && D.message ? '<li><button type="button" data-do="message"><span class="t">Send a message</span><span class="go">›</span></button></li>' : '') +
        (ALERTS.known ? item("alerts", "Alerts", ALERTS.unread ? ALERTS.unread + " new" : "", ALERTS.unread ? "stop" : "") : "") +
        item("requests", "Rota requests", pend ? pend + " waiting" : "none waiting", pend ? "warn" : "") +
@@ -2815,7 +2815,7 @@ function bookedBy(note){
 
 function paintBookings(key){
   var chips = [bookDay(), plusWeeks(bookDay(), 1)];
-  /* A special service booked beside the Sundays (v1.248.0, Asim 27 Dec 2026). */
+  /* A special event booked beside the Sundays (v1.248.0, Asim 27 Dec 2026). */
   var sps = ((D && D.specials) || []).filter(function(x){ return x.open; });
   sps.forEach(function(x){ if(chips.indexOf(x.date) === -1) chips.push(x.date); });
   chips.sort();
@@ -2835,7 +2835,7 @@ function paintBookings(key){
       : (bus.reg ? '<span class="plate">'+esc(bus.reg)+'</span> ' : '') +
         (bus.seats ? '<span class="seats'+(bus.booked > bus.seats && !splitCovers(key, rt.route) ? ' over' : '')+'">'+bus.booked+' of '+bus.seats+' booked</span>' : '') +
         (rt.ended ? ' <span class="tag">Run over</span>' : '') +
-        /* Bus home too? (v1.250.0): seats wanting the bus home, a special service only. */
+        /* Bus home too? (v1.250.0): seats wanting the bus home, a special event only. */
         (typeof rt.home === "number" ? ' <span class="seats">'+rt.home+(b.journey ? ' return' : ' drop-off')+'</span>' : '');
     var booked = rt.stops.filter(function(s){ return s.bookings.length; });
     var empty = rt.stops.length - booked.length, every = !!BOOK_ALL[rt.route];
@@ -3049,7 +3049,7 @@ function bookFor(key){
   label();
 }
 
-/* ---- special services, from v1.249.0 ---------------------------------------
+/* ---- special events, from v1.249.0 ---------------------------------------
    Asim, 27 Dec 2026: a service like a Sunday at any date and time, with its
    own time at Church, when bookings open (now or a set time) and close, the
    drivers, and stops for that night alone. Booked beside the Sunday in
@@ -3063,7 +3063,7 @@ function nightOut(){
   return out;
 }
 /* ONE DAY, ONE PAGE (v1.256.0, Asim 27 Dec 2026): the Sunday card and a
-   special service's card open pages laid out alike: the day, a wide
+   special event's card open pages laid out alike: the day, a wide
    Bookings, then the same block per route, then the day's own controls. */
 function dayBookingsBtn(key, on){
   return on ? '<button class="btn btn-main btn-wide" type="button" data-go="bookings/'+esc(key)+'" style="margin:0 0 12px">Bookings</button>' : '';
@@ -3087,7 +3087,7 @@ function dayStopsHtml(key, rt, br, date){
 function paintSpecial(id){
   if(id) return paintSpecialDay(id);
   var list = D.specials || [];
-  var h = '<button class="btn btn-main btn-wide" type="button" data-do="spnew" style="margin:0 0 12px">New special service</button>';
+  var h = '<button class="btn btn-main btn-wide" type="button" data-do="spnew" style="margin:0 0 12px">New special event</button>';
   if(!list.length) h += '<p class="tiny center">None coming.</p>';
   list.forEach(function(sp){ h += spCard(sp, true); });
   $("specialBody").innerHTML = h;
@@ -3134,7 +3134,7 @@ function paintSpecialDay(id){
     if(!sp.over) h += dayStopsHtml(key, rt, br, key);
     h += '</div>';
   });
-  /* The special service's own controls, under the routes. North off /
+  /* The special event's own controls, under the routes. North off /
      South off (v1.257.0, audit 27 Dec 2026), as on the Sunday's page. */
   var st = String(sp.status || ""), mode = st === "Cancelled/declined" ? "all" : st === "North cancelled" ? "North" : st === "South cancelled" ? "South" : "on";
   var seg = function(m, t){ return '<button type="button" class="'+(mode === m ? 'on' + (m !== "on" ? ' off' : '') : '')+'" data-do="spstatus" data-id="'+esc(sp.id)+'" data-mode="'+m+'">'+t+'</button>'; };
@@ -3158,7 +3158,7 @@ function paintSpecialDay(id){
 }
 function specialEdit(id){
   var sp = id ? specialById(id) : null;
-  if(id && !sp){ toast("That special service is not on the live server.", true); return; }
+  if(id && !sp){ toast("That special event is not on the live server.", true); return; }
   var drivers = ((D && D.register && D.register.drivers) || []).filter(function(x){ return x.active; }).map(function(x){ return x.name; });
   var pick = function(fid, had){
     return '<select id="'+fid+'"><option value="">No driver yet</option>' + drivers.map(function(n){
@@ -3168,7 +3168,7 @@ function specialEdit(id){
   var jy = !!(sp && sp.kind === "journey");
   var od = later ? new Date(sp.openAt) : null;
   var oKey = od ? od.getFullYear()+"-"+("0"+(od.getMonth()+1)).slice(-2)+"-"+("0"+od.getDate()).slice(-2) : "";
-  openSheet({ eyebrow: sp ? sp.name : "Special service", title: sp ? "Edit" : "New special service",
+  openSheet({ eyebrow: sp ? sp.name : "Special event", title: sp ? "Edit" : "New special event",
     body: '<div class="field"><label for="spName">Name</label><input id="spName" maxlength="40" autocomplete="off" placeholder="e.g. Crossover" value="'+esc(sp ? sp.name : '')+'"></div>' +
           '<div class="field"><label for="spDate">Date</label><input id="spDate" type="date" value="'+esc(sp ? sp.date : '')+'"></div>' +
           /* v1.271.0 (Asim, 28 Dec 2026): a journey has no pickups. */
@@ -3176,7 +3176,7 @@ function specialEdit(id){
             '<option value="journey"'+(jy ? ' selected' : '')+'>Journey from Church</option></select></div>' +
           '<div class="field"><label for="spChurch" id="spChurchL">'+(jy ? 'Depart Church' : 'At Church')+'</label><input id="spChurch" type="time" placeholder="e.g. 21:55" value="'+esc(sp ? sp.church : '')+'"></div>' +
           /* v1.270.0 (Asim, 28 Dec 2026): a Tarry night ends 01:00. */
-          '<div class="field"><label for="spEnds" id="spEndsL">'+(jy ? 'Back at Church' : 'Service ends')+'</label><input id="spEnds" type="time" placeholder="e.g. 01:00" value="'+esc(sp && sp.ends ? sp.ends : '')+'"></div>' +
+          '<div class="field"><label for="spEnds" id="spEndsL">'+(jy ? 'Back at Church' : 'Event ends')+'</label><input id="spEnds" type="time" placeholder="e.g. 01:00" value="'+esc(sp && sp.ends ? sp.ends : '')+'"></div>' +
           '<div class="field" id="spBus3F" style="'+(jy ? '' : 'display:none')+'"><label for="spBus3">Bus 3 (hired) seats</label><input id="spBus3" type="number" inputmode="numeric" min="0" max="80" placeholder="e.g. 16" value="'+esc(sp && sp.bus3 ? String(sp.bus3) : '')+'"></div>' +
           '<div class="field"><label for="spOpen">Bookings open</label><select id="spOpen"><option value="now">Now</option><option value="at"'+(later ? ' selected' : '')+'>At a set time</option></select></div>' +
           '<div id="spOpenAt" style="'+(later ? '' : 'display:none')+'"><div class="field"><label for="spOpenDate">Open on</label><input id="spOpenDate" type="date" value="'+esc(oKey)+'"></div>' +
@@ -3200,7 +3200,7 @@ function specialEdit(id){
   $("spKind").onchange = function(){
     var j = this.value === "journey";
     $("spChurchL").textContent = j ? "Depart Church" : "At Church";
-    $("spEndsL").textContent = j ? "Back at Church" : "Service ends";
+    $("spEndsL").textContent = j ? "Back at Church" : "Event ends";
     $("spBus3F").style.display = j ? "" : "none";
     /* A journey needs its vehicle check (v1.259.0 rule): ticked for a new one. */
     if(!sp) $("spCheck").checked = j;
@@ -3229,7 +3229,7 @@ function specialDriver(id, rt){
       act(a);
     } });
 }
-/* The bus on one route of a special service (v1.264.0): as pickBus on a Sunday. */
+/* The bus on one route of a special event (v1.264.0): as pickBus on a Sunday. */
 function specialBus(id, rt){
   var sp = specialById(id); if(!sp) return;
   var ot = rt === "North" ? "South" : "North";
@@ -3255,7 +3255,7 @@ function specialBus(id, rt){
       act({ kind:"special", op:"bus", sid: sp.id, route: rt, reg: reg === "-" ? "" : reg });
     } });
 }
-/* North off / South off on a special service (v1.257.0): one confirm, as setStatus. */
+/* North off / South off on a special event (v1.257.0): one confirm, as setStatus. */
 function specialStatus(id, mode){
   var sp = specialById(id); if(!sp) return;
   var st = String(sp.status || ""), now = st === "Cancelled/declined" ? "all" : st === "North cancelled" ? "North" : st === "South cancelled" ? "South" : "on";
@@ -3811,7 +3811,7 @@ function msgFor(o){
       if(!text){ sheetSay("Type the message.", true); return; }
       var a = { kind: "message", text: text, to: ["booked"] };
       if(o.stopId) a.stopId = o.stopId; else a.route = o.route;
-      /* A special service's passengers (v1.256.0). */
+      /* A special event's passengers (v1.256.0). */
       if(o.date) a.date = o.date;
       act(a, function(out){
         var n = (out && out.message && Number(out.message.phones)) || 0;

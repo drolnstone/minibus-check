@@ -55,7 +55,7 @@ export default async function (root) {
       const base = { kind: "special", op: "save", sid: sp.id, name: sp.name, date: sp.date, church: sp.church, closeDate: sp.closeDate, close: sp.close, north: sp.north, south: sp.south };
       const e = await act(env, Object.assign({}, base, { ends: "02:00", check: true }));
       a.ok(e.ok, JSON.stringify(e).slice(0, 300));
-      a.eq(e.action && e.action.words, "Tarry night, Sat 9 Jan: service ends 02:00, vehicle check needed.");
+      a.eq(e.action && e.action.words, "Tarry night, Sat 9 Jan: event ends 02:00, vehicle check needed.");
       const t = await act(env, Object.assign({}, base, { church: "21:30", ends: "02:00", check: true }));
       a.eq(t.action && t.action.words, "Tarry night, Sat 9 Jan: at Church 21:30.");
       const nm = await act(env, Object.assign({}, base, { name: "Tarry", church: "21:30", ends: "02:00", check: true }));
