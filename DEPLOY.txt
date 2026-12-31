@@ -5,6 +5,16 @@ MINIBUS
 YOU ARE ON   pages v1.290.0 · server w2.218.0 · sheet v1.172.0
 MERGING      takes you to the line above. Nothing to run by hand.
 
+WHAT CHANGES (31 Dec 2026, audit of PR 325, Asim: "All")
+  Tests only; no app changes. Cloudflare's build of PR 325 stopped at the
+  tests, so server w2.219.0 never went live: the "ending a run" tests used
+  the real clock, and the built-in Crossover made 31 Dec the run day from
+  12:00. They now run on a Sunday whatever the date. Four Coordinator App
+  browser checks read the Sunday's stops, and the Crossover in the browser
+  checks moves with the clock, so none breaks from 1 Jan. Merging this puts
+  w2.219.0 live.
+
+PREVIOUSLY
 WHAT CHANGES (31 Dec 2026, audit PR 1-324, Asim: "All")
   1. Driver App: an event's card opens its Stops with the event's own
      times even before its bookings open. Before, an event whose bookings

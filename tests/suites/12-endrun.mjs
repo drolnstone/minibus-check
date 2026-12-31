@@ -21,6 +21,12 @@ export default async function (root) {
   async function fresh() {
     const db = makeDB(join(root, "server", "schema.sql"));
     const env = makeEnv(db);
+    /* A Sunday's run, whatever today is (31 Dec 2026, audit PR 325): the
+       built-in Crossover made 31 Dec the run day from 12:00, so this suite
+       failed on the real clock and Cloudflare would not put w2.219.0 live.
+       No special events here, so the run day is the coming Sunday. */
+    await W.cachePut(env, W.SPECIAL_KEY, []).run();
+    await W.loadSpecials(env);
     const key = W.runSunday();
     await seedSunday(db, key);
     for (const d of [

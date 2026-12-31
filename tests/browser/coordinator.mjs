@@ -78,6 +78,13 @@ async function world() {
   extra["YS70 PWE"].dates = { mot: DAY(10), service: DAY(-30), insurance: DAY(200), permit: DAY(120) };
   await W.cachePut(env, "bus_extra", extra).run();
   await W.cachePut(env, "auth_rules", { roles: ["coordinator", "minister in charge"], sameHandBothWays: true }).run();
+  /* The Crossover as these checks knew it, on the Thursday after the coming
+     Sunday whatever today is (31 Dec 2026, audit PR 325): the built-in one is
+     dated 31 Dec 2026, so on that day it was the run day and these checks
+     read its times, and from 1 Jan it would be over. Bookings open. */
+  const XO = W.rnAddDays(TODAY, 4);
+  await W.cachePut(env, W.SPECIAL_KEY, [Object.assign({}, W.SPECIAL_DEFAULT[0],
+    { key: XO, closeDate: XO, openAt: Date.now() - 86400000, stops: [] })]).run();
   await W.cachePut(env, "sheet_url", { url: "https://script.google.com/macros/s/TEST/exec" }).run();
   /* What the sheet's own sync leaves behind, so all three numbers can be read. */
   await db.prepare("INSERT INTO settings (k, v) VALUES ('sheet_version', ?) ON CONFLICT(k) DO UPDATE SET v=excluded.v")
@@ -1955,7 +1962,7 @@ if (want("C45")) {
     await p.pg.fill("#stWhere", "Outside 14 Pinehurst Avenue");
     await p.pg.click("#sheetGo");
     await p.wait(900);
-    const edited = (await W.getStops(env)).find((x) => x.id === "S03");
+    const edited = (await W.getStops(env, TODAY)).find((x) => x.id === "S03");
     await p.pg.click('#stopsBody [data-do="addstop"]');
     await p.wait(300);
     await p.pg.click('#stRoute [data-v="South"]');
@@ -1969,7 +1976,7 @@ if (want("C45")) {
     await p.pg.fill("#stPost", "l6 5bj");
     await p.pg.click("#sheetGo");
     await p.wait(900);
-    const south = (await W.getStops(env)).filter((x) => x.route === "South");
+    const south = (await W.getStops(env, TODAY)).filter((x) => x.route === "South");
     const added = south.find((x) => x.stop === "Breck Road Shops");
     const at = south.indexOf(added);
     const listed = await p.pg.$$eval("#stopsBody .stp .stp-name", (bs) => bs.map((b) => b.textContent));
@@ -2003,7 +2010,7 @@ if (want("C46")) {
     await p.wait(900);
     const last = async () => JSON.parse((await env.DB.prepare("SELECT body FROM coord_actions WHERE kind='stop' ORDER BY seq DESC LIMIT 1").first()).body);
     const b1 = await last();
-    const s07 = (await W.getStops(env)).find((x) => x.id === "S07");
+    const s07 = (await W.getStops(env, TODAY)).find((x) => x.id === "S07");
     const url = "https://www.google.com/maps/place/53.414313,-2.949187/@53.414313,-2.949187,19z/data=!3m1!1e3";
     await p.pg.click('#stopsBody [data-do="editstop"][data-id="S08"]');
     await p.wait(300);
@@ -2871,7 +2878,7 @@ if (want("C66")) {
     await p.shot("C66a-move-stop");
     await p.go();
     await p.wait(900);
-    const south = W.pickupsAndArrivals(await W.getStops(w66.env)).filter((x) => x.route === "South").map((x) => x.id);
+    const south = W.pickupsAndArrivals(await W.getStops(w66.env, TODAY)).filter((x) => x.route === "South").map((x) => x.id);
     await p.pg.evaluate((k) => { location.hash = "sunday/" + k; }, TODAY);
     await p.wait(1200);
     const card = await p.text('#sundayBody');
@@ -2881,7 +2888,7 @@ if (want("C66")) {
     await p.wait(300);
     await p.go();
     await p.wait(900);
-    const north = W.pickupsAndArrivals(await W.getStops(w66.env)).filter((x) => x.route === "North").map((x) => x.id);
+    const north = W.pickupsAndArrivals(await W.getStops(w66.env, TODAY)).filter((x) => x.route === "North").map((x) => x.id);
     const wide = await p.pg.evaluate(() => document.documentElement.scrollWidth > 392);
     /* Message is on the line of the Sunday messages go to: after Sunday
        16:00 that is the next one (fixed 28 Dec 2026, audit of PRs 278-281). */
@@ -2920,7 +2927,7 @@ if (want("C67")) {
     await p.shot("C67a-sunday-move");
     await p.go();
     await p.wait(1200);
-    const north = W.pickupsAndArrivals(await W.getStops(w67.env)).filter((x) => x.route === "North").map((x) => x.id);
+    const north = W.pickupsAndArrivals(await W.getStops(w67.env, TODAY)).filter((x) => x.route === "North").map((x) => x.id);
     const card = await p.text("#sundayBody");
     await p.shot("C67b-sunday-moved");
     const wide = await p.pg.evaluate(() => document.documentElement.scrollWidth > 392);
@@ -3169,7 +3176,10 @@ if (want("C73")) {
     await p.wait(600);
     const a = await look();
     await p.shot("C73a-crossover-page");
-    await back(p);
+    /* Home, whichever card was in front: the Sunday's page goes Back to Rota
+       when the Sunday is not today. */
+    if (await p.pg.$eval("#barHome", (e) => !e.hidden)) { await p.pg.click("#barHome"); await p.wait(450); }
+    else await back(p);
     await p.pg.click("#homeBody .stack .peek");
     await p.wait(300);
     await p.pg.click('#homeBody .stack > .sun');
