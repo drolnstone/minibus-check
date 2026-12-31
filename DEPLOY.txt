@@ -1,8 +1,8 @@
 MINIBUS
 =======
-  pages v1.295.0 · server w2.223.0 · sheet v1.173.0
+  pages v1.296.0 · server w2.224.0 · sheet v1.173.0
 
-YOU ARE ON   pages v1.294.0 · server w2.222.0 · sheet v1.172.0
+YOU ARE ON   pages v1.295.0 · server w2.223.0 · sheet v1.173.0
 MERGING      takes you to the line above. Nothing to run by hand.
 
 WHAT CHANGES (31 Dec 2026, Asim: "I need to formally hand it over to him";

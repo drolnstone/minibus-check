@@ -928,7 +928,7 @@ button,.btn,a{-webkit-tap-highlight-color:transparent}
 
 /* Bump with APP_VERSION in index.html, CACHE in sw.js and the passenger
    page's two. One number for every page in the release. */
-var PAGE_VERSION = "v1.295.0";
+var PAGE_VERSION = "v1.296.0";
 
 var CFG = window.CONFIG || {};
 var LIVE = String(CFG.liveEndpoint || "").replace(/\/+$/, "");
@@ -3139,6 +3139,8 @@ function paintSpecialDay(id){
     h += '<div class="card route-card"><h3>'+spRt(sp, rt)+(off ? ' <span class="tag stop">Called off</span>' : '')+'</h3>';
     /* Change on the Driver line (v1.263.0, Asim, 28 Dec 2026), as on a Sunday. */
     /* Not on a called-off route, nor once its run has started (v1.265.0, audit 28 Dec 2026). */
+    /* Handed over (v1.296.0, audit PRs 328-330): the driver holding the run. */
+    if(run && run.started && run.driver) name = run.driver;
     h += '<div class="row"><span class="k">Driver</span><span class="v'+(name ? '' : ' none')+'">'+esc(name || 'No driver yet')+'</span>' +
          (sp.over || off || (run && run.started) ? '' : '<span class="acts"><button class="mini" type="button" data-do="spdriver" data-id="'+esc(sp.id)+'" data-route="'+rt+'">'+(name ? 'Change' : 'Choose')+'</button></span>') + '</div>';
     /* Change on the Bus line (v1.264.0, Asim, 28 Dec 2026), as on a Sunday. */
