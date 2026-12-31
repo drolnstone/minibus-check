@@ -612,11 +612,11 @@ export default async function (root) {
     a.eq((rec.t2Seen || []).join(","), "N05");
     const names = await W.getStops(env, KEY, { noSplit: true });
     const nm = (id) => names.find((x) => x.id === id).stop;
-    const al = (await atTime(T("07:31"), () => W.coordAlertsFor(env, "Bro Asim"))).list.filter((x) => /cancelled$/.test(x.title));
+    const al = (await atTime(T("07:31"), () => W.coordAlertsFor(env, "Bro Asim"))).list.filter((x) => /Trip 2$/.test(x.title));
     a.eq(drv, "Bro Adrian");
     a.eq(al.length, 1, JSON.stringify(al));
-    a.eq(al[0].title, "North Trip 2: " + nm("N06") + " cancelled");
-    a.eq(al[0].words, "Trip 2: " + nm("N05") + ".");
+    a.eq(al[0].title, "North Trip 2");
+    a.eq(al[0].words, "Cancelled: " + nm("N06") + ". Trip 2: " + nm("N05") + ".");
     const sv = await atTime(T("07:31"), () => W.splitView(env, KEY, "North", names));
     a.ok(W.splitOn(rec) && sv.on, "still two trips");
   });
@@ -705,7 +705,7 @@ export default async function (root) {
     await atTime(T("10:00"), () => W.handleBooking(env, { date: KEY, ref: "dev", phone: PH, stopId: "S02", seats: 0 }));
     const got = await box();
     a.eq(got.length, 1, JSON.stringify(got));
-    a.ok(got[0].indexOf(nm("S02") + ": cancelled") === 0, got[0]);
+    a.eq(got[0], nm("S02") + " | 2 seats cancelled. No pickup here.");
     await atTime(T("10:05"), () => W.handleTrip(env, { trip: "ts", route: "South", driver: "Bro Trevor", reg: "NH56 FWP", sunday: KEY, phone: "p2",
       events: [{ event: "picked", stopId: "S03", at: at("10:05") }] }));
     const bid = (db._rows("SELECT id FROM bookings WHERE stop_id='S03'")[0] || {}).id;
@@ -719,7 +719,7 @@ export default async function (root) {
     await seedBookings(db, KEY, [{ route: "South", stopId: "S02", seats: 2, pid, device: "dev" }]);
     await db.prepare("INSERT INTO push_subs (endpoint, p256dh, auth, role, ref, pid, driver, made) VALUES (?,?,?,?,?,?,?,?)")
       .bind("https://push.test/t", "p", "a", "driver", "", "", "Bro Trevor", Date.now()).run();
-    const box = async () => ((await W.cacheGet(env, W.coordBoxKey("https://push.test/t"))) || []).map((x) => x.title);
+    const box = async () => ((await W.cacheGet(env, W.coordBoxKey("https://push.test/t"))) || []).map((x) => x.title + " | " + (x.words || x.body || ""));
     const names = await W.getStops(env, KEY, { noSplit: true });
     const nm = (id) => names.find((x) => x.id === id).stop;
     const trip = (t, ev) => atTime(T(t), () => W.handleTrip(env, { trip: "ts", route: "South", driver: "Bro Trevor", reg: "NH56 FWP", sunday: KEY, phone: "p2",
@@ -729,7 +729,7 @@ export default async function (root) {
     await atTime(T("10:00"), () => W.handleBooking(env, { date: KEY, ref: "dev", phone: PH, stopId: "S02", seats: 0 }));
     const got = await box();
     a.eq(got.length, 1, JSON.stringify(got));
-    a.ok(String(got[0]).indexOf(nm("S02") + ": cancelled") === 0, got[0]);
+    a.eq(got[0], nm("S02") + " | 2 seats cancelled. No pickup here.");
   });
 
   return s;

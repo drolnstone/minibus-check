@@ -24,7 +24,7 @@
    which backend served a page without opening anything.
    ========================================================================== */
 
-const SCRIPT_VERSION = "w2.224.0";
+const SCRIPT_VERSION = "w2.226.0";
 
 /* THE SHEET'S OWN VERSION, so both apps can print all three numbers on one
    line and nobody has to open the spreadsheet to find the third.
@@ -4418,9 +4418,15 @@ async function tellRunDriverGone(env, key, b, byName) {
   let stop = String((b && b.stop) || "");
   try { const x = (await getStops(env, key)).find((y) => y.id === stopId); if (x && x.stop) stop = x.stop; } catch (e) {}
   if (!stop) stop = stopId;
+  /* THE STOP IN THE TITLE, WHAT HAPPENED IN THE TEXT (w2.226.0, Asim, 31 Dec
+     2026). On the Crossover an iPhone cut "Hannan Road by Molyneux Road (The
+     Molly Cafe): cancelled" before its last word, and he read only "Nobody
+     booked there now." with a passenger's car parked at the stop. A long stop
+     name pushes the end of a title off the screen; the text is never cut. */
+  const gone = Number(b.seats) || 0;
   const msg = left
-    ? { title: stop + ": " + seatWord(Number(b.seats) || 0) + " cancelled", body: left + " still booked." }
-    : { title: stop + ": cancelled", body: "Nobody booked there now." };
+    ? { title: stop, body: seatWord(gone) + " cancelled. " + left + " still booked." }
+    : { title: stop, body: (gone > 1 ? seatWord(gone) + " cancelled" : "Seat cancelled") + ". No pickup here." };
   try {
     await tellDriversEach(env, { name: byName || "" }, [Object.assign({ name: t.driver }, msg)], "gone", true, true);
   } catch (e) { return 0; }
@@ -4488,8 +4494,10 @@ async function tellRunDriverAdded(env, key, b, byName) {
     from = String(prev.stop || "") || String(prev.stopId || "");
     try { const all = await getStops(env, key); const x = all.find((y) => y.id === String(prev.stopId)); if (x && x.stop) from = x.stop; } catch (e) {}
   }
-  const msg = { title: stop + ": " + seatWord(told) + (moved ? ", moved from " + from : " added"),
-                body: route + ". " + total + " booked." };
+  /* The stop in the title, what happened in the text (w2.226.0), as "cancelled". */
+  const msg = { title: stop,
+                body: seatWord(told) + (moved ? " moved here from " + from : " added") + ". " +
+                      route + ": " + total + " booked." };
   try {
     /* Driver App, else email, as "Bus changed" (w2.198.0, audit of PR 303). */
     await tellDriversEach(env, { name: byName || "" }, [Object.assign({ name: who }, msg)], "added", false, true);
@@ -14580,8 +14588,9 @@ async function sweepTripSplit(env) {
           const offW = off.map(nameOf).filter((x, i, a) => a.indexOf(x) === i);
           const onW = still.map(nameOf).filter((x, i, a) => a.indexOf(x) === i);
           try {
-            await tellDriversEach(env, { name: "" }, [{ name: driver, title: route + " Trip 2: " + offW.join(", ") + " cancelled",
-                                                        body: "Trip 2: " + onW.join(", ") + "." }], "split");
+            await tellDriversEach(env, { name: "" }, [{ name: driver, title: route + " Trip 2",
+                                                        body: "Cancelled: " + offW.join(", ") + "." +
+                                                              (onW.length ? " Trip 2: " + onW.join(", ") + "." : "") }], "split");
           } catch (e) {}
           n++;
         }

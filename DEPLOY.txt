@@ -1,10 +1,25 @@
 MINIBUS
 =======
-  pages v1.297.0 · server w2.224.0 · sheet v1.173.0
+  pages v1.298.0 · server w2.226.0 · sheet v1.173.0
 
-YOU ARE ON   pages v1.296.0 · server w2.224.0 · sheet v1.173.0
+YOU ARE ON   pages v1.298.0 · server w2.225.0 · sheet v1.173.0 (after PR #333)
 MERGING      takes you to the line above. Nothing to run by hand.
 
+WHAT CHANGES (31 Dec 2026, Asim: "just saying nobody there sounds
+somehow confusing ... the wording mattered"; "Go alongside everything
+and anything else")
+  Driver alerts put the stop name in the title and what happened in the
+  text, so an iPhone cutting a long stop name never hides it:
+  1. Seat cancelled mid-run: "Seat cancelled. No pickup here." or
+     "1 seat cancelled. 2 still booked." (was "<stop>: cancelled" /
+     "Nobody booked there now.")
+  2. Seat added after close: "1 seat added. North: 9 booked." or
+     "1 seat moved here from <stop>. North: 9 booked."
+  3. Trip 2 stop cancelled: title "North Trip 2", text
+     "Cancelled: <stop>. Trip 2: <stops>."
+  Server only.
+
+PREVIOUS (v1.297.0)
 WHAT CHANGES (31 Dec 2026, Asim: "While I am on the driver app and
 driving, my screen is going off")
   1. Driver App, during a run: if the screen lock was lost, the next tap

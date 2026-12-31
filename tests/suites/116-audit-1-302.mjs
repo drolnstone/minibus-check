@@ -139,15 +139,14 @@ export default async function (root) {
     let env;
     await atTime("2026-12-28T13:00:00Z", async () => { ({ env } = await fresh()); await named(env); });
     await atTime("2026-12-31T17:00:00Z", () => act(env, { kind: "booking", op: "add", sunday: SP, stopId: "N03", seats: 1, phone: "07700 900111" }));
-    a.ok(!(await box(env, "Bro Moses")).some((x) => /added/.test(x.title)), "open: not told");
+    a.ok(!(await box(env, "Bro Moses")).some((x) => /added\./.test(x.body || "")), "open: not told");
     const r = await atTime("2026-12-31T19:00:00Z", () => act(env, { kind: "booking", op: "add", sunday: SP, stopId: "N01", seats: 2, phone: "07700 900112" }));
     a.ok(r.ok, JSON.stringify(r));
-    const m = (await box(env, "Bro Moses")).filter((x) => /added/.test(x.title));
+    const m = (await box(env, "Bro Moses")).filter((x) => /added\./.test(x.body || ""));
     a.eq(m.length, 1, JSON.stringify(m));
-    a.ok(/: 2 seats added$/.test(m[0].title), m[0].title);
-    a.eq(m[0].body, "North. 3 booked.");
+    a.eq(m[0].body, "2 seats added. North: 3 booked.");
     a.has(m[0].url, "#stops");
-    a.ok(!(await box(env, "Bro Tunde")).some((x) => /added/.test(x.title)), "other route: not told");
+    a.ok(!(await box(env, "Bro Tunde")).some((x) => /added\./.test(x.body || "")), "other route: not told");
   });
 
   s.test("Sunday: a seat added after 07:00 told to the rota driver; between 06:00 and 07:00 left to his 07:00 line", async (a) => {
@@ -158,7 +157,7 @@ export default async function (root) {
     await atTime("2027-01-03T08:00:00Z", () => act(env, { kind: "booking", op: "add", sunday: SUN, stopId: "S03", seats: 1, phone: "07700 900112" }));
     const m = await box(env, "Bro Tunde");
     a.eq(m.length, 1, JSON.stringify(m));
-    a.eq(m[0].body, "South. 2 booked.");
+    a.eq(m[0].body, "1 seat added. South: 2 booked.");
   });
 
   return s;
