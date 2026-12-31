@@ -1,10 +1,25 @@
 MINIBUS
 =======
-  pages v1.291.0 · server w2.220.0 · sheet v1.172.0
+  pages v1.292.0 · server w2.221.0 · sheet v1.172.0
 
-YOU ARE ON   pages v1.290.0 · server w2.219.0 · sheet v1.172.0
+YOU ARE ON   pages v1.291.0 · server w2.220.0 · sheet v1.172.0
 MERGING      takes you to the line above. Nothing to run by hand.
 
+WHAT CHANGES (31 Dec 2026, audit of PRs 326-327, Asim: "Fix")
+  1. Driver App Stops: an event whose bookings have not opened yet names
+     its own closing time (e.g. "Bookings close Saturday 18:00."), not
+     "Sunday 06:00".
+  2. Driver App Start trip, an event whose bookings closed a day early,
+     tapped before its own start: "Start trip from 12:00." (its start),
+     not "Bookings closed.".
+  3. Mileage keyed at Start trip on an event with no check is held by the
+     server too (Asim: "let the server hold it"), so Bus used shows it as
+     Mileage when taken on any phone the driver signs in on, not only the
+     phone that started the trip. Still editable. No fuel at Start trip:
+     Bus used asks for fuel at the end.
+  Tonight's Crossover reads the same as before. Sundays unchanged.
+
+PREVIOUSLY
 WHAT CHANGES (31 Dec 2026, Asim: the Crossover card said Sunday 06:00)
   Driver App, Stops and bookings: an event's card says its own closing
   time, e.g. "Bookings close Thursday 18:00.", and nothing once they have

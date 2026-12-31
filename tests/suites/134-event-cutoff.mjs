@@ -61,6 +61,47 @@ export default async function (root) {
     });
   });
 
+  /* Audit PRs 326-327 (w2.221.0): an event listed before its bookings open
+     names its own time too, and is closed by its own clock. */
+  s.test("an event not yet open for bookings names its own time", async (a) => {
+    await atTime("2027-01-05T12:00:00Z", async () => {
+      const env = await fresh();
+      const list = (await W.cacheGet(env, W.SPECIAL_KEY)).map((x) => x.key === "2027-01-09"
+        ? Object.assign({}, x, { openAt: Date.parse("2027-01-07T09:00:00Z") }) : x);
+      await W.cachePut(env, W.SPECIAL_KEY, list).run();
+      await W.loadSpecials(env);
+      a.eq(W.specialFor("2027-01-09"), null, "not open yet");
+      a.eq(W.cutoffWordsFor("2027-01-09"), "Saturday 18:00", "not Sunday 06:00");
+      const sp = W.specialsForDrivers().find((x) => x.date === "2027-01-09");
+      a.ok(sp, "the driver list carries it");
+      a.eq(sp.cutoff, "Saturday 18:00");
+      a.eq(sp.closed, false);
+    });
+    await atTime("2027-01-09T07:00:00Z", async () => {
+      const sp = W.specialsForDrivers().find((x) => x.date === "2027-01-09");
+      a.eq(sp.closed, false, "06:00 on its day is not its close");
+    });
+  });
+
+  /* Asim 31 Dec 2026, "let the server hold it" (w2.221.0): the mileage keyed
+     at Start trip reaches Bus used on any phone. */
+  s.test("mileage when taken is held by the server", async (a) => {
+    await atTime("2027-01-09T19:45:00Z", async () => {
+      const env = await fresh();
+      const key = await W.keyFor(env, "Bro Moses");
+      const before = await W.specialsForDriversBuses(env, W.specialsForDrivers());
+      const sp0 = before.find((x) => x.date === "2027-01-09");
+      const REG = "YS70 PWE";
+      a.ok(sp0, "the night is listed");
+      a.eq(sp0.taken.length, 0, "nothing keyed yet");
+      const r = await post(env, { action: "trip", key, trip: { trip: "q134-t1", route: "North", driver: "Bro Moses",
+        reg: REG, sunday: "2027-01-09", events: [{ event: "start", at: Date.now(), reg: REG, taken: 57400 }] } });
+      a.ok(r.ok, "start filed: " + JSON.stringify(r).slice(0, 200));
+      const sp1 = (await W.specialsForDriversBuses(env, W.specialsForDrivers())).find((x) => x.date === "2027-01-09");
+      a.eq(JSON.stringify(sp1.taken), JSON.stringify([{ reg: REG, miles: 57400, driver: "Bro Moses" }]));
+    });
+  });
+
   /* The Driver App's words, from the page itself. */
   const src = readFileSync(join(root, "index.html"), "utf8");
   const fn = src.match(/function tripCutoffShown\(\)\{[\s\S]*?\n\}/);
@@ -80,6 +121,27 @@ export default async function (root) {
     a.eq(shown({ date: "2027-01-09" }, t, "Sunday 06:00"), "", "an old copy without the time says nothing, never the Sunday's");
     a.eq(shown(null, t, "Sunday 06:00"), "Sunday 06:00", "a Sunday as before");
     a.ok(!/Bookings close '\+esc\(tripCutoff\|\|/.test(src), "the card no longer prints the Sunday's words directly");
+  });
+
+  /* Start trip refused for the real reason (v1.292.0, audit PRs 326-327). */
+  const gate = src.match(/  if\(!tripClosed\)\{\n[\s\S]*?\n    return;\n  \}/);
+  function refusal(sp, now, cutoff) {
+    const said = [];
+    const ctx = { tripClosed: false, tripCutoff: cutoff, stopsViewSp: () => sp, tripNow: () => now,
+                  toast: (m) => said.push(m),
+                  tripClock: (ms) => new Date(ms).toISOString().slice(11, 16) };
+    vm.createContext(ctx);
+    vm.runInContext(fn[0] + "\nfunction go(){\n" + gate[0] + "\n}\ngo();", ctx);
+    return said[0];
+  }
+  s.test("Start trip before the run day says why", async (a) => {
+    a.ok(gate, "the gate is in tripStart");
+    const at = Date.parse("2027-01-08T18:00:00Z"), from = Date.parse("2027-01-09T12:00:00Z");
+    const sp = { date: "2027-01-09", cutoff: "Friday 18:00", closed: true, closeAt: at, from };
+    a.eq(refusal(sp, Date.parse("2027-01-09T09:00:00Z"), "Sunday 06:00"), "Start trip from 12:00.");
+    a.eq(refusal(sp, from + 5000, "Sunday 06:00"), "Not yet.", "never 'Bookings closed.'");
+    a.eq(refusal(Object.assign({}, sp, { closed: false }), at - 1000, "Sunday 06:00"), "Bookings close Friday 18:00.");
+    a.eq(refusal(null, at, "06:00"), "Bookings close 06:00.", "a Sunday as before");
   });
 
   return s;
