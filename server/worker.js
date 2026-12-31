@@ -24,7 +24,7 @@
    which backend served a page without opening anything.
    ========================================================================== */
 
-const SCRIPT_VERSION = "w2.216.0";
+const SCRIPT_VERSION = "w2.217.0";
 
 /* THE SHEET'S OWN VERSION, so both apps can print all three numbers on one
    line and nobody has to open the spreadsheet to find the third.
@@ -13403,11 +13403,15 @@ async function changeTell(env, me, kind, id, r) {
        told, on any phone or by email. */
     const gone = kind === "driver" && r.body && r.body.set && r.body.set.active === false
       ? String(r.body.name || "").trim() : "";
+    /* A coordinator told the change as its driver (w2.217.0, Asim 31 Dec
+       2026: Pst Kehinde had "Change by" and "You are not driving" for one
+       change) has that line only. */
+    const skip = (Array.isArray(r.notCoord) ? r.notCoord : []).map((n) => String(n || "").trim()).filter(Boolean).slice(0, 3);
     const msg = coordAlertOf({ id: "change-" + id, kind: "change",
                                go: r.busUsed ? "buses" : (CHANGE_GO[kind] || "activity"),
                                title: r.busUsed || r.title || ("Change by " + me.name),
                                body: r.busUsed ? (r.told || r.words) + by : r.words,
-                               not: gone ? [me.name, gone] : [me.name] });
+                               not: [me.name].concat(gone ? [gone] : [], skip) });
     if (!msg) return;
     await coordLogAdd(env, msg);
     const heard = [];
@@ -13425,7 +13429,7 @@ async function changeTell(env, me, kind, id, r) {
     };
     for (const sub of await coordinatorSubs(env, msg.not)) await into(sub, msg);
     /* A coordinator no phone took it for is emailed it, as contactTell does. */
-    const missed = await contactMissed(env, me, gone ? heard.concat([gone]) : heard);
+    const missed = await contactMissed(env, me, heard.concat(gone ? [gone] : [], skip));
     if (missed.length) await contactMail(env, me, msg, missed);
     const one = Object.assign({}, msg, { id: msg.id + "-d", url: driverUrl(CHANGE_DRIVER_GO[kind]) });
     const me0 = String(me.name || "").trim().toLowerCase();
@@ -18609,8 +18613,38 @@ async function actSpecial(env, me, act) {
     const when = openAt ? "Bookings open " + shortDay(londonKey(new Date(openAt))) + " " + londonHHMM(new Date(openAt)) : "Bookings open now";
     /* Saved after the close (w2.199.0, audit PR 1-304): not "open now". */
     const shut = cAt.getTime() < t;
-    const r = put(name + ", " + shortDay(key) + ", at Church " + church + ". " +
-                  (shut ? "Bookings closed." : when + ", close " + shortDay(closeDate) + " " + close + "."), key);
+    /* WHAT CHANGED, NAMED (w2.217.0, Asim 31 Dec 2026: two driver changes
+       read as the same alert twice, "Bookings open now" each time). An
+       edit says what moved; a driver change names the driver and who it was. */
+    const nm = (v) => String(v || "").trim() || "no driver";
+    const moved = [];
+    if (had) {
+      if (had.name !== name) moved.push("renamed " + name);
+      if (String(had.kind || "") !== kind) moved.push(kind ? "now a journey" : "no longer a journey");
+      if (had.key !== key) moved.push("date " + shortDay(key));
+      if (String(had.church || "") !== church) moved.push((kind ? "depart Church " : "at Church ") + church);
+      if (String(had.closeDate || "") !== closeDate || String(had.close || "") !== close) moved.push("bookings close " + shortDay(closeDate) + " " + close);
+      if ((Number(had.openAt) || 0) !== openAt && (openAt || Number(had.openAt) > t)) moved.push(openAt ? when.charAt(0).toLowerCase() + when.slice(1) : "bookings open now");
+      for (const rt of ["North", "South"]) {
+        const now = rt === "North" ? north : south;
+        if (!sameName(now, was[rt])) moved.push((kind ? journeyBusName(rt) : rt) + " " + nm(now) + " (was " + nm(was[rt]) + ")");
+      }
+      if (String(had.ends || "") !== ends) moved.push(ends ? (kind ? "back at Church " : "service ends ") + ends : (kind ? "no time back" : "no end time"));
+      if (!!had.check !== check) moved.push(check ? "vehicle check needed" : "no vehicle check");
+      if ((Number(had.bus3) || 0) !== bus3) moved.push(bus3 ? "Bus 3 " + bus3 + " seats" : "no Bus 3");
+    }
+    const r = put(moved.length
+      ? (had.name !== name ? had.name : name) + ", " + shortDay(had.key) + ": " + moved.join(", ") + "."
+      : name + ", " + shortDay(key) + ", at Church " + church + ". " +
+        (shut ? "Bookings closed." : when + ", close " + shortDay(closeDate) + " " + close + "."), key);
+    /* Who is told as a driver below is not told it again as a coordinator. */
+    r.notCoord = [];
+    for (const rt of ["North", "South"]) {
+      const now = rt === "North" ? north : south, before = was[rt];
+      if (routeCancelled({ status: rec.status || "" }, rt)) continue;
+      if (now && (!sameName(now, before) || was.key !== key)) r.notCoord.push(now);
+      if (before && !sameName(before, now) && !sameName(before, north) && !sameName(before, south)) r.notCoord.push(before);
+    }
     /* THE DRIVERS ARE TOLD (w2.166.0, Asim, 27 Dec 2026): a driver named on a
        route gets "You are driving" with the day and the time leaving Church;
        one taken off, or whose day moved, is told too. Driver App, else email. */
