@@ -1972,7 +1972,7 @@ var QKEY = "fleet.queue.v1";
    whoever is debugging off after the wrong thing entirely. If these three
    ever disagree again, the highest one is the truth and the others were
    forgotten. */
-var APP_VERSION = "v1.297.0";
+var APP_VERSION = "v1.298.0";
 /* How often an open screen asks the live server again (v1.201.0, Asim
    6 Dec 2026: every app as live as it can be). */
 var POLL_LIVE_MS = 5000;
@@ -3300,7 +3300,11 @@ function paintLinks(){
   var live = tripClosed && !!rotaStops.length && !checkOwed;
   var stops=$("toStops"), rota=$("toRota"), check=$("toCheck");
   var spb=$("toSpecial"), mySp=mySpecial();
-  if(spb){ spb.style.display = mySp ? "" : "none"; if(mySp) spb.innerHTML = esc(mySp.name+" \u00B7 "+spDay(mySp.date))+spTimesHtml(mySp); delete spb.dataset.sun; }
+  /* A run handed to him (v1.298.0): the event's list, with its route. */
+  var hSp = mySp ? null : spHanded();
+  if(spb){ spb.style.display = (mySp || hSp) ? "" : "none"; if(mySp) spb.innerHTML = esc(mySp.name+" \u00B7 "+spDay(mySp.date))+spTimesHtml(mySp);
+    else if(hSp) spb.innerHTML = esc(hSp.name+" \u00B7 "+spDay(hSp.date))+'<small class="sp-times">'+esc(spHandedRoute(hSp)+" \u00B7 Who is booked")+'</small>';
+    delete spb.dataset.sun; }
   if(stops) stops.className = "btn btn-wide "+(live?"btn-main":"btn-ghost");
   if(rota)  rota.className  = "btn btn-ghost btn-wide";
   var usedB=$("toUsed");
@@ -11025,6 +11029,19 @@ function mySpecial(){
   return (SPECIALS_D||[]).filter(function(x){ return x && (x.date >= today || held(x)) && (sameName(x.north, st.driver) || sameName(x.south, st.driver)); })
     .sort(function(a,b){ return a.date<b.date ? -1 : a.date>b.date ? 1 : 0; })[0] || null;
 }
+/* AN EVENT'S RUN HANDED TO HIM (v1.298.0, Asim 31 Dec 2026: Bro Abiodun
+   takes the Crossover's South drop-off): its list of who is booked, with a
+   map link at each stop, until six hours after it ends. Nothing else of the
+   event's (check, Start trip, card) moves to him. */
+function spHanded(){
+  if(!st || !st.driver || !st.driver.trim()) return null;
+  var t = Date.now();
+  return (SPECIALS_D||[]).filter(function(x){
+    return x && x.kind!=="journey" && (sameName(x.northRun||"", st.driver) || sameName(x.southRun||"", st.driver)) &&
+           (!x.end || t < Number(x.end) + 6*3600000);
+  })[0] || null;
+}
+function spHandedRoute(x){ return sameName(x.northRun||"", st.driver) ? "North" : "South"; }
 /* Which hub button leads on a special event's day, or "" (v1.260.0). */
 function spUsedSaved(day){
   var u=null; try{ u=JSON.parse(store.get(USED_KEY)||"null"); }catch(e){ u=null; }
@@ -11133,7 +11150,10 @@ function spPaint(sp){
     var booked = spList.stops.filter(function(x){ return x.seats; });
     if(!booked.length) h += '<p class="pick-n">Nobody booked.</p>';
     booked.forEach(function(x){
-      h += '<p class="pick-n" style="margin-top:14px"><b>'+esc(x.time)+'  '+esc(x.stop)+'</b> \u00B7 '+x.seats+(x.seats===1?' person':' people')+'</p>';
+      /* A map link at each booked stop (v1.298.0), its pin first. */
+      var mh = spList.journey ? "" : mapHref(x);
+      h += '<p class="pick-n" style="margin-top:14px"><b>'+esc(x.time)+'  '+esc(x.stop)+'</b> \u00B7 '+x.seats+(x.seats===1?' person':' people')+
+           (mh ? ' <a class="stop-go" href="'+esc(mh)+'" target="_blank" rel="noopener" aria-label="Open '+esc(x.stop)+' in maps">'+esc(x.postcode || "Map")+' \u2197</a>' : '')+'</p>';
       x.people.forEach(function(p){
         if(!p.phone) return;
         h += '<button class="btn btn-ghost pick-call" type="button" data-spcall="'+esc(pickPhoneHref(p.phone))+'">Call passenger<small>'+
@@ -11152,8 +11172,8 @@ function spPaint(sp){
   box.onclick = function(e){ if(e.target === box) spClose(); };
   box.classList.add("is-on"); box.setAttribute("aria-hidden","false");
 }
-function spOpen(){
-  var sp = mySpecial(); if(!sp) return;
+function spOpen(given){
+  var sp = (given && given.date) ? given : mySpecial(); if(!sp) return;
   if(pinGateNeeded()){ pinGateFocus(); return; }
   spList = null; spPaint(sp);
   if(!LIVE_ENDPOINT || !navigator.onLine){ spList = { error: "No signal" }; spPaint(sp); return; }
@@ -12016,8 +12036,8 @@ $("toCoord").addEventListener("click",function(){
 if($("alertIcon")) $("alertIcon").addEventListener("click",pushTest);
 
 $("toStops").addEventListener("click",rotaOpenStops);
-$("toSpecial").addEventListener("click",function(){ if(this.dataset.sun) rotaOpen(); else spGo(); });
-$("stopsWho").addEventListener("click",spOpen);
+$("toSpecial").addEventListener("click",function(){ if(this.dataset.sun) rotaOpen(); else if(mySpecial()) spGo(); else spOpen(spHanded()); });
+$("stopsWho").addEventListener("click",function(){ spOpen(); });
 $("toUsed").addEventListener("click",usedOpen);
 
 /* The walkaround. The PIN is asked here rather than at the door, because
