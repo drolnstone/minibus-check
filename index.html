@@ -7053,7 +7053,9 @@ function spCardHtml(sp){
   var pre = n ? "north" : "south";
   var dep = sp[pre+"Dep"] || (jy ? sp.church : "") || "";
   var ck = sp.check ? (sp[pre+"Check"] || "") : "";
-  var big = dep ? (ck ? "Check "+esc(ck)+" \u00B7 " : "")+(jy ? "Depart Church " : "Depart ")+esc(dep) : esc(sp.name||"");
+  /* "No check" when Vehicle check needed is unticked (Asim 31 Dec 2026), in
+     the place the Check time has when it is ticked. */
+  var big = dep ? (ck ? "Check "+esc(ck) : sp.check ? "" : "No check")+(ck || !sp.check ? " \u00B7 " : "")+(jy ? "Depart Church " : "Depart ")+esc(dep) : esc(sp.name||"");
   var eyebrow = (dep ? esc(sp.name||"")+" \u00B7 " : "")+esc(day)+" \u00B7 "+route;
   return '<div class="dw dw-row dw-sp" id="spCard" role="button" tabindex="0"><p class="dw-eyebrow">'+eyebrow+'</p>'+
          '<p class="dw-big">'+big+'</p></div>';
@@ -11055,7 +11057,7 @@ function spTimesHtml(sp){
   var dep = sp[pre+"Dep"] || (sp.kind==="journey" ? sp.church : "") || "";
   if(!dep) return "";
   var ck = sp.check ? (sp[pre+"Check"] || "") : "";
-  var t = (ck ? "Check "+ck+" \u00B7 " : "")+(sp.kind==="journey" ? "Depart Church " : "Depart ")+dep;
+  var t = (ck ? "Check "+ck+" \u00B7 " : sp.check ? "" : "No check \u00B7 ")+(sp.kind==="journey" ? "Depart Church " : "Depart ")+dep;
   return '<small class="sp-times">'+esc(t)+'</small>';
 }
 function spDay(k){ var d=rotaDateFromKey(k); return d.toLocaleDateString("en-GB",{weekday:"short",day:"numeric",month:"short"}).replace(",",""); }
