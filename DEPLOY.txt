@@ -1,10 +1,19 @@
 MINIBUS
 =======
-  pages v1.290.0 · server w2.219.0 · sheet v1.172.0
+  pages v1.291.0 · server w2.220.0 · sheet v1.172.0
 
-YOU ARE ON   pages v1.290.0 · server w2.218.0 · sheet v1.172.0
+YOU ARE ON   pages v1.290.0 · server w2.219.0 · sheet v1.172.0
 MERGING      takes you to the line above. Nothing to run by hand.
 
+WHAT CHANGES (31 Dec 2026, Asim: the Crossover card said Sunday 06:00)
+  Driver App, Stops and bookings: an event's card says its own closing
+  time, e.g. "Bookings close Thursday 18:00.", and nothing once they have
+  closed (Start trip shows there then). Before, it said "Bookings close
+  Sunday 06:00." on the Crossover. The bookings report for an event's
+  night names its own closing time too. Sundays unchanged. Church Bus and
+  the Coordinator App already named the event's time.
+
+PREVIOUSLY
 WHAT CHANGES (31 Dec 2026, audit of PR 325, Asim: "All")
   Tests only; no app changes. Cloudflare's build of PR 325 stopped at the
   tests, so server w2.219.0 never went live: the "ending a run" tests used
