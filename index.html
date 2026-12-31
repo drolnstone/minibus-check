@@ -736,6 +736,8 @@ p.lede{color:var(--muted);margin:0 0 18px;font-size:15px}
 .rota-date b{display:block;font-family:"Barlow Condensed",sans-serif;font-size:15px;letter-spacing:.01em;text-transform:none;color:var(--ink);margin-bottom:2px}
 .rota-main{min-width:0}
 .rota-actions{display:flex;gap:7px;margin-top:9px}
+.rota-date .rota-actions{margin-top:8px}
+.rota-date .rota-edit{width:100%;min-height:44px;padding:6px 7px;white-space:normal;line-height:1.2;color:var(--ink)}
 .rota-edit{min-height:40px;padding:0 11px;border:1px solid var(--hair);border-radius:12px;background:var(--card);font-family:"IBM Plex Sans",system-ui,sans-serif;font-weight:700;font-size:14px;letter-spacing:.01em;text-transform:none}
 .rota-current{font-family:"IBM Plex Sans",system-ui,sans-serif;font-size:13px;font-weight:700;letter-spacing:.01em;text-transform:none;color:var(--on-accent);background:var(--steel);border-radius:6px;padding:3px 7px;display:inline-block;max-width:100%;box-sizing:border-box;white-space:normal;line-height:1.25}
 /* Inside its date column (v1.287.0, UI check 30 Dec 2026): "This Sunday"
@@ -1972,7 +1974,7 @@ var QKEY = "fleet.queue.v1";
    whoever is debugging off after the wrong thing entirely. If these three
    ever disagree again, the highest one is the truth and the others were
    forgotten. */
-var APP_VERSION = "v1.298.0";
+var APP_VERSION = "v1.299.0";
 /* How often an open screen asks the live server again (v1.201.0, Asim
    6 Dec 2026: every app as live as it can be). */
 var POLL_LIVE_MS = 5000;
@@ -9099,11 +9101,13 @@ function rotaPaint(keepPosition){
         '<div class="rota-row">'+
           '<div class="rota-date"><b>'+esc(d.toLocaleDateString("en-GB",{weekday:"short"}))+'</b>'+
             esc(d.toLocaleDateString("en-GB",{day:"numeric",month:"short"}).replace("Sept","Sep")+(d.getFullYear()!==today.getFullYear()?" "+d.getFullYear():""))+
-            (mark?'<div style="margin-top:6px">'+mark+'</div>':'')+'</div>'+
+            (mark?'<div style="margin-top:6px">'+mark+'</div>':'')+
+            /* Under the date, as This Sunday is (v1.299.0, Asim 31 Dec 2026:
+               "to close up unnecessary white spaces"). */
+            (action?'<div class="rota-actions">'+action+'</div>':'')+'</div>'+
           '<div class="rota-main">'+
             legs+
             reqHtml+
-            (action?'<div class="rota-actions">'+action+'</div>':'')+
           '</div>'+
         '</div></article>';
       shown++;
@@ -10941,7 +10945,7 @@ function aheadPaint(){
   else if(!list.length) h += '<p class="pick-n">No number</p>';
   list.forEach(function(p){
     h += '<button class="btn btn-ghost pick-call" type="button" data-aheadcall="'+esc(pickPhoneHref(p.phone))+'">'+
-           'Call passenger<small>'+esc(p.phone)+(p.seats>1 ? ' · '+p.seats+' people' : '')+(p.home ? ' · Drop-off' : '')+'</small></button>';
+           'Call passenger<small>'+esc(p.phone)+(p.seats>1 ? ' · '+p.seats+' people' : '')+(p.home === true ? ' · Drop-off' : p.home === false ? ' · No drop-off' : '')+'</small></button>';
   });
   h += '<button class="btn btn-ghost" type="button" id="aheadShut">Close</button></div>';
   var box = $("aheadModal");
@@ -11157,7 +11161,7 @@ function spPaint(sp){
       x.people.forEach(function(p){
         if(!p.phone) return;
         h += '<button class="btn btn-ghost pick-call" type="button" data-spcall="'+esc(pickPhoneHref(p.phone))+'">Call passenger<small>'+
-             esc(p.phone)+(p.seats>1 ? ' \u00B7 '+p.seats+' people' : '')+(p.home ? (spList.journey ? ' \u00B7 Return' : ' \u00B7 Drop-off') : '')+'</small></button>';
+             esc(p.phone)+(p.seats>1 ? ' \u00B7 '+p.seats+' people' : '')+(p.home ? (spList.journey ? ' \u00B7 Return' : ' \u00B7 Drop-off') : (spList.journey ? ' \u00B7 No return' : ' \u00B7 No drop-off'))+'</small></button>';
       });
     });
     if(!spList.journey) h += '<p class="pick-n" style="margin-top:14px"><b>'+esc(spList.church||"")+'  Church</b></p>';

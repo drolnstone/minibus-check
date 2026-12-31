@@ -8,7 +8,7 @@
 <meta name="apple-mobile-web-app-title" content="Coordinator App">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
-<!-- BUILD v1.298.0 · THE COORDINATOR'S APP.
+<!-- BUILD v1.299.0 · THE COORDINATOR'S APP.
 
      What the coordinator used to open the spreadsheet for, on his phone: the
      rota, rota requests, bookings, defects, each bus's dates and records (from
@@ -928,7 +928,7 @@ button,.btn,a{-webkit-tap-highlight-color:transparent}
 
 /* Bump with APP_VERSION in index.html, CACHE in sw.js and the passenger
    page's two. One number for every page in the release. */
-var PAGE_VERSION = "v1.298.0";
+var PAGE_VERSION = "v1.299.0";
 
 var CFG = window.CONFIG || {};
 var LIVE = String(CFG.liveEndpoint || "").replace(/\/+$/, "");
@@ -2896,7 +2896,9 @@ function paintBookings(key){
         h += '<div class="bk"><span class="who"><span class="n">'+esc(seatWords(k.seats))+'</span>' +
              (k.phone ? '<a href="tel:'+esc(k.phone)+'">'+esc(phoneWords(k.phone))+'</a>' : '<span>no number</span>') +
              (k.coord ? '<span class="tag info">'+esc(bookedBy(k.note))+'</span>' : '') +
-             (k.home === true ? '<span class="tag">'+(b.journey ? 'Return' : 'Drop-off')+'</span>' : '') +
+             (k.home === true ? '<span class="tag">'+(b.journey ? 'Return' : 'Drop-off')+'</span>' :
+              /* Said, not blank (v1.299.0, Asim 31 Dec 2026). */
+              k.home === false ? '<span class="tag">'+(b.journey ? 'No return' : 'No drop-off')+'</span>' : '') +
              (moved ? '<small class="moved">Booked when '+esc(s.id)+' was '+esc(k.stop)+'</small>' : '') + '</span>' +
              (b.mayAct ? bkActs(k, !s.passed && !rt.ended && !rt.off) : '') + '</div>';
       });
