@@ -213,6 +213,27 @@ export default async function (root) {
     });
   });
 
+  s.test("a driver change names itself to coordinators; a coordinator told as its driver has that line only (w2.217.0)", async (a) => {
+    await atTime(NOW, async () => {
+      const { db, env } = await fresh();
+      await db.prepare("INSERT INTO drivers (name, role, route, ord, active) VALUES ('Pst Kehinde','Coordinator','South',2,1)").run();
+      await db.prepare("INSERT INTO drivers (name, role, route, ord, active) VALUES ('Bro Calvin','Coordinator','North',3,1)").run();
+      await db.prepare("INSERT INTO drivers (name, role, route, ord, active) VALUES ('Bro Tunde','Driver','South',4,1)").run();
+      const sp = (await J(await coord(env, { op: "load" }))).specials[0];
+      const base = { kind: "special", op: "save", sid: sp.id, name: sp.name, date: sp.date, church: sp.church, closeDate: sp.closeDate, close: sp.close };
+      a.ok((await act(env, Object.assign({}, base, { south: "Pst Kehinde" }))).ok);
+      const mails = () => db._rows("SELECT body FROM coord_actions WHERE kind='mail' ORDER BY rowid").map((r) => JSON.parse(r.body));
+      const n0 = mails().length;
+      const ok = await act(env, Object.assign({}, base, { south: "Bro Tunde" }));
+      a.ok(ok.ok, JSON.stringify(ok));
+      const m = mails().slice(n0).map((x) => x.title + "|" + x.names.join() + "|" + x.body).sort();
+      a.eq(m.join(";"),
+           "Change by Bro Asim|Bro Calvin|Crossover, Thu 31 Dec: South Bro Tunde (was Pst Kehinde).;" +
+           "You are driving: Crossover|Bro Tunde|" + m.find((x) => x.indexOf("You are driving") === 0).split("|")[2] + ";" +
+           "You are not driving: Crossover|Pst Kehinde|Thu 31 Dec, South.");
+    });
+  });
+
   s.test("Bus home too? is kept with each booking and counted for the coordinators", async (a) => {
     await atTime(NOW, async () => {
       const { env } = await fresh();

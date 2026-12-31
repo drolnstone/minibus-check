@@ -1,10 +1,23 @@
 MINIBUS
 =======
-  pages v1.288.0 · server w2.216.0 · sheet v1.172.0
+  pages v1.289.0 · server w2.217.0 · sheet v1.172.0
 
-YOU ARE ON   pages v1.288.0 · server w2.215.0 · sheet v1.172.0
+YOU ARE ON   pages v1.288.0 · server w2.216.0 · sheet v1.172.0
 MERGING      takes you to the line above. Nothing to run by hand.
 
+WHAT CHANGES (31 Dec 2026, Crossover morning alerts, Asim: "All")
+  1. Coordinator App first screen: the Bookings line follows the card at
+     the front. On the Crossover's day it reads "N booked · Crossover" and
+     opens that night's bookings, not the Sunday's.
+  2. Changing a special's driver (or anything else on it) tells the other
+     coordinators what changed, e.g. "Crossover, Thu 31 Dec: North Bro
+     Adebola (was Bro Asim)." Before, each save repeated the whole event
+     ("Bookings open now ..."), so two driver changes read as one alert twice.
+  3. A coordinator who is the driver put on or taken off gets only the
+     driver line ("You are driving" / "You are not driving"), not the
+     "Change by" as well. Pst Kehinde had two emails for one change.
+
+PREVIOUSLY
 WHAT CHANGES (30 Dec 2026, Asim: "Fix all")
   Cloudflare's build of PR 321 ran past its time limit, so server w2.216.0
   never went live. The build now runs the grid once (as it is); the grid

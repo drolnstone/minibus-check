@@ -8,7 +8,7 @@
 <meta name="apple-mobile-web-app-title" content="Coordinator App">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
-<!-- BUILD v1.288.0 · THE COORDINATOR'S APP.
+<!-- BUILD v1.289.0 · THE COORDINATOR'S APP.
 
      What the coordinator used to open the spreadsheet for, on his phone: the
      rota, rota requests, bookings, defects, each bus's dates and records (from
@@ -928,7 +928,7 @@ button,.btn,a{-webkit-tap-highlight-color:transparent}
 
 /* Bump with APP_VERSION in index.html, CACHE in sw.js and the passenger
    page's two. One number for every page in the release. */
-var PAGE_VERSION = "v1.288.0";
+var PAGE_VERSION = "v1.289.0";
 
 var CFG = window.CONFIG || {};
 var LIVE = String(CFG.liveEndpoint || "").replace(/\/+$/, "");
@@ -1655,6 +1655,8 @@ function spCard(sp, front){
 }
 /* The card brought to the front by a tap, until the app is opened again. */
 var HOME_FRONT = "";
+/* The card at the front of the stack (v1.289.0): the Bookings line follows it. */
+var HOME_CARD = null;
 function homeStack(sunKey, sunNow){
   var cards = [];
   var sh = sunCard(sunKey, false, true);
@@ -1664,6 +1666,7 @@ function homeStack(sunKey, sunNow){
        '<button class="mini" type="button" data-go="rota">Rota</button></div>';
   cards.sort(function(a, b){ return a.key < b.key ? -1 : a.key > b.key ? 1 : (a.sun ? 1 : -1); });
   var front = cards.filter(function(c){ return (c.sp ? "sp:" + c.sp.id : "sun") === HOME_FRONT; })[0] || cards[0];
+  HOME_CARD = front;
   var full = function(c){ return c.sun ? sunCard(c.key, sunNow, true) : spCard(c.sp, true); };
   if(cards.length === 1) return full(front);
   var h = '<div class="stack">' + full(front);
@@ -1885,6 +1888,7 @@ function needs(){
 
 function paintHome(){
   var h = '<div class="home-top" id="homeTop">';
+  HOME_CARD = null;
   /* THE LOOK (v1.238.0, Asim, 20 Dec 2026): the Sunday card first, then one
      To do card holding every line that needs something, each with a coloured
      edge rather than a filled box. Seven filled boxes pushed the Sunday below
@@ -1920,6 +1924,15 @@ function paintHome(){
   var bk = D.open || D.today;
   var booked = 0, sk = (D.seats && D.seats[bk]) || {};
   Object.keys(sk).forEach(function(rt){ booked += Number(sk[rt].booked) || 0; });
+  /* THE EVENT IN FRONT (v1.289.0, Asim 31 Dec 2026: on the Crossover's day
+     the line still read "6 booked · Sun 3 Jan"). The line follows the card
+     at the front of the stack: a special's own count and its Bookings. */
+  var bkWords = shortDay(bk);
+  if(HOME_CARD && HOME_CARD.sp){
+    var hsp = HOME_CARD.sp, hr = hsp.routes || {};
+    bk = hsp.date; bkWords = hsp.name; booked = 0;
+    Object.keys(hr).forEach(function(rt){ if(!isOff(hsp.status, rt)) booked += Number(hr[rt] && hr[rt].booked) || 0; });
+  }
   var defs = defectGroups(D.defects || []).length;
   var jobs = 0, jv = (D.vehicles && D.vehicles.jobs) || {};
   Object.keys(jv).forEach(function(r){ jobs += jobsOpen(jv[r]).length; });
@@ -1933,7 +1946,7 @@ function paintHome(){
        item("rota", "Rota", "") +
        /* Always names its day (v1.287.0, UI check 30 Dec 2026): under a
           special's card "0 booked" read as that day's count. */
-       item("bookings/" + bk, "Bookings", booked + " booked \u00B7 " + shortDay(bk), "") +
+       item("bookings/" + bk, "Bookings", booked + " booked \u00B7 " + bkWords, "") +
        (D && D.buses && D.buses.length ? '<li><button type="button" data-do="recordpick"><span class="t">Record something</span><span class="go">›</span></button></li>' : '') +
        item("runs", "Run record", "") +
        item("special", "Special service", nightOut().length ? nightOut().join(", ") + " on the road" : (D.specials || []).length ? (D.specials.length === 1 ? D.specials[0].name : D.specials.length + " coming") : "", "") +
