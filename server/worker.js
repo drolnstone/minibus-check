@@ -24,7 +24,7 @@
    which backend served a page without opening anything.
    ========================================================================== */
 
-const SCRIPT_VERSION = "w2.223.0";
+const SCRIPT_VERSION = "w2.224.0";
 
 /* THE SHEET'S OWN VERSION, so both apps can print all three numbers on one
    line and nobody has to open the spreadsheet to find the third.
@@ -3812,7 +3812,7 @@ async function handAskOn(env, trip) {
    with its parked mileage still to key. */
 async function handableRun(env, key, who, all) {
   /* Or a special event's night while it runs (w2.223.0, Asim 31 Dec 2026:
-     "The app must always work the same way"), over until Bus used is in. */
+     "The app must always work the same way"), over until its parked mileage is in. */
   const night = !!(who && evHandSp(key));
   if (!who || (!night && (key !== londonKey(new Date()) || londonParts(new Date()).dow !== 0))) return null;
   for (const rt of routeNames(pickupsAndArrivals(all))) {
@@ -17000,7 +17000,7 @@ async function coordLoad(env, me) {
         const arr = night.find((x) => x.route === rt && x.arrival) || null;
         nr[rt] = { trip: t.trip, driver: t.driver, reg: t.reg, started: t.started, ended: t.ended,
                    lastStop: t.lastStop, arrival: arr ? arr.time : "",
-                   /* Over with Bus used still to record: Hand over stays (w2.223.0). */
+                   /* Over with its parked mileage still to key: Hand over stays (w2.223.0). */
                    parkedOwed: !!(t.started && t.ended && !isJourney(sp) && (await parkedOpenEvents(env, Date.now()))
                      .some((o) => o.day === sp.key && o.reg === String(t.reg0 || t.reg || "").toUpperCase() && !o.parked)) };
       }
@@ -17545,8 +17545,8 @@ async function currentRota(env, key) {
 }
 
 /* HAND OVER ON A SPECIAL EVENT'S NIGHT (w2.223.0, Asim, 31 Dec 2026): the
-   run, open or over with Bus used still to record, given to another driver.
-   The run's record, its Trip Events start row and the Bus used ask follow
+   run, open or over with its parked mileage still to key, given to another driver.
+   The run's record, its Trip Events start row and the parked mileage ask follow
    the new driver from then on. Nothing goes to the sheet's rota. */
 async function actSpHand(env, me, act) {
   const sp = evHandSp(String(act.sunday || "")) || specialRunning();
@@ -18003,7 +18003,7 @@ async function handoverPlan(env, me, key, cur, act, set) {
   if (sameName(from, to) && !bus) return { error: to + " has the " + route + " run already." };
   if (bus && t.ended) return { error: "The " + route + " run is over." };
   if (t.ended && night) {
-    /* Over, until Bus used is on the Vehicle Log: that is who is asked for it. */
+    /* Over, until its parked mileage is keyed: that is who is asked for it. */
     const open = (await parkedOpenEvents(env, Date.now())).filter((o) => o.day === key && o.reg === String(t.reg0 || t.reg || "").toUpperCase())[0];
     if (!open || open.parked) return { error: "The " + route + " run is over and its parked mileage is in." };
   } else if (t.ended) {
