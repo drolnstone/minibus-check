@@ -372,7 +372,9 @@ export default async function (root) {
   const post = (env, body) => W.default.fetch(new Request("https://worker.test/", { method: "POST",
     body: JSON.stringify(Object.assign({ token: "minibusapp" }, body)) }), env, {}).then(J);
 
-  s.test("everything ends at 00:00: an open run is ended, and its driver is told once to record Bus used; no parked mileage", async (a) => {
+  /* Asim, 31 Dec 2026 (w2.223.0): every planned event ends as a Sunday
+     does, with parked mileage and fuel; Bus used stays for unplanned use. */
+  s.test("everything ends at 00:00: an open run is ended, and its driver is asked for parked mileage, against the walkaround", async (a) => {
     const REG = "YS70 PWE";
     let env, db, key;
     await atTime(NOW, async () => { ({ db, env } = await fresh()); key = await named(env, db, "Bro Moses"); });
@@ -382,7 +384,7 @@ export default async function (root) {
         events: [{ event: "start", at: Date.now() }] } });
       await db.prepare("INSERT INTO push_subs (endpoint, role, driver, route, made) VALUES ('https://push.example/moses', 'driver', 'Bro Moses', 'North', ?)")
         .bind(Date.now()).run();
-      a.eq((await W.parkedOpen(env)).length, 0, "no parked mileage on the night");
+      a.eq((await W.parkedOpen(env)).length, 0, "nothing owed while the run is on");
     });
     const lastOf = () => db._one("SELECT last FROM push_subs WHERE endpoint='https://push.example/moses'").last;
     await atTime("2026-12-31T23:59:00Z", async () => {
@@ -392,28 +394,30 @@ export default async function (root) {
     await atTime("2027-01-01T00:00:30Z", async () => {
       await W.closeFinishedRuns(env);
       a.ok((await W.tripState(env, SP, "North", "latest")).ended, "ended at 00:00");
-      a.eq((await W.parkedOpen(env)).length, 0, "no parked mileage owed");
-      await W.wakeParkAsk(env);
-      a.eq(lastOf(), "", "no parked reminder");
+      const open = await W.parkedOpen(env);
+      a.eq(open.length, 1, "parked mileage owed: " + JSON.stringify(open));
+      a.eq(open[0].checkId, "spc1", "against that day's walkaround, as on a Sunday");
+      a.eq(open[0].miles, 57363);
+      a.eq(open[0].driver, "Bro Moses");
       await W.wakeUsedAsk(env);
-      a.eq(lastOf(), "usedask|" + SP + "|" + REG, "Record Bus used at 00:00");
+      a.eq(lastOf(), "parkask|" + SP + "|" + REG + "|end", "parked mileage asked at 00:00");
       const w = await W.pushWhat(env, "https://push.example/moses");
-      a.eq(w.title, "Record Bus used after drop-offs");
-      a.eq(w.body, REG + ", Crossover Thu 31 Dec.");
-      a.eq(w.url, "./#used/" + SP + "/YS70%20PWE");
+      a.eq(w.title, "Parked mileage not received");
+      a.eq(w.body, REG + ".");
     });
     await db.prepare("UPDATE push_subs SET last=''").run();
     await atTime("2027-01-01T00:05:00Z", () => W.wakeUsedAsk(env));
     a.eq(lastOf(), "", "once only at 00:00");
-    /* And once more 30 minutes later while not saved (w2.194.0, Asim). */
     await atTime("2027-01-01T00:30:30Z", () => W.wakeUsedAsk(env));
-    a.eq(lastOf(), "usedask|" + SP + "|" + REG + "|30", "again at 00:30");
-    await db.prepare("UPDATE push_subs SET last=''").run();
-    await atTime("2027-01-01T00:35:00Z", () => W.wakeUsedAsk(env));
-    a.eq(lastOf(), "", "nothing more");
+    a.eq(lastOf(), "parkask|" + SP + "|" + REG + "|end30", "again at 00:30");
+    await atTime("2027-01-01T00:40:00Z", async () => {
+      const r = await W.handleParked(env, { reg: REG, checkId: "spc1", driver: "Bro Moses", miles: 57380, fuel: "1/2 tank" }, "key");
+      a.ok(r.ok, JSON.stringify(r));
+      a.eq(db._rows("SELECT count(*) AS n FROM coord_actions WHERE kind='vlog'")[0].n, 0, "on the Checks tab, not the Vehicle Log");
+    });
   });
 
-  s.test("Record Bus used to a driver with no Driver App alerts goes by email (w2.177.0)", async (a) => {
+  s.test("parked mileage to a driver with no Driver App alerts goes by email", async (a) => {
     const REG = "YS70 PWE";
     let env, db, key;
     await atTime(NOW, async () => { ({ db, env } = await fresh()); key = await named(env, db, "Bro Moses"); });
@@ -424,15 +428,14 @@ export default async function (root) {
     await atTime("2027-01-01T00:00:30Z", async () => {
       await W.closeFinishedRuns(env);
       await W.wakeUsedAsk(env);
-      const m = db._one("SELECT body FROM coord_actions WHERE kind='mail' AND body LIKE '%Record Bus used%'");
+      const m = db._one("SELECT body FROM coord_actions WHERE kind='mail' AND body LIKE '%Parked mileage not received%'");
       a.ok(m, "an email is queued");
       const b = JSON.parse(m.body);
       a.eq(b.names.join(","), "Bro Moses");
-      a.eq(b.title, "Record Bus used after drop-offs");
       a.eq(b.body, REG + ", Crossover Thu 31 Dec.");
     });
     await atTime("2027-01-01T00:05:00Z", () => W.wakeUsedAsk(env));
-    a.eq(db._one("SELECT count(*) AS n FROM coord_actions WHERE kind='mail' AND body LIKE '%Record Bus used%'").n, 1, "once");
+    a.eq(db._one("SELECT count(*) AS n FROM coord_actions WHERE kind='mail' AND body LIKE '%Parked mileage not received%'").n, 1, "once");
   });
 
   s.test("the Coordinator App keeps the night's card until 06:00 the morning after, over: no bookings (w2.177.0)", async (a) => {
