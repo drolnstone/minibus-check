@@ -7049,7 +7049,9 @@ function spCardSp(){
 function spCardHtml(sp){
   var n = sameName(sp.north, st.driver), jy = sp.kind === "journey";
   var route = jy ? (n ? "Bus 1" : "Bus 2") : (n ? "North" : "South");
-  var day = sp.date === rotaKey(new Date(tripNow())) ? "Today" : dayShort(sp.date);
+  /* "Tonight" for an event at Church from 17:00, as its alerts say (spDayWord). */
+  var cm = String(sp.church||"").split(":"), cmin = Number(cm[0])*60 + Number(cm[1]);
+  var day = sp.date === rotaKey(new Date(tripNow())) ? (!isNaN(cmin) && cmin < 17*60 ? "Today" : "Tonight") : dayShort(sp.date);
   var pre = n ? "north" : "south";
   var dep = sp[pre+"Dep"] || (jy ? sp.church : "") || "";
   var ck = sp.check ? (sp[pre+"Check"] || "") : "";

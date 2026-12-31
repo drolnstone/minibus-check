@@ -16,7 +16,7 @@ WHAT CHANGES (31 Dec 2026, Asim: "call it special event ... everywhere")
   ALSO (Asim: the North driver saw Sunday on the Crossover night)
   3. Driver App first screen: an event the driver is named for takes the big
      top card while it is his next run (today, or before the coming Sunday,
-     or any date when he drives no Sunday), until it ends: "Crossover · Today
+     or any date when he drives no Sunday), until it ends: "Crossover · Tonight
      · North / No check · Depart 20:20", "Check 20:10 · Depart 20:35" when the check is
      ticked, "Depart Church 08:00" for a journey (Bus 1 / Bus 2). Tapping the
      card opens what the event's button opened.
