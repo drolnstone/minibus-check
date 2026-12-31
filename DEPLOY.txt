@@ -1,10 +1,16 @@
 MINIBUS
 =======
-  pages v1.290.0 · server w2.218.0 · sheet v1.172.0
+  pages v1.290.0 · server w2.219.0 · sheet v1.172.0
 
-YOU ARE ON   pages v1.289.0 · server w2.217.0 · sheet v1.172.0
+YOU ARE ON   pages v1.290.0 · server w2.218.0 · sheet v1.172.0
 MERGING      takes you to the line above. Nothing to run by hand.
 
+WHAT CHANGES (31 Dec 2026, audit PR 1-324, Asim: "All")
+  1. Driver App: an event's card opens its Stops with the event's own
+     times even before its bookings open. Before, an event whose bookings
+     opened later showed the Sunday's stop times.
+
+PREVIOUSLY
 WHAT CHANGES (31 Dec 2026, audits of PRs 321-323 and PR 1-323, Asim: "Go. All")
   1. Editing an event tells coordinators what changed, whatever it is
      (service ends, vehicle check, Bus 3, time at Church, name, date,
