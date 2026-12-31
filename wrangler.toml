@@ -14,10 +14,10 @@ workers_dev = true
 keep_vars = true
 
 [build]
-# The grid with pushes failing (GRID_MODES=fail) runs on GitHub beside the
-# Tests job, not here (30 Dec 2026): with both modes the build ran past
-# Cloudflare's time limit and PR 321 (w2.216.0) never went live.
-command = "GRID_MODES=plain node tests/run-tests.mjs"
+# The grid (both modes) runs on GitHub on every change, beside the Tests
+# job, not here (30-31 Dec 2026): with it the build took 16-31 min and PR 321
+# (w2.216.0) never went live. Every other suite still runs here.
+command = "GRID_MODES=none node tests/run-tests.mjs"
 
 [triggers]
 crons = ["* * * * *"]

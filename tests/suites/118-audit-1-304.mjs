@@ -76,7 +76,8 @@ export default async function (root) {
     const before = (await box(env, "https://push.example/p1")).length;
     const r = await atTime("2026-12-31T19:00:00Z", () => save(env, { church: "21:55" }));
     a.ok(r.ok, JSON.stringify(r));
-    a.eq(r.action.words, "Crossover, Thu 31 Dec, at Church 21:55. Bookings closed.");
+    /* An edit names what changed (w2.218.0, audit of PRs 321-323); never "open now" after the close. */
+    a.eq(r.action.words, "Crossover, Thu 31 Dec: at Church 21:55.");
     const p = (await box(env, "https://push.example/p1")).slice(before);
     a.eq(p.length, 1, JSON.stringify(p));
     a.ok(/^New time at /.test(p[0].title) && /^Thu 31 Dec: \d\d:\d\d\.$/.test(p[0].body), JSON.stringify(p[0]));

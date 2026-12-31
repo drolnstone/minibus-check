@@ -1969,7 +1969,7 @@ var QKEY = "fleet.queue.v1";
    whoever is debugging off after the wrong thing entirely. If these three
    ever disagree again, the highest one is the truth and the others were
    forgotten. */
-var APP_VERSION = "v1.289.0";
+var APP_VERSION = "v1.290.0";
 /* How often an open screen asks the live server again (v1.201.0, Asim
    6 Dec 2026: every app as live as it can be). */
 var POLL_LIVE_MS = 5000;
@@ -9093,6 +9093,7 @@ var rotaStopsAsked=false;  /* stops fetch already attempted this session */
    than the regular driver does, and two South drivers are still learning
    that route rather than driving it from memory. */
 function rotaOpenStops(){
+  STOPS_PICK=STOPS_PICK_NEXT; STOPS_PICK_NEXT="";
   rotaStopsOpen=true;
   stopsFrom = (st.screen==="stops") ? stopsFrom : st.screen;
   stopsBackSay();
@@ -10844,10 +10845,18 @@ function runDayKey(){ var sp=spRunning(); return sp ? sp.date : rotaKey(rotaBase
 /* The day Stops and bookings shows (v1.261.0, Asim, 28 Dec 2026): the
    earliest that comes, so a special service before the coming Sunday (the
    Crossover before Sun 3 Jan) is shown first, its drivers named or not. */
+/* The event whose card opened Stops (v1.290.0, audit of PRs 321-323): any
+   date, after the coming Sunday or the second of two in a week, while that
+   Stops screen is open. */
+var STOPS_PICK = "", STOPS_PICK_NEXT = "";
 function stopsViewSp(){
   var sp=spRunning(); if(sp) return sp;
   var today=rotaKey(new Date(tripNow())), sun=rotaKey(rotaBaseSunday(0));
   var tn=tripNow();
+  if(rotaStopsOpen && STOPS_PICK && st.screen==="stops"){
+    var pk=(SPECIALS_D||[]).filter(function(x){ return x && x.date===STOPS_PICK && x.kind!=="journey" && x.date>=today && !(x.end && tn>=x.end); })[0];
+    if(pk) return pk;
+  }
   return (SPECIALS_D||[]).filter(function(x){ return x && x.date>=today && x.date<sun && !(x.end && tn>=x.end); })
     .sort(function(a,b){ return a.date<b.date ? -1 : a.date>b.date ? 1 : 0; })[0] || null;
 }
@@ -10928,6 +10937,10 @@ function spGo(){
   if(sp.kind==="journey"){ spOpen(); return; }
   var v=stopsViewSp();
   if(v && v.date===sp.date){ rotaOpenStops(); return; }
+  /* Any other date: Stops shows this one (v1.290.0, audit of PRs 321-323). */
+  if(!spRunning() && sp.date>=rotaKey(new Date(tripNow())) && !(sp.end && tripNow()>=sp.end)){
+    STOPS_PICK_NEXT=sp.date; rotaOpenStops(); return;
+  }
   spOpen();
 }
 /* Mileage now, at Start trip with no check (v1.260.0). */
