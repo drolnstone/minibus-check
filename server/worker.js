@@ -6835,6 +6835,15 @@ async function wakeUsedAsk(env) {
 /* "Parked mileage not received", as on a Sunday, at the event's end and 30
    minutes later, to the driver holding the run, while it is still to key.
    Late, not lost: the first up to 20 minutes late, the second two hours. */
+/* Bus used for that bus on that day is on the Vehicle Log (w2.223.0). */
+async function usedSavedFor(env, key, reg0) {
+  const reg = String(reg0 || "").trim().toUpperCase();
+  if (!reg) return false;
+  let log = {};
+  try { log = (await coordVehiclesView(env)).log || {}; } catch (e) { return false; }
+  return Object.keys(log).some((r) => String(r).trim().toUpperCase() === reg &&
+    (log[r] || []).some((x) => x.what === "Bus used" && !x.correctedBy && x.status !== "Withdrawn" && x.done === key));
+}
 async function wakeEventParkAsk(env) {
   const now = Date.now();
   let open = [];
