@@ -1,10 +1,19 @@
 MINIBUS
 =======
-  pages v1.295.0 · server w2.223.0 · sheet v1.173.0
+  pages v1.297.0 · server w2.223.0 · sheet v1.173.0
 
-YOU ARE ON   pages v1.294.0 · server w2.222.0 · sheet v1.172.0
+YOU ARE ON   pages v1.295.0 · server w2.223.0 · sheet v1.173.0
 MERGING      takes you to the line above. Nothing to run by hand.
+             (PR #331 takes v1.296.0; whichever merges second is rebased.)
 
+WHAT CHANGES (31 Dec 2026, Asim: "While I am on the driver app and
+driving, my screen is going off")
+  1. Driver App, during a run: if the screen lock was lost, the next tap
+     anywhere on the screen takes it back. An iPhone gives the lock only
+     in answer to a tap, so after an update reloaded the app mid-run the
+     screen timed out for the rest of the run. Pages only; no run logic.
+
+PREVIOUS (v1.295.0)
 WHAT CHANGES (31 Dec 2026, Asim: "I need to formally hand it over to him";
 "The app must always work the same way, whether it is a special event or
 a regular Sunday")

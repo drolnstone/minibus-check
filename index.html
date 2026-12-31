@@ -1972,7 +1972,7 @@ var QKEY = "fleet.queue.v1";
    whoever is debugging off after the wrong thing entirely. If these three
    ever disagree again, the highest one is the truth and the others were
    forgotten. */
-var APP_VERSION = "v1.295.0";
+var APP_VERSION = "v1.297.0";
 /* How often an open screen asks the live server again (v1.201.0, Asim
    6 Dec 2026: every app as live as it can be). */
 var POLL_LIVE_MS = 5000;
@@ -6541,7 +6541,7 @@ function tripWatchStop(){
    out of sight, and never returns it. So it has to be asked for again on the
    way back, which is why this is more than one line and why wakeAsk is called
    from the visibility handler below. */
-var wakeLock = null;
+var wakeLock = null, wakeAsking = false;
 
 /* Whether a run wants the screen awake. Asked of the run itself rather than
    kept in a flag of its own.
@@ -6563,9 +6563,14 @@ function wakeAsk(){
      trusting it to be null, or one missed event leaves the screen timing out
      for the rest of the morning with nothing to show why. */
   if(wakeLock && !wakeLock.released) return;
+  /* One ask at a time (v1.297.0): a tap is a touchend and then a click, and
+     two asks in the air would leave two locks, one with nothing to let it go. */
+  if(wakeAsking) return;
   wakeLock = null;
   try{
+    wakeAsking = true;
     navigator.wakeLock.request("screen").then(function(l){
+      wakeAsking = false;
       /* End trip can land while this promise is still in the air. Without
          this the lock arrives after the run is over and nothing is left to
          release it: the phone stays awake in his pocket until it dies. */
@@ -6573,11 +6578,30 @@ function wakeAsk(){
       wakeLock = l;
       l.addEventListener("release", function(){ if(wakeLock===l) wakeLock = null; });
     }).catch(function(){
+      wakeAsking = false;
       /* Refused, battery too low, or an older phone. A screen that sleeps is
          how it worked until now: never worth a message. */
     });
-  }catch(err){ /* older browsers throw rather than reject */ }
+  }catch(err){ wakeAsking = false; /* older browsers throw rather than reject */ }
 }
+
+/* BACK ON THE NEXT TAP (v1.297.0, Asim, 31 Dec 2026: on the Crossover his
+   iPhone screen kept going off mid-run). An iPhone hands out the lock only
+   in answer to a tap. Asked any other way, it says no, and wakeAsk keeps
+   quiet about a no. So whenever a page starts fresh in the middle of a run,
+   which is what an update does a minute after a merge, the ask made as it
+   opens is refused and the screen times out for the rest of the run;
+   locking and unlocking does not help either, as that is not a tap. So
+   while a run wants the screen and does not hold it, his next touch
+   anywhere asks again. One test and nothing else on every other tap, and
+   it never stops or changes the tap itself. */
+function wakeAskTap(){
+  if(!wakeWanted()) return;
+  if(wakeLock && !wakeLock.released) return;
+  wakeAsk();
+}
+document.addEventListener("touchend", wakeAskTap, { capture:true, passive:true });
+document.addEventListener("click", wakeAskTap, true);
 
 function wakeDrop(){
   if(!wakeLock) return;
