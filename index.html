@@ -1969,7 +1969,7 @@ var QKEY = "fleet.queue.v1";
    whoever is debugging off after the wrong thing entirely. If these three
    ever disagree again, the highest one is the truth and the others were
    forgotten. */
-var APP_VERSION = "v1.292.0";
+var APP_VERSION = "v1.293.0";
 /* How often an open screen asks the live server again (v1.201.0, Asim
    6 Dec 2026: every app as live as it can be). */
 var POLL_LIVE_MS = 5000;
@@ -6956,7 +6956,8 @@ function handHtml(){
     return '<div class="dw"><p class="dw-eyebrow">Today · '+esc(q.route)+' run</p>'+
       '<p class="dw-big">Hand over to '+esc(q.to)+'</p><p class="dw-sub"><b>Not sent yet: no signal</b></p></div>';
   }
-  if(!h || !h.route || d.sunday !== rotaKey(new Date())) return "";
+  /* h.day: a special event's night (v1.293.0). */
+  if(!h || !h.route || (h.day || d.sunday) !== rotaKey(new Date())) return "";
   var a = h.ask, wait = a && a.status === "pending", no = a && a.status === "declined";
   return '<div class="dw'+(no ? ' dw-warn' : '')+'"><p class="dw-eyebrow">Today · '+esc(h.route)+' run</p>'+
     (wait ? '<p class="dw-big">Hand over to '+esc(a.to)+'</p><p class="dw-sub">Waiting for a coordinator</p>'

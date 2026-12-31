@@ -1,10 +1,26 @@
 MINIBUS
 =======
-  pages v1.292.0 · server w2.221.0 · sheet v1.172.0
+  pages v1.293.0 · server w2.222.0 · sheet v1.172.0
 
-YOU ARE ON   pages v1.291.0 · server w2.220.0 · sheet v1.172.0
+YOU ARE ON   pages v1.292.0 · server w2.221.0 · sheet v1.172.0
 MERGING      takes you to the line above. Nothing to run by hand.
 
+WHAT CHANGES (31 Dec 2026, Asim: "I need to formally hand it over to him")
+  Hand over works on a special event's night as it does on a Sunday, on
+  every route:
+  1. Coordinator App, the event's page: each route's run shows Hand over
+     while it is on the road, and after it ends until Bus used is
+     recorded. Pick the driver, then Hand over. No bus change and no
+     Morning only on an event.
+  2. Driver App: the driver holding the run can ask, as on a Sunday; a
+     coordinator approves it on the first screen.
+  3. After the hand over the run's record (Trip Events start row, Run
+     record) names the new driver from that time. He gets "South run
+     handed to you" with "Record Bus used after drop-offs.", and the
+     Bus used ask at the event's end (and 30 minutes later) goes to him.
+  Start trip and the live run are unchanged. Sundays unchanged.
+
+PREVIOUSLY
 WHAT CHANGES (31 Dec 2026, audit of PRs 326-327, Asim: "Fix")
   1. Driver App Stops: an event whose bookings have not opened yet names
      its own closing time (e.g. "Bookings close Saturday 18:00."), not
@@ -19,7 +35,6 @@ WHAT CHANGES (31 Dec 2026, audit of PRs 326-327, Asim: "Fix")
      Bus used asks for fuel at the end.
   Tonight's Crossover reads the same as before. Sundays unchanged.
 
-PREVIOUSLY
 WHAT CHANGES (31 Dec 2026, Asim: the Crossover card said Sunday 06:00)
   Driver App, Stops and bookings: an event's card says its own closing
   time, e.g. "Bookings close Thursday 18:00.", and nothing once they have

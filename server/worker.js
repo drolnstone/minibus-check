@@ -24,7 +24,7 @@
    which backend served a page without opening anything.
    ========================================================================== */
 
-const SCRIPT_VERSION = "w2.221.0";
+const SCRIPT_VERSION = "w2.222.0";
 
 /* THE SHEET'S OWN VERSION, so both apps can print all three numbers on one
    line and nobody has to open the spreadsheet to find the third.
@@ -2743,6 +2743,9 @@ async function handedWords(env, key, route, driver, all) {
   const t = await tripState(env, key, route);
   if (!t || !t.started || !t.handed || !sameName(t.driver, driver)) return null;
   const title = route + " run handed to you";
+  if (t.ended && specialList().some((x) => x && x.key === key)) {
+    return { ok: true, tag: "handed", url: "./", title, body: USED_ASK_TITLE + "." };
+  }
   if (t.ended) {
     return { ok: true, tag: "handed", url: "./", title,
              body: "Record the bus parked mileage when you return from the afternoon run." };
@@ -3808,11 +3811,17 @@ async function handAskOn(env, trip) {
 /* The run a driver holds today that may still be handed over: open, or over
    with its parked mileage still to key. */
 async function handableRun(env, key, who, all) {
-  if (!who || key !== londonKey(new Date()) || londonParts(new Date()).dow !== 0) return null;
+  /* Or a special event's night while it runs (w2.222.0, Asim 31 Dec 2026:
+     "The app must always work the same way"), over until Bus used is in. */
+  const sp = specialRunning();
+  const night = !!(who && sp && sp.key === key);
+  if (!who || (!night && (key !== londonKey(new Date()) || londonParts(new Date()).dow !== 0))) return null;
   for (const rt of routeNames(pickupsAndArrivals(all))) {
     const t = await tripState(env, key, rt);
     if (!t || !t.trip || !t.started || !sameName(t.driver, who)) continue;
-    if (t.ended) {
+    if (t.ended && night) {
+      if (await usedSavedFor(env, key, t.reg)) continue;
+    } else if (t.ended) {
       const o = (await parkedOpen(env)).filter((x) => x.reg === String(t.reg0 || t.reg || "").toUpperCase())[0];
       if (!o || o.parked) continue;
     }
@@ -3833,7 +3842,8 @@ async function handleHandAsk(env, body) {
     .bind(String((body && body.to) || "").trim()).first();
   if (!d) return { ok: false, error: "Pick a driver from the list." };
   const to = String(d.name);
-  const cur = await currentRota(env, key);
+  const spN = specialRunning();
+  const cur = spN && spN.key === key ? { north: spN.north || "", south: spN.south || "" } : await currentRota(env, key);
   if (!cur) return { ok: false, error: "Nothing to hand over." };
   const set = { [run.route === "South" ? "southCover" : "northCover"]: to };
   const plan = await handoverPlan(env, { name: who }, key, cur, { handover: run.route }, set);
@@ -6720,6 +6730,15 @@ async function wakeUsedAsk(env) {
   }
   return n;
 }
+/* Bus used for that bus on that day is on the Vehicle Log (w2.222.0). */
+async function usedSavedFor(env, key, reg0) {
+  const reg = String(reg0 || "").trim().toUpperCase();
+  if (!reg) return false;
+  let log = {};
+  try { log = (await coordVehiclesView(env)).log || {}; } catch (e) { return false; }
+  return Object.keys(log).some((r) => String(r).trim().toUpperCase() === reg &&
+    (log[r] || []).some((x) => x.what === "Bus used" && !x.correctedBy && x.status !== "Withdrawn" && x.done === key));
+}
 async function usedAskOne(env, sp, now, mark) {
   mark = mark || "";
   const stops = pickupsAndArrivals(await nightStops(env, sp));
@@ -9379,8 +9398,10 @@ async function handleDuty(env, body) {
   /* A run he may hand over (w2.77.0), with his latest ask on it. */
   let hand = null;
   try {
-    const run = await handableRun(env, key, who, all);
-    if (run) hand = { route: run.route, ask: await handAskOn(env, run.trip) };
+    /* On a special event's night, that night's run (w2.222.0). */
+    const hk = runDay();
+    const run = await handableRun(env, hk, who, hk === key ? all : await getStops(env));
+    if (run) hand = { route: run.route, day: hk, ask: await handAskOn(env, run.trip) };
   } catch (e) {}
   const route = routeNames(stops).find((rt) => rotaDriverFor(rotaRow, rt).toLowerCase() === me) || "";
   if (!route) return json({ ok: true, sunday: key, route: "", hand });
@@ -13459,7 +13480,7 @@ async function reapplyDrivers(env) {
    correction are quiet alike) and booking (a seat does not change a run; the
    second trip carries a full one). A defect is told only when it changes
    whether the bus can run (actDefect sets quiet otherwise). */
-const CHANGE_TOLD = ["driver", "pin", "rota", "rotaplan", "bus", "stop", "stopmove", "decide", "defect", "motrun", "handno", "tripsplit", "special"];
+const CHANGE_TOLD = ["driver", "pin", "rota", "rotaplan", "bus", "stop", "stopmove", "decide", "defect", "motrun", "handno", "tripsplit", "special", "sphand"];
 
 async function changeDriverNames(env, kind, r) {
   let names = [];
@@ -16887,7 +16908,9 @@ async function coordLoad(env, me) {
         const t = await tripState(env, sp.key, rt);
         const arr = night.find((x) => x.route === rt && x.arrival) || null;
         nr[rt] = { trip: t.trip, driver: t.driver, reg: t.reg, started: t.started, ended: t.ended,
-                   lastStop: t.lastStop, arrival: arr ? arr.time : "" };
+                   lastStop: t.lastStop, arrival: arr ? arr.time : "",
+                   /* Over with Bus used still to record: Hand over stays (w2.222.0). */
+                   usedOwed: !!(t.started && t.ended && !isJourney(sp) && !(await usedSavedFor(env, sp.key, t.reg))) };
       }
       out.night = { key: sp.key, name: String(sp.name || ""), runs: nr };
     }
@@ -17429,6 +17452,42 @@ async function currentRota(env, key) {
   return raw ? rotaNorm(raw, false) : null;
 }
 
+/* HAND OVER ON A SPECIAL EVENT'S NIGHT (w2.222.0, Asim, 31 Dec 2026): the
+   run, open or over with Bus used still to record, given to another driver.
+   The run's record, its Trip Events start row and the Bus used ask follow
+   the new driver from then on. Nothing goes to the sheet's rota. */
+async function actSpHand(env, me, act) {
+  const sp = specialRunning();
+  if (!sp) return { ok: false, error: "No event is running." };
+  const route = String(act.route || "").trim();
+  const d = await env.DB.prepare("SELECT name FROM drivers WHERE active=1 AND lower(name)=lower(?)")
+    .bind(String(act.to || "").trim()).first();
+  if (!d) return { ok: false, error: "Pick a driver from the list." };
+  const to = String(d.name);
+  const set = { [route === "South" ? "southCover" : "northCover"]: to };
+  const hand = await handoverPlan(env, me, sp.key, { north: sp.north || "", south: sp.south || "" }, { handover: route }, set);
+  if (hand.error) return { ok: false, error: hand.error };
+  /* A driver's own ask, approved (as on a Sunday). */
+  if (act.ask) {
+    await ensureHandAsks(env);
+    const ask = askOf(await env.DB.prepare("SELECT * FROM handasks WHERE id=?").bind(String(act.ask)).first());
+    if (!ask || ask.status !== "pending" || ask.trip !== hand.trip) return { ok: false, error: askAnswered(ask) };
+    hand.stmts.push(env.DB.prepare("UPDATE handasks SET status='approved', by_name=?, done_at=? WHERE id=?")
+      .bind(me.name, Date.now(), ask.id));
+    hand.words = hand.words.replace(/\.$/, ", asked by " + ask.from + ".");
+  }
+  return { ok: true, sunday: sp.key, local: "handed", body: { sunday: sp.key, route: hand.route, from: hand.from, to: hand.to, note: hand.note },
+           words: hand.words.replace(/^/, String(sp.name || "") + " "), stmts: hand.stmts,
+           after: async () => {
+             try {
+               const r = await wake(env, await driverWakeSubs(env, hand.to), "handed|" + sp.key + "|" + hand.route + "|" + hand.trip);
+               await trail(env, { once: "d|handed|" + sp.key + "|" + hand.route + "|" + hand.trip + "|" + hand.to,
+                                  title: hand.route + " run handed to you",
+                                  body: "To " + hand.to + ": " + trailPhones(r) + ".", not: [hand.to] });
+             } catch (e) {}
+           } };
+}
+
 async function actRota(env, me, act) {
   const key = anyToKey(act.sunday);
   if (!key || !isSundayKey(key)) return { ok: false, error: "That is not a Sunday." };
@@ -17830,9 +17889,15 @@ async function handoverPlan(env, me, key, cur, act, set) {
   const to = String(set[field] || "").trim();
   const others = Object.keys(set).filter((f) => f !== field);
   if (!to || others.length) return { error: "Choose who takes the run." };
-  if (key !== runSunday() || key !== londonKey(new Date()) || londonParts(new Date()).dow !== 0) {
+  /* A SPECIAL EVENT'S NIGHT (w2.222.0, Asim, 31 Dec 2026: "I need to formally
+     hand it over to him", the Crossover's drop-off driven by another): its
+     run, while it is running, handed over as a Sunday's is. No bus change. */
+  const sp = specialRunning();
+  const night = !!(sp && sp.key === key);
+  if (!night && (key !== runSunday() || key !== londonKey(new Date()) || londonParts(new Date()).dow !== 0)) {
     return { error: "Only today's run can be handed over." };
   }
+  if (night && act.bus) return { error: "Only the driver can be changed tonight." };
   const t = await tripState(env, key, route);
   if (!t || !t.trip || !t.started) return { error: "The " + route + " run has not started." };
   const from = String(t.driver || "").trim();
@@ -17845,7 +17910,10 @@ async function handoverPlan(env, me, key, cur, act, set) {
   }
   if (sameName(from, to) && !bus) return { error: to + " has the " + route + " run already." };
   if (bus && t.ended) return { error: "The " + route + " run is over." };
-  if (t.ended) {
+  if (t.ended && night) {
+    /* Over, until Bus used is on the Vehicle Log: that is who is asked for it. */
+    if (await usedSavedFor(env, key, t.reg)) return { error: "The " + route + " run is over and Bus used is in." };
+  } else if (t.ended) {
     const open = (await parkedOpen(env)).filter((o) => o.reg === String(t.reg0 || t.reg || "").toUpperCase())[0];
     if (!open || open.parked) return { error: "The " + route + " run is over and its parked mileage is in." };
   }
@@ -18414,6 +18482,7 @@ async function coordAct(env, me, act) {
   const kind = String(act.kind || "");
   let r = null;
   if (kind === "rota") r = await actRota(env, me, act);
+  else if (kind === "sphand") r = await actSpHand(env, me, act);
   else if (kind === "rotaplan") r = await actRotaPlan(env, me, act);
   else if (kind === "decide") r = await actDecide(env, me, act);
   else if (kind === "booking") r = await actBooking(env, me, act, id);

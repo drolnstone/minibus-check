@@ -8,7 +8,7 @@
 <meta name="apple-mobile-web-app-title" content="Coordinator App">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
-<!-- BUILD v1.292.0 · THE COORDINATOR'S APP.
+<!-- BUILD v1.293.0 · THE COORDINATOR'S APP.
 
      What the coordinator used to open the spreadsheet for, on his phone: the
      rota, rota requests, bookings, defects, each bus's dates and records (from
@@ -928,7 +928,7 @@ button,.btn,a{-webkit-tap-highlight-color:transparent}
 
 /* Bump with APP_VERSION in index.html, CACHE in sw.js and the passenger
    page's two. One number for every page in the release. */
-var PAGE_VERSION = "v1.292.0";
+var PAGE_VERSION = "v1.293.0";
 
 var CFG = window.CONFIG || {};
 var LIVE = String(CFG.liveEndpoint || "").replace(/\/+$/, "");
@@ -2496,6 +2496,25 @@ function pickHandover(key, rt){
   });
 }
 
+/* HAND OVER ON AN EVENT'S NIGHT (v1.293.0): who takes the run, then one confirm. */
+function pickSpHand(rt){
+  var nt = D.night || {}, run = (nt.runs || {})[rt] || {}, ot = rt === "North" ? "South" : "North";
+  var orun = (nt.runs || {})[ot] || {};
+  var busy = orun.started && !orun.ended ? orun.driver : "";
+  var list = '<ul class="pick">' + activeDrivers().map(function(d){
+    var cur = same(d.name, run.driver), b = busy && same(d.name, busy);
+    return '<li><button type="button" data-pick="'+esc(d.name)+'"'+(cur || b ? ' disabled' : '')+'><b>'+esc(d.name)+'</b><small>'+(cur ? 'has the run' : b ? 'on ' + ot : '')+'</small></button></li>';
+  }).join("") + '</ul>';
+  openSheet({
+    eyebrow: nt.name || "",
+    title: rt + " run",
+    body: list,
+    go: "Choose who takes it",
+    onPick: function(name){ return "Hand " + rt + " to " + name; },
+    onGo: function(name){ handoverGo(nt.key, rt, name, null, null); }
+  });
+}
+
 /* A second trip called off, or back on (v1.186.0): one confirm. */
 function splitAsk(rt, stop){
   openSheet({
@@ -2511,6 +2530,12 @@ function splitAsk(rt, stop){
    Nov 2026) Morning only or Full day: morning only goes back after the
    morning's last trip. */
 function handoverGo(key, rt, name, bus, ask){
+  /* A special event's night (v1.293.0): no bus change, no Morning only. */
+  if(D.night && D.night.key === key){
+    openSheet({ eyebrow: rt + " run", title: "Hand " + rt + " to " + name + "?", go: "Hand over",
+                onGo: function(){ act({ kind:"sphand", route: rt, to: name, ask: ask || "" }); } });
+    return;
+  }
   var keeps = same(name, ((D.runs || {})[rt] || {}).driver) && bus;
   if(keeps){
     openSheet({
@@ -2598,11 +2623,11 @@ function answerHandAsk(id){
     title: q.from + " to " + q.to,
     body: list,
     go: "Choose",
-    onPick: function(v){ var run = (D.runs || {})[q.route] || {};
+    onPick: function(v){ var run = D.night && D.night.key === q.sunday ? {} : (D.runs || {})[q.route] || {};
       return v === "no" ? "Turn it down" : run.started && !run.ended ? "Next: bus" : "Hand " + q.route + " to " + q.to; },
     onGo: function(v){
       if(v === "no"){ act({ kind:"handno", ask:q.id }); return; }
-      var run = (D.runs || {})[q.route] || {};
+      var run = D.night && D.night.key === q.sunday ? {} : (D.runs || {})[q.route] || {};
       if(run.started && !run.ended && q.sunday === D.today) return pickRunBus(q.sunday, q.route, q.to, q.id);
       handoverGo(q.sunday, q.route, q.to, null, q.id);
     }
@@ -3121,9 +3146,12 @@ function paintSpecialDay(id){
          (sp.over || off || (run && run.started) ? '' : '<span class="acts"><button class="mini" type="button" data-do="spbus" data-id="'+esc(sp.id)+'" data-route="'+rt+'" data-reg="'+esc(reg)+'">Change</button></span>') + '</div>';
     h += '<div class="row"><span class="k">Seats</span><span class="v"><span class="seats'+(bus.seats && booked > bus.seats ? ' over' : '')+'">'+booked+(bus.seats ? ' of '+bus.seats : '')+' booked</span>' +
          (br && br.home > 0 ? ' <span class="seats">\u00B7 '+br.home+(sp.kind === "journey" ? ' return' : ' drop-off')+'</span>' : '')+'</span></div>';
-    if(run && run.started && !run.ended)
-      h += '<div class="row"><span class="k">Run</span><span class="v">'+esc(run.driver || '')+' · on the road</span>' +
-           '<span class="acts"><button class="mini" type="button" data-do="endrun" data-route="'+esc(rt)+'">End it</button></span></div>';
+    /* HAND OVER (v1.293.0, Asim, 31 Dec 2026), as on a Sunday: open, or over
+       with Bus used still to record. */
+    if(run && run.started && (!run.ended || run.usedOwed))
+      h += '<div class="row"><span class="k">Run</span><span class="v">'+esc(run.driver || '')+' · '+(run.ended ? 'Bus used to record' : 'on the road')+'</span>' +
+           '<span class="acts"><button class="mini" type="button" data-do="sphand" data-route="'+esc(rt)+'">Hand over</button>' +
+           (run.ended ? '' : '<button class="mini" type="button" data-do="endrun" data-route="'+esc(rt)+'">End it</button>') + '</span></div>';
     if(run && run.started)
       h += '<div class="row"><span class="k">Record</span><span class="v">'+(run.ended ? 'Run over' : 'Times so far')+'</span>' +
            '<span class="acts"><button class="mini" type="button" data-go="runs/'+esc(key)+'">Run record</button></span></div>';
@@ -5847,6 +5875,7 @@ document.addEventListener("click", function(e){
   else if(d === "bus") pickBus(key, t.getAttribute("data-route"));
   else if(d === "busswap") swapBuses(key);
   else if(d === "handover") pickHandover(key, t.getAttribute("data-route"));
+  else if(d === "sphand") pickSpHand(t.getAttribute("data-route"));
   else if(d === "note") addNote(key);
   else if(d === "noteedit") editNote(key, t.getAttribute("data-i"), false);
   else if(d === "noteoff") editNote(key, t.getAttribute("data-i"), true);
