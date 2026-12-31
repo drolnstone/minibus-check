@@ -139,6 +139,31 @@ export default async function (root) {
     a.ok(/if\(run && run\.started && run\.driver\) name = run\.driver;/.test(co), "Driver line names who holds the run");
   });
 
+  /* v1.298.0 · w2.225.0 (Asim 31 Dec 2026): the driver handed the run opens
+     the event's list; each booked stop carries its pin for a map link. */
+  s.test("handed driver opens the event list; stops carry pin and postcode", async (a) => {
+    let env;
+    await atTime("2027-01-09T13:00:00Z", async () => { ({ env } = await fresh()); });
+    await atTime("2027-01-09T20:20:00Z", () => run(env, "start", "2027-01-09T20:20:00Z"));
+    await atTime("2027-01-09T21:01:00Z", () => run(env, "end", "2027-01-09T21:01:00Z"));
+    await atTime("2027-01-09T21:10:00Z", async () => {
+      const ask = (who) => post(env, { action: "specialpeople", who: { driver: who, pin: PIN, date: SP } });
+      a.ok(!(await ask("Bro Abiodun")).ok, "before the hand over: not his run");
+      const r = await act(env, { kind: "sphand", sunday: SP, route: "South", to: "Bro Abiodun" });
+      a.ok(r.ok, JSON.stringify(r));
+      const l = await ask("Bro Abiodun");
+      a.ok(l.ok && l.route === "South", "his list: " + JSON.stringify(l).slice(0, 200));
+      a.ok(l.stops.length && "lat" in l.stops[0] && "postcode" in l.stops[0], "pin and postcode on each stop");
+      a.ok((await ask("Bro Asim")).ok, "the named driver keeps it");
+      const sp = (await W.specialsForDriversBuses(env, W.specialsForDrivers())).find((x) => x.date === SP);
+      a.eq(sp.southRun, "Bro Abiodun", "the Driver App is told who holds South");
+    });
+    const { readFileSync } = await import("node:fs");
+    const drv = readFileSync(join(root, "index.html"), "utf8");
+    a.ok(/function spHanded\(\)/.test(drv) && /else spOpen\(spHanded\(\)\)/.test(drv), "hub button opens the list for a handed run");
+    a.ok(/var mh = spList\.journey \? "" : mapHref\(x\);/.test(drv), "map link at each booked stop");
+  });
+
   s.test("no event running: refused", async (a) => {
     await atTime("2027-01-09T11:00:00Z", async () => {
       const { env } = await fresh();

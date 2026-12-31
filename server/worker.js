@@ -12136,6 +12136,8 @@ async function specialsForDriversBuses(env, list) {
     for (const rt of ["North", "South"]) {
       try { x[rt === "North" ? "northBus" : "southBus"] = (await busFor(env, x.date, rt, buses, row)).reg || ""; } catch (e) {}
     }
+    /* Handed to (w2.225.0): that driver's Driver App opens the event list. */
+    try { const h = await spRunHolders(env, x.date); x.northRun = h.North; x.southRun = h.South; } catch (e) {}
     /* Mileage keyed at Start trip, per bus (w2.221.0): Bus used fills it in. */
     x.taken = [];
     try {
@@ -12168,6 +12170,14 @@ async function specialsForDriversBuses(env, list) {
   }
   return list;
 }
+/* Who an event's runs were handed to, per route, or "" (w2.225.0). */
+async function spRunHolders(env, key) {
+  const out = { North: "", South: "" };
+  for (const rt of ["North", "South"]) {
+    try { const t = await tripState(env, key, rt); if (t && t.handed && t.handed.to) out[rt] = String(t.handed.to); } catch (e) {}
+  }
+  return out;
+}
 async function handleSpecialPeople(env, body) {
   const name = String((body && body.driver) || "").trim();
   const pin  = String((body && body.pin) || "").replace(/\D/g, "");
@@ -12187,7 +12197,13 @@ async function handleSpecialPeople(env, body) {
      home goes after midnight, and its driver needs who is going home. */
   const sp = specialList().find((x) => x && x.key === date && !specialOver(x, t - 6 * 3600000)) || null;
   if (!sp) return json({ ok: false, error: "not on the live server" });
-  const route = sameName(sp.north, row.name) ? "North" : sameName(sp.south, row.name) ? "South" : "";
+  let route = sameName(sp.north, row.name) ? "North" : sameName(sp.south, row.name) ? "South" : "";
+  /* Or the driver the run was handed to (w2.225.0, Asim 31 Dec 2026: Bro
+     Abiodun takes the Crossover's South drop-off). */
+  if (!route) {
+    const held = await spRunHolders(env, sp.key);
+    route = sameName(held.North, row.name) ? "North" : sameName(held.South, row.name) ? "South" : "";
+  }
   if (!route) return json({ ok: false, error: "not your run" });
   const all = await nightStops(env, sp);
   const dep = all.find((x) => x.route === route && x.depart) || null;
@@ -12196,7 +12212,9 @@ async function handleSpecialPeople(env, body) {
   const homes = await specialHomes(env, sp.key);
   const stops = all.filter((x) => x.route === route && !x.depart && !x.arrival).map((x) => {
     const here = rows.filter((b) => b.stopId === x.id && b.seats > 0);
+    /* Its pin and postcode (w2.225.0): a map link beside each booked stop. */
     return { id: x.id, time: x.time, stop: x.stop, where: x.where || "", temp: !!x.temp,
+             postcode: x.postcode || "", lat: x.lat == null ? null : x.lat, lng: x.lng == null ? null : x.lng,
              seats: here.reduce((n, b) => n + b.seats, 0),
              people: here.map((b) => ({ phone: String(b.phone || "").trim(), seats: b.seats, home: homes[String(b.row)] === true })) };
   });
