@@ -24,7 +24,7 @@
    which backend served a page without opening anything.
    ========================================================================== */
 
-const SCRIPT_VERSION = "w2.224.0";
+const SCRIPT_VERSION = "w2.226.0";
 
 /* THE SHEET'S OWN VERSION, so both apps can print all three numbers on one
    line and nobody has to open the spreadsheet to find the third.
@@ -4418,9 +4418,15 @@ async function tellRunDriverGone(env, key, b, byName) {
   let stop = String((b && b.stop) || "");
   try { const x = (await getStops(env, key)).find((y) => y.id === stopId); if (x && x.stop) stop = x.stop; } catch (e) {}
   if (!stop) stop = stopId;
+  /* THE STOP IN THE TITLE, WHAT HAPPENED IN THE TEXT (w2.226.0, Asim, 31 Dec
+     2026). On the Crossover an iPhone cut "Hannan Road by Molyneux Road (The
+     Molly Cafe): cancelled" before its last word, and he read only "Nobody
+     booked there now." with a passenger's car parked at the stop. A long stop
+     name pushes the end of a title off the screen; the text is never cut. */
+  const gone = Number(b.seats) || 0;
   const msg = left
-    ? { title: stop + ": " + seatWord(Number(b.seats) || 0) + " cancelled", body: left + " still booked." }
-    : { title: stop + ": cancelled", body: "Nobody booked there now." };
+    ? { title: stop, body: seatWord(gone) + " cancelled. " + left + " still booked." }
+    : { title: stop, body: (gone > 1 ? seatWord(gone) + " cancelled" : "Seat cancelled") + ". No pickup here." };
   try {
     await tellDriversEach(env, { name: byName || "" }, [Object.assign({ name: t.driver }, msg)], "gone", true, true);
   } catch (e) { return 0; }
@@ -4488,8 +4494,10 @@ async function tellRunDriverAdded(env, key, b, byName) {
     from = String(prev.stop || "") || String(prev.stopId || "");
     try { const all = await getStops(env, key); const x = all.find((y) => y.id === String(prev.stopId)); if (x && x.stop) from = x.stop; } catch (e) {}
   }
-  const msg = { title: stop + ": " + seatWord(told) + (moved ? ", moved from " + from : " added"),
-                body: route + ". " + total + " booked." };
+  /* The stop in the title, what happened in the text (w2.226.0), as "cancelled". */
+  const msg = { title: stop,
+                body: seatWord(told) + (moved ? " moved here from " + from : " added") + ". " +
+                      route + ": " + total + " booked." };
   try {
     /* Driver App, else email, as "Bus changed" (w2.198.0, audit of PR 303). */
     await tellDriversEach(env, { name: byName || "" }, [Object.assign({ name: who }, msg)], "added", false, true);
@@ -12128,6 +12136,8 @@ async function specialsForDriversBuses(env, list) {
     for (const rt of ["North", "South"]) {
       try { x[rt === "North" ? "northBus" : "southBus"] = (await busFor(env, x.date, rt, buses, row)).reg || ""; } catch (e) {}
     }
+    /* Handed to (w2.225.0): that driver's Driver App opens the event list. */
+    try { const h = await spRunHolders(env, x.date); x.northRun = h.North; x.southRun = h.South; } catch (e) {}
     /* Mileage keyed at Start trip, per bus (w2.221.0): Bus used fills it in. */
     x.taken = [];
     try {
@@ -12160,6 +12170,14 @@ async function specialsForDriversBuses(env, list) {
   }
   return list;
 }
+/* Who an event's runs were handed to, per route, or "" (w2.225.0). */
+async function spRunHolders(env, key) {
+  const out = { North: "", South: "" };
+  for (const rt of ["North", "South"]) {
+    try { const t = await tripState(env, key, rt); if (t && t.handed && t.handed.to) out[rt] = String(t.handed.to); } catch (e) {}
+  }
+  return out;
+}
 async function handleSpecialPeople(env, body) {
   const name = String((body && body.driver) || "").trim();
   const pin  = String((body && body.pin) || "").replace(/\D/g, "");
@@ -12179,7 +12197,13 @@ async function handleSpecialPeople(env, body) {
      home goes after midnight, and its driver needs who is going home. */
   const sp = specialList().find((x) => x && x.key === date && !specialOver(x, t - 6 * 3600000)) || null;
   if (!sp) return json({ ok: false, error: "not on the live server" });
-  const route = sameName(sp.north, row.name) ? "North" : sameName(sp.south, row.name) ? "South" : "";
+  let route = sameName(sp.north, row.name) ? "North" : sameName(sp.south, row.name) ? "South" : "";
+  /* Or the driver the run was handed to (w2.225.0, Asim 31 Dec 2026: Bro
+     Abiodun takes the Crossover's South drop-off). */
+  if (!route) {
+    const held = await spRunHolders(env, sp.key);
+    route = sameName(held.North, row.name) ? "North" : sameName(held.South, row.name) ? "South" : "";
+  }
   if (!route) return json({ ok: false, error: "not your run" });
   const all = await nightStops(env, sp);
   const dep = all.find((x) => x.route === route && x.depart) || null;
@@ -12188,7 +12212,9 @@ async function handleSpecialPeople(env, body) {
   const homes = await specialHomes(env, sp.key);
   const stops = all.filter((x) => x.route === route && !x.depart && !x.arrival).map((x) => {
     const here = rows.filter((b) => b.stopId === x.id && b.seats > 0);
+    /* Its pin and postcode (w2.225.0): a map link beside each booked stop. */
     return { id: x.id, time: x.time, stop: x.stop, where: x.where || "", temp: !!x.temp,
+             postcode: x.postcode || "", lat: x.lat == null ? null : x.lat, lng: x.lng == null ? null : x.lng,
              seats: here.reduce((n, b) => n + b.seats, 0),
              people: here.map((b) => ({ phone: String(b.phone || "").trim(), seats: b.seats, home: homes[String(b.row)] === true })) };
   });
@@ -14580,8 +14606,9 @@ async function sweepTripSplit(env) {
           const offW = off.map(nameOf).filter((x, i, a) => a.indexOf(x) === i);
           const onW = still.map(nameOf).filter((x, i, a) => a.indexOf(x) === i);
           try {
-            await tellDriversEach(env, { name: "" }, [{ name: driver, title: route + " Trip 2: " + offW.join(", ") + " cancelled",
-                                                        body: "Trip 2: " + onW.join(", ") + "." }], "split");
+            await tellDriversEach(env, { name: "" }, [{ name: driver, title: route + " Trip 2",
+                                                        body: "Cancelled: " + offW.join(", ") + "." +
+                                                              (onW.length ? " Trip 2: " + onW.join(", ") + "." : "") }], "split");
           } catch (e) {}
           n++;
         }

@@ -65,7 +65,7 @@ export default async function (root) {
   const fs = await import("node:fs");
   const page = fs.readFileSync(join(root, "index.html"), "utf8");
   const gs = fs.readFileSync(join(root, "Code.gs"), "utf8");
-  const added = async (env, who) => (await box(env, who)).filter((x) => /added|moved from/.test(x.title));
+  const added = async (env, who) => (await box(env, who)).filter((x) => /added\.|moved here from/.test(x.body || x.words || ""));
   async function night() {
     let env, db;
     await atTime("2026-12-28T13:00:00Z", async () => { ({ db, env } = await fresh()); await named(env); });
@@ -78,8 +78,7 @@ export default async function (root) {
     await atTime("2026-12-31T19:00:00Z", () => act(env, { kind: "booking", op: "add", sunday: SP, stopId: "N03", seats: 2, phone: "07700 900111" }));
     const m = await added(env, "Bro Moses");
     a.eq(m.length, 1, JSON.stringify(m));
-    a.ok(/: 1 seat added$/.test(m[0].title), m[0].title);
-    a.eq(m[0].body, "North. 2 booked.");
+    a.eq(m[0].body, "1 seat added. North: 2 booked.");
     await atTime("2026-12-31T19:05:00Z", () => act(env, { kind: "booking", op: "add", sunday: SP, stopId: "N03", seats: 2, phone: "07700 900111" }));
     await atTime("2026-12-31T19:06:00Z", () => act(env, { kind: "booking", op: "add", sunday: SP, stopId: "N03", seats: 1, phone: "07700 900111" }));
     a.eq((await added(env, "Bro Moses")).length, 1, "same or fewer seats: nothing more");
@@ -92,7 +91,7 @@ export default async function (root) {
     await atTime("2026-12-31T19:00:20Z", () => act(env, one));
     const m = await added(env, "Bro Moses");
     a.eq(m.length, 1, JSON.stringify(m));
-    a.ok(/: 2 seats added$/.test(m[0].title), m[0].title);
+    a.ok(/^2 seats added\./.test(m[0].body), m[0].body);
   });
 
   s.test("Moved to another stop on the route: said as moved, not added", async (a) => {
@@ -101,8 +100,7 @@ export default async function (root) {
     await atTime("2026-12-31T19:00:00Z", () => act(env, { kind: "booking", op: "add", sunday: SP, stopId: "N01", seats: 1, phone: "07700 900111" }));
     const m = await added(env, "Bro Moses");
     a.eq(m.length, 1, JSON.stringify(m));
-    a.ok(/: 1 seat, moved from .+$/.test(m[0].title) && !/added/.test(m[0].title), m[0].title);
-    a.eq(m[0].body, "North. 1 booked.");
+    a.ok(/^1 seat moved here from .+\. North: 1 booked\.$/.test(m[0].body), m[0].body);
   });
 
   s.test("Moved to the other route: the new route's driver told it is added", async (a) => {
@@ -111,7 +109,7 @@ export default async function (root) {
     await atTime("2026-12-31T19:00:00Z", () => act(env, { kind: "booking", op: "add", sunday: SP, stopId: "S02", seats: 1, phone: "07700 900111" }));
     const m = await added(env, "Bro Tunde");
     a.eq(m.length, 1, JSON.stringify(m));
-    a.ok(/: 1 seat added$/.test(m[0].title), m[0].title);
+    a.ok(/^1 seat added\./.test(m[0].body), m[0].body);
     a.eq((await added(env, "Bro Moses")).length, 0, "not on the road: North not told");
   });
 
@@ -120,7 +118,7 @@ export default async function (root) {
     await db.prepare("DELETE FROM push_subs WHERE driver=?").bind("Bro Moses").run();
     await atTime("2026-12-31T19:00:00Z", () => act(env, { kind: "booking", op: "add", sunday: SP, stopId: "N01", seats: 1, phone: "07700 900112" }));
     const mails = db._rows("SELECT body FROM coord_actions WHERE kind='mail'").map((r) => JSON.parse(r.body))
-      .filter((b) => /added/.test(b.title));
+      .filter((b) => /added/.test(String(b.body || b.words || b.text || "")));
     a.eq(mails.length, 1, JSON.stringify(mails));
     a.eq(mails[0].names.join(","), "Bro Moses");
   });
