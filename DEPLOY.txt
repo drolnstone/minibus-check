@@ -1,11 +1,33 @@
 MINIBUS
 =======
-  pages v1.292.0 · server w2.221.0 · sheet v1.172.0
+  pages v1.294.0 · server w2.222.0 · sheet v1.172.0
 
-YOU ARE ON   pages v1.291.0 · server w2.220.0 · sheet v1.172.0
+YOU ARE ON   pages v1.292.0 · server w2.221.0 · sheet v1.172.0
 MERGING      takes you to the line above. Nothing to run by hand.
 
-WHAT CHANGES (31 Dec 2026, audit of PRs 326-327, Asim: "Fix")
+WHAT CHANGES (31 Dec 2026, Asim: "call it special event ... everywhere")
+  1. "Special service" reads "Special event" everywhere: the Coordinator
+     App's first-screen line and page title, "New special event", the
+     messages "Choose a special event." and "That special event is not on
+     the live server.", and the guides. Saved events are untouched.
+  2. "Service ends" reads "Event ends" on the event page and in its
+     messages ("Type when the event ends, e.g. 01:00.").
+
+  ALSO (Asim: the North driver saw Sunday on the Crossover night)
+  3. Driver App first screen: an event the driver is named for takes the big
+     top card while it is his next run (today, or before the coming Sunday,
+     or any date when he drives no Sunday), until it ends: "Crossover · Tonight
+     · North / No check · Depart 20:20", "Check 20:10 · Depart 20:35" when the check is
+     ticked, "Depart Church 08:00" for a journey (Bus 1 / Bus 2). Tapping the
+     card opens what the event's button opened.
+  4. His coming Sunday moves to the button the event had ("Sun 3 Jan ·
+     South / Check 09:25 · Depart 09:45"); tapping it opens the Driving rota.
+  5. Once the event ends, the Sunday is back in the big card.
+  6. No vehicle check ticked: the event card and button read "No check ·
+     Depart 20:20" (Asim: "no inspection required").
+  Display only: Start trip, Stops and bookings and the run are not touched.
+
+WHAT CHANGED BEFORE (31 Dec 2026, audit of PRs 326-327, Asim: "Fix")
   1. Driver App Stops: an event whose bookings have not opened yet names
      its own closing time (e.g. "Bookings close Saturday 18:00."), not
      "Sunday 06:00".

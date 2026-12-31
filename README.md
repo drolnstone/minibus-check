@@ -1333,10 +1333,10 @@ counts included.
 **After.** The run ends itself. See below. Bookings for next
 Sunday open. Everything drains onto the spreadsheet.
 
-### A special service (from v1.248.0 · w2.163.0)
+### A special event (from v1.248.0 · w2.163.0)
 
 One night that runs like a Sunday on another day and time, made in the
-Coordinator App under Special service: name, date, Church time, when
+Coordinator App under Special event: name, date, Church time, when
 bookings open and close, a driver per route, and stops for that night only.
 Every Bus Stops time on a route moves by the same amount so the bus is at
 Church at the service's own time. Passengers book it beside the Sunday;
@@ -1360,7 +1360,7 @@ time at Church moves the plan (dayPlanShift); a new date drops it.
 
 The night is a Bus used, not a Sunday morning (w2.172.0, Asim, 27 Dec
 2026): no check or departure alerts, no parked mileage. A run still open
-is ended at its Service ends time (00:00 when none is set). Each driver
+is ended at its Event ends time (00:00 when none is set). Each driver
 who drove gets "Record Bus used after drop-offs" at the service's end and
 again 30 minutes later while it is not recorded (w2.194.0; words
 w2.205.0). Passengers get "Book your seat(s)" at 12:00 the day before and

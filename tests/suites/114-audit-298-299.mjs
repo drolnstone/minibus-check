@@ -47,7 +47,7 @@ export default async function (root) {
   }
   const lastOf = (db, ep) => db._one("SELECT last FROM push_subs WHERE endpoint=?", ep).last;
 
-  s.test("Crossover with Service ends blank: at 00:00 drop-off passengers are told, the rest are not", async (a) => {
+  s.test("Crossover with Event ends blank: at 00:00 drop-off passengers are told, the rest are not", async (a) => {
     let env, db;
     await atTime(NOW, async () => {
       ({ db, env } = await fresh());

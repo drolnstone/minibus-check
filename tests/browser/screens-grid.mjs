@@ -212,8 +212,9 @@ await runGrid(ROOT, { days: days.length ? days : Object.keys(DAYS), only: ACTS, 
        gives Call passenger. Not a journey, which keeps its list. */
     if (d.kind !== "sunday" && d.kind !== "journey" && sp && !offN && c.phase !== "after" &&
         String(sp.north || "").toLowerCase() === h.DRIVERS.North.toLowerCase() &&
-        await dr.pg.locator("#toSpecial:visible").count()) {
-      await dr.pg.click("#toSpecial").catch(() => {});
+        await dr.pg.locator("#spCard:visible, #toSpecial:visible:not([data-sun])").count()) {
+      /* The big top card when the event leads (v1.293.0), else its button. */
+      await dr.pg.click(await dr.pg.locator("#spCard:visible").count() ? "#spCard" : "#toSpecial").catch(() => {});
       await dr.pg.waitForTimeout(2500);
       const on = await dr.pg.evaluate(() => ({ screen: (window.st || {}).screen, list: !!document.querySelector("#spModal.is-on") }));
       const stt = await dr.text();
