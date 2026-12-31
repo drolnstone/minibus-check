@@ -24,7 +24,7 @@
    which backend served a page without opening anything.
    ========================================================================== */
 
-const SCRIPT_VERSION = "w2.219.0";
+const SCRIPT_VERSION = "w2.220.0";
 
 /* THE SHEET'S OWN VERSION, so both apps can print all three numbers on one
    line and nobody has to open the spreadsheet to find the third.
@@ -2141,6 +2141,14 @@ function cutoffWords() {
   const day = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"][BOOKING_CUTOFF_DAY];
   return day + " " + cutoffClock();
 }
+/* An event's own closing time (w2.220.0, Asim, 31 Dec 2026): the Crossover
+   read "Bookings close Sunday 06:00." in the Driver App. A Sunday keeps
+   cutoffWords(). */
+function cutoffWordsFor(key) {
+  const sp = specialFor(key);
+  if (!sp) return cutoffWords();
+  return ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"][keyParts(sp.closeDate || key).dow] + " " + sp.close;
+}
 
 /* The Sunday being DRIVEN. Today if today is Sunday, otherwise the next one.
    Not the same as the one the booking page is offering — see busCurrentSunday. */
@@ -3092,7 +3100,7 @@ async function busPayload(env, keyIn, ref, pid) {
     date: key,
     closed: bookingsClosed(key),
     rolled,
-    cutoff: specialFor(key) ? DAY_LONG[keyParts(specialFor(key).closeDate || key).dow] + " " + specialFor(key).close : cutoffWords(),
+    cutoff: cutoffWordsFor(key),
     stops: publicStops(stops.filter((s) => !s.arrival)),
     arrivals: publicStops(stops.filter((s) => s.arrival)),
     /* Routes that are off today. The page greys their stops and refuses to
@@ -3266,7 +3274,7 @@ async function tripPayload(env, ref, want, askedStop, pid, viewRoute) {
 
   /* The gate: tracking is visible only once bookings have closed. */
   if (!bookingsClosed(key)) {
-    return { ok: true, live: false, why: "open", date: key, cutoff: cutoffWords() };
+    return { ok: true, live: false, why: "open", date: key, cutoff: cutoffWordsFor(key) };
   }
 
   const rows = await liveBookings(env, key);
@@ -3585,7 +3593,7 @@ async function tripDriverPayload(env, route) {
   const d = departStopFor(all, rt);
   return {
     ok: true, date: key, route: rt, now: Date.now(),
-    closed: bookingsClosed(key), cutoff: cutoffWords(),
+    closed: bookingsClosed(key), cutoff: cutoffWordsFor(key),
     trip: state.trip, driver: state.driver, reg: state.reg,
     started: state.started || 0, ended: state.ended || 0, endAuto: !!state.endAuto, endServer: !!state.endServer,
     lastAt: state.lastAt || 0, lastStop: state.lastStop,
@@ -11977,7 +11985,10 @@ function specialsForDrivers(now) {
                    /* Its own day, in ms (w2.190.0): the Driver App's run day and list. */
                    from: specialStart(s).getTime(), end: specialEnd(s).getTime(),
                    /* A journey (w2.192.0, audit 28 Dec 2026): no Start trip, a Bus used. */
-                   kind: isJourney(s) ? "journey" : "", status: String(s.status || "") }));
+                   kind: isJourney(s) ? "journey" : "", status: String(s.status || ""),
+                   /* Its own closing time (w2.220.0): the Stops card names it. */
+                   cutoff: cutoffWordsFor(s.key), closed: bookingsClosed(s.key),
+                   closeAt: specialCloseAt(s) ? specialCloseAt(s).getTime() : 0 }));
 }
 /* Each special's bus per route (w2.192.0): the Driver App's Vehicles label
    names the earliest event's buses, not the coming Sunday's. */
@@ -16931,7 +16942,7 @@ async function coordBookings(env, me, sundayIn) {
                         home: homes ? homes[String(b.id)] : undefined,
                         phone: b.phone || "", status: b.status, received: Number(b.received) || 0,
                         note: b.note || "", coord: String(b.device || "").indexOf("coord-") === 0 });
-  const out = { ok: true, sunday: key, cutoff: cutoffWords(), closed: bookingsClosed(key),
+  const out = { ok: true, sunday: key, cutoff: cutoffWordsFor(key), closed: bookingsClosed(key),
                 mayAct: busDateAllowed(key), routes: [], cancelled: [], journey: isJourney(jyB) };
   for (const rt of routeNames(stops)) {
     let seats;
@@ -17153,7 +17164,7 @@ async function reportBookings(env) {
   }
   return { ok: true, name: "bookings", title: "Bookings for " + longDay(key),
            lead: grand ? grand + (grand === 1 ? " person" : " people") + " booked." : "Nobody booked yet.",
-           sections: sections, foot: "Bookings close " + cutoffWords() + "." };
+           sections: sections, foot: "Bookings close " + cutoffWordsFor(key) + "." };
 }
 
 async function reportSeats(env) {

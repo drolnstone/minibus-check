@@ -1969,7 +1969,7 @@ var QKEY = "fleet.queue.v1";
    whoever is debugging off after the wrong thing entirely. If these three
    ever disagree again, the highest one is the truth and the others were
    forgotten. */
-var APP_VERSION = "v1.290.0";
+var APP_VERSION = "v1.291.0";
 /* How often an open screen asks the live server again (v1.201.0, Asim
    6 Dec 2026: every app as live as it can be). */
 var POLL_LIVE_MS = 5000;
@@ -7680,7 +7680,7 @@ function tripFetch(route,cb){ rotaCountsFetch(route,cb); }
 function tripStart(route, reg, anyway){
   route=String(route||"").split("~")[0]||"North";
   if(spJourneyView()) return;
-  if(!tripClosed){ toast("Bookings close "+(tripCutoff||"06:00")+".", true); return; }
+  if(!tripClosed){ toast(tripCutoffShown() ? "Bookings close "+tripCutoffShown()+"." : "Bookings closed.", true); return; }
   if(tripMoving()){ toast("Not while the bus is moving.", true); return; }
   /* The buttons are off rather than disabled now, so they can say why. That
      puts the only real guard here: a run is recorded in a driver's name, and
@@ -9970,8 +9970,7 @@ function tripHeaderHtml(route,mayTap,onThis,queued,view){
  
            Bookings closing is the fact. When to pull out is the timetable's
            business and this says nothing about it. */
-        : '<p class="trip-note"><b>Bookings close '+esc(tripCutoff||"06:00")+'.</b> '+
-          '</p>';
+        : (tripCutoffShown() ? '<p class="trip-note"><b>Bookings close '+esc(tripCutoffShown())+'.</b></p>' : '');
     } else {
       /* Name the driver and the moment. Somebody looking for a button that is
          not theirs should be told whose it is, not left wondering whether the
@@ -10859,6 +10858,16 @@ function stopsViewSp(){
   }
   return (SPECIALS_D||[]).filter(function(x){ return x && x.date>=today && x.date<sun && !(x.end && tn>=x.end); })
     .sort(function(a,b){ return a.date<b.date ? -1 : a.date>b.date ? 1 : 0; })[0] || null;
+}
+/* WHEN BOOKINGS CLOSE, for the day Stops shows (v1.291.0, Asim, 31 Dec
+   2026). The Crossover's card read "Bookings close Sunday 06:00.": the
+   words were the Sunday's. An event names its own closing time, and once
+   its bookings have closed, nothing. "" = say nothing. */
+function tripCutoffShown(){
+  var sp=stopsViewSp();
+  if(!sp) return tripCutoff||"06:00";
+  if(sp.closed || (sp.closeAt && tripNow()>=sp.closeAt)) return "";
+  return String(sp.cutoff||"");
 }
 /* The day shown is a journey (v1.272.0, Asim, 28 Dec 2026): no Start trip. */
 function spJourneyView(){ var sp=stopsViewSp(); return sp && sp.kind==="journey" ? sp : null; }
