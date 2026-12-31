@@ -1074,6 +1074,9 @@ body.no-foot .trip-actions{padding-bottom:calc(10px + var(--safe-b))}
   min-height:58px;line-height:1.15}
 .pick-n.bad{color:var(--stop);font-weight:700}
 #toSpecial{flex-direction:column;line-height:1.15}
+#hubDuty .dw-sp{position:relative;padding-right:34px}
+#hubDuty .dw-sp::after{content:"\203A";position:absolute;right:14px;top:50%;transform:translateY(-50%);
+  font-size:28px;line-height:1;color:var(--muted)}
 #toSpecial .sp-times{display:block;font-family:inherit;font-size:15px;font-weight:600;letter-spacing:0;opacity:.85}
 .pick-call small{font-family:inherit;font-size:13px;font-weight:400;color:var(--muted);letter-spacing:0}
 .pick-moving{display:none;margin:0 0 10px;padding:11px 12px;border-radius:12px;
@@ -1969,7 +1972,7 @@ var QKEY = "fleet.queue.v1";
    whoever is debugging off after the wrong thing entirely. If these three
    ever disagree again, the highest one is the truth and the others were
    forgotten. */
-var APP_VERSION = "v1.292.0";
+var APP_VERSION = "v1.293.0";
 /* How often an open screen asks the live server again (v1.201.0, Asim
    6 Dec 2026: every app as live as it can be). */
 var POLL_LIVE_MS = 5000;
@@ -3297,7 +3300,7 @@ function paintLinks(){
   var live = tripClosed && !!rotaStops.length && !checkOwed;
   var stops=$("toStops"), rota=$("toRota"), check=$("toCheck");
   var spb=$("toSpecial"), mySp=mySpecial();
-  if(spb){ spb.style.display = mySp ? "" : "none"; if(mySp) spb.innerHTML = esc(mySp.name+" \u00B7 "+spDay(mySp.date))+spTimesHtml(mySp); }
+  if(spb){ spb.style.display = mySp ? "" : "none"; if(mySp) spb.innerHTML = esc(mySp.name+" \u00B7 "+spDay(mySp.date))+spTimesHtml(mySp); delete spb.dataset.sun; }
   if(stops) stops.className = "btn btn-wide "+(live?"btn-main":"btn-ghost");
   if(rota)  rota.className  = "btn btn-ghost btn-wide";
   var usedB=$("toUsed");
@@ -3328,6 +3331,8 @@ function paintLinks(){
     var mainOf = function(el, on){ if(el) el.className = el.className.replace(/\bbtn-(main|ghost)\b/, on ? "btn-main" : "btn-ghost"); };
     mainOf(stops, spHub === "stops"); mainOf(check, spHub === "check"); mainOf(usedB, spHub === "used"); mainOf(spb, spHub === "special");
   }
+  /* The event in the big card (v1.293.0): its button holds the Sunday. */
+  try{ if(st.screen === "hub") spSunBtn(spCardSp()); }catch(e){}
   /* The offer, or the test once it is on. Only to somebody signed in, and
      never to a phone that cannot receive one.
 
@@ -5598,7 +5603,7 @@ function rotaFetch(fromDate,weeks,cb,fresh){
       throw new Error("rota unavailable");
     }
     scriptSeen(out);
-    if(Array.isArray(out.specials)){ SPECIALS_D = out.specials; try{ localStorage.setItem("drv.specials.v1", JSON.stringify(SPECIALS_D)); }catch(e){} paintLinks(); try{ paintRotaHint(); }catch(e){} }
+    if(Array.isArray(out.specials)){ SPECIALS_D = out.specials; try{ localStorage.setItem("drv.specials.v1", JSON.stringify(SPECIALS_D)); }catch(e){} paintLinks(); try{ dutyPaint(); }catch(e){} try{ paintRotaHint(); }catch(e){} }
     var incoming=out.rows||[];
     var before=JSON.stringify(rotaRows);
 
@@ -7027,11 +7032,59 @@ function handFlush(fresh){
   });
 }
 window.addEventListener("online", function(){ handFlush(); });
+/* HIS NEXT EVENT IN THE BIG CARD (v1.293.0, Asim 31 Dec 2026: the North
+   driver opened the app on the Crossover night and saw Sunday). An event he
+   is named for leads while it is his next run: today, or before the coming
+   Sunday, or any date when he drives no Sunday; until it ends. That Sunday
+   goes to the button the event had. Display only: Start trip, Stops and
+   the run are untouched; the card opens what the event's button opened. */
+function spCardSp(){
+  var sp = mySpecial(); if(!sp) return null;
+  var t = tripNow();
+  if(sp.end && t >= sp.end) return null;
+  if(!sp.end && sp.date < rotaKey(new Date(t))) return null;
+  if(sp.date < rotaKey(rotaBaseSunday(0)) || !dutyHtml()) return sp;
+  return null;
+}
+function spCardHtml(sp){
+  var n = sameName(sp.north, st.driver), jy = sp.kind === "journey";
+  var route = jy ? (n ? "Bus 1" : "Bus 2") : (n ? "North" : "South");
+  var day = sp.date === rotaKey(new Date(tripNow())) ? "Today" : dayShort(sp.date);
+  var pre = n ? "north" : "south";
+  var dep = sp[pre+"Dep"] || (jy ? sp.church : "") || "";
+  var ck = sp.check ? (sp[pre+"Check"] || "") : "";
+  var big = dep ? (ck ? "Check "+esc(ck)+" \u00B7 " : "")+(jy ? "Depart Church " : "Depart ")+esc(dep) : esc(sp.name||"");
+  var eyebrow = (dep ? esc(sp.name||"")+" \u00B7 " : "")+esc(day)+" \u00B7 "+route;
+  return '<div class="dw dw-row dw-sp" id="spCard" role="button" tabindex="0"><p class="dw-eyebrow">'+eyebrow+'</p>'+
+         '<p class="dw-big">'+big+'</p></div>';
+}
 function dutyPaint(){
   var box = $("hubDuty");
-  if(box) box.innerHTML = (st.screen === "hub") ? (dutyHtml() || myCheckHtml()) + handHtml() : "";
+  var sp = (st.screen === "hub") ? spCardSp() : null;
+  if(box) box.innerHTML = (st.screen === "hub") ? (sp ? spCardHtml(sp) + (sp.date === rotaKey(new Date(tripNow())) ? myCheckHtml() : "") : (dutyHtml() || myCheckHtml())) + handHtml() : "";
+  var c = $("spCard");
+  if(c){ c.onclick = spGo; c.onkeydown = function(e){ if(e.key === "Enter" || e.key === " "){ e.preventDefault(); spGo(); } }; }
   var b = $("handBtn");
   if(b) b.onclick = handPick;
+  spSunBtn(sp);
+}
+/* The coming Sunday, on the button the event had, while the event leads. */
+function spSunBtn(sp){
+  var spb = $("toSpecial"); if(!spb) return;
+  var d = dutyHeld();
+  if(sp){
+    if(d && dutyHtml() && !d.off){
+      spb.style.display = ""; spb.dataset.sun = "1";
+      spb.className = "btn btn-ghost btn-wide";
+      var t = d.check ? "Check "+d.check+" \u00B7 Depart "+d.depart : d.depart ? "Depart "+d.depart : "";
+      spb.innerHTML = esc(dayShort(d.sunday)+" \u00B7 "+d.route)+(t ? '<small class="sp-times">'+esc(t)+'</small>' : "");
+    } else if(d && dutyHtml() && d.off){
+      spb.style.display = ""; spb.dataset.sun = "1"; spb.className = "btn btn-ghost btn-wide";
+      spb.innerHTML = esc(dayShort(d.sunday)+" \u00B7 "+d.route)+'<small class="sp-times">'+esc(d.route+" not running")+'</small>';
+    } else { spb.style.display = "none"; spb.dataset.sun = "1"; }
+  } else if(spb.dataset.sun){
+    delete spb.dataset.sun; paintLinks();
+  }
 }
 function dutyFetch(){
   try{ handFlush(); }catch(e){}
@@ -11900,7 +11953,7 @@ $("toCoord").addEventListener("click",function(){
 if($("alertIcon")) $("alertIcon").addEventListener("click",pushTest);
 
 $("toStops").addEventListener("click",rotaOpenStops);
-$("toSpecial").addEventListener("click",spGo);
+$("toSpecial").addEventListener("click",function(){ if(this.dataset.sun) rotaOpen(); else spGo(); });
 $("stopsWho").addEventListener("click",spOpen);
 $("toUsed").addEventListener("click",usedOpen);
 
