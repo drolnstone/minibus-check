@@ -8,7 +8,7 @@
 <meta name="apple-mobile-web-app-title" content="Coordinator App">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
-<!-- BUILD v1.293.0 · THE COORDINATOR'S APP.
+<!-- BUILD v1.294.0 · THE COORDINATOR'S APP.
 
      What the coordinator used to open the spreadsheet for, on his phone: the
      rota, rota requests, bookings, defects, each bus's dates and records (from
@@ -928,7 +928,7 @@ button,.btn,a{-webkit-tap-highlight-color:transparent}
 
 /* Bump with APP_VERSION in index.html, CACHE in sw.js and the passenger
    page's two. One number for every page in the release. */
-var PAGE_VERSION = "v1.293.0";
+var PAGE_VERSION = "v1.294.0";
 
 var CFG = window.CONFIG || {};
 var LIVE = String(CFG.liveEndpoint || "").replace(/\/+$/, "");
@@ -2533,7 +2533,7 @@ function handoverGo(key, rt, name, bus, ask){
   /* A special event's night (v1.293.0): no bus change, no Morning only. */
   if(D.night && D.night.key === key){
     openSheet({ eyebrow: rt + " run", title: "Hand " + rt + " to " + name + "?", go: "Hand over",
-                onGo: function(){ act({ kind:"sphand", route: rt, to: name, ask: ask || "" }); } });
+                onGo: function(){ act({ kind:"sphand", sunday: key, route: rt, to: name, ask: ask || "" }); } });
     return;
   }
   var keeps = same(name, ((D.runs || {})[rt] || {}).driver) && bus;
@@ -3147,9 +3147,9 @@ function paintSpecialDay(id){
     h += '<div class="row"><span class="k">Seats</span><span class="v"><span class="seats'+(bus.seats && booked > bus.seats ? ' over' : '')+'">'+booked+(bus.seats ? ' of '+bus.seats : '')+' booked</span>' +
          (br && br.home > 0 ? ' <span class="seats">\u00B7 '+br.home+(sp.kind === "journey" ? ' return' : ' drop-off')+'</span>' : '')+'</span></div>';
     /* HAND OVER (v1.293.0, Asim, 31 Dec 2026), as on a Sunday: open, or over
-       with Bus used still to record. */
-    if(run && run.started && (!run.ended || run.usedOwed))
-      h += '<div class="row"><span class="k">Run</span><span class="v">'+esc(run.driver || '')+' · '+(run.ended ? 'Bus used to record' : 'on the road')+'</span>' +
+       with its parked mileage still to key (v1.294.0). */
+    if(run && run.started && (!run.ended || run.parkedOwed))
+      h += '<div class="row"><span class="k">Run</span><span class="v">'+esc(run.driver || '')+' · '+(run.ended ? 'parked mileage to key' : 'on the road')+'</span>' +
            '<span class="acts"><button class="mini" type="button" data-do="sphand" data-route="'+esc(rt)+'">Hand over</button>' +
            (run.ended ? '' : '<button class="mini" type="button" data-do="endrun" data-route="'+esc(rt)+'">End it</button>') + '</span></div>';
     if(run && run.started)

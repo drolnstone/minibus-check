@@ -170,14 +170,15 @@ export default async function (root) {
     }
   });
 
-  s.test("Bus used ask: missed at 00:00 and 00:30, asked once at 00:45; not after 02:30", async (a) => {
+  s.test("Parked mileage ask: missed at 00:00 and 00:30, asked once at 00:45; not after 02:30", async (a) => {
     for (const [iso, want] of [["2027-01-01T00:45:00Z", 1], ["2027-01-01T02:31:00Z", 0]]) {
       const { env, db } = await booked();
       await atTime("2026-12-31T20:17:00Z", () => tripPost(env, "Bro Moses", "North", "x-n", SP, { event: "start" }));
+      await atTime("2026-12-31T21:30:00Z", () => tripPost(env, "Bro Moses", "North", "x-n", SP, { event: "end" }));
       await atTime(iso, () => W.wakeUsedAsk(env));
       await atTime(iso, () => W.wakeUsedAsk(env));
-      a.eq(db._one("SELECT count(*) AS n FROM settings WHERE k LIKE 'usedask:%'").n, want, iso);
-      if (want) a.eq(lastOf(db, "https://push.example/d/Bro Moses"), "usedask|" + SP + "|YS70 PWE|30", "the second ask, once");
+      a.eq(db._one("SELECT count(*) AS n FROM settings WHERE k LIKE 'parkask:%@%'").n, want, iso);
+      if (want) a.eq(lastOf(db, "https://push.example/d/Bro Moses"), "parkask|" + SP + "|YS70 PWE|end30", "the second ask, once");
     }
   });
 

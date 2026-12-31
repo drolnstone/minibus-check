@@ -47,7 +47,7 @@
    script the copy I last pasted? Both apps print it beside their own.
 
    Reported by "Is everything working?" and stamped on every reply. */
-var SCRIPT_VERSION = "v1.172.0";
+var SCRIPT_VERSION = "v1.173.0";
 
 var TOKEN = "minibusapp";                   // must match config.js
 
@@ -6326,8 +6326,22 @@ function runReportFor(props, key, special, doneProp) {
     return r.ended && done.routes.indexOf(r.route) === -1;
   });
   if (due.length) runLocLines(due);
-  /* A special service's night is a Bus used, not a Sunday: no parked line. */
-  if (special) due.forEach(function (r) { r.parked = ""; });
+  /* A planned event ends as a Sunday does (v1.173.0, Asim, 31 Dec 2026):
+     its parked line, off that day's walkaround, else the Vehicle Log's
+     Parked mileage for the bus and day. */
+  if (special) {
+    var vrows = null;
+    due.forEach(function (r) {
+      if (r.parked !== "Parked mileage not received.") return;
+      try {
+        vrows = vrows || vlogRows(SpreadsheetApp.getActiveSpreadsheet());
+        var reg = String(r.reg || "").trim().toUpperCase(), hit = null;
+        vrows.forEach(function (x) { if (x.what === "Parked mileage" && x.reg === reg && x.done === key && x.miles) hit = x; });
+        if (hit) r.parked = "Parked mileage " + String(Math.round(hit.miles)).replace(/\B(?=(\d{3})+(?!\d))/g, ",") + "." +
+                            (hit.fuel ? " Parked fuel " + hit.fuel + "." : "");
+      } catch (e) {}
+    });
+  }
   due.forEach(function (r) {
     /* One alert, from v1.156.0 (Asim, 29 Nov 2026): the email's own line on
        the Alerts list buzzes the phone. The separate "run report, Sent by

@@ -1,24 +1,35 @@
 MINIBUS
 =======
-  pages v1.293.0 · server w2.222.0 · sheet v1.172.0
+  pages v1.294.0 · server w2.222.0 · sheet v1.173.0
 
 YOU ARE ON   pages v1.292.0 · server w2.221.0 · sheet v1.172.0
 MERGING      takes you to the line above. Nothing to run by hand.
 
-WHAT CHANGES (31 Dec 2026, Asim: "I need to formally hand it over to him")
-  Hand over works on a special event's night as it does on a Sunday, on
-  every route:
+WHAT CHANGES (31 Dec 2026, Asim: "I need to formally hand it over to him";
+"The app must always work the same way, whether it is a special event or
+a regular Sunday")
+  HAND OVER on every event, every route, as on a Sunday:
   1. Coordinator App, the event's page: each route's run shows Hand over
-     while it is on the road, and after it ends until Bus used is
-     recorded. Pick the driver, then Hand over. No bus change and no
-     Morning only on an event.
-  2. Driver App: the driver holding the run can ask, as on a Sunday; a
-     coordinator approves it on the first screen.
-  3. After the hand over the run's record (Trip Events start row, Run
-     record) names the new driver from that time. He gets "South run
-     handed to you" with "Record Bus used after drop-offs.", and the
-     Bus used ask at the event's end (and 30 minutes later) goes to him.
-  Start trip and the live run are unchanged. Sundays unchanged.
+     while it is on the road, and after it ends until its parked mileage
+     is keyed (up to six hours after the event ends, past midnight too).
+     Pick the driver, then Hand over. No bus change, no Morning only.
+  2. Driver App: the driver holding the run can ask; a coordinator
+     approves it on the first screen.
+  3. The run's record (Trip Events start row, Run record) names the new
+     driver from then on. He gets "South run handed to you" with
+     "Record the bus parked mileage after drop-offs.".
+  PARKED MILEAGE ends every planned event, journeys included, not Bus used:
+  4. The driver holding the run gets the Sunday parked mileage card
+     (fuel, then mileage after drop-offs) on the first screen once his
+     run ends (a journey: at Back at Church), and the pop-up from the
+     event's end. "Parked mileage not received" at the end and 30
+     minutes later, Driver App else email.
+  5. With a vehicle check that day: on the Checks tab beside the
+     walkaround, as on a Sunday. With no check: on the Vehicle Log as
+     "Parked mileage" (miles taken at Start trip, miles parked, fuel).
+     The event's run report carries the parked line.
+  Bus used stays for unplanned use. Start trip and the live run are
+  unchanged. Sundays unchanged.
 
 PREVIOUSLY
 WHAT CHANGES (31 Dec 2026, audit of PRs 326-327, Asim: "Fix")

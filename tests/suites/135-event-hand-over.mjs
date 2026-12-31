@@ -55,7 +55,7 @@ export default async function (root) {
     await atTime("2027-01-09T21:05:00Z", async () => {
       const load = await coord(env, { op: "load" });
       const nr = load.night && load.night.runs && load.night.runs.South;
-      a.ok(nr && nr.ended && nr.usedOwed, "the card offers Hand over: " + JSON.stringify(nr));
+      a.ok(nr && nr.ended && nr.parkedOwed, "the card offers Hand over: " + JSON.stringify(nr));
       const self = await act(env, { kind: "sphand", route: "South", to: "Bro Asim" });
       a.ok(!self.ok, "not to the man who has it");
       const r = await act(env, { kind: "sphand", route: "South", to: "Bro Abiodun" });
@@ -65,12 +65,24 @@ export default async function (root) {
       const st = db._rows("SELECT fix_note FROM trip_events WHERE trip='tSouth' AND event='start'")[0];
       a.ok(/handed to Bro Abiodun/.test(st.fix_note), "Trip Events start row says so: " + st.fix_note);
       const w = await W.handedWords(env, SP, "South", "Bro Abiodun", []);
-      a.eq(w && w.body, W.USED_ASK_TITLE + ".", "his push names Bus used, not parked mileage");
+      a.eq(w && w.body, "Record the bus parked mileage after drop-offs.", "his push names parked mileage");
     });
     await atTime("2027-01-10T01:00:30Z", async () => {
       await W.wakeUsedAsk(env);
-      const row = db._rows("SELECT v FROM settings WHERE k LIKE 'usedask:" + SP + "|%'")[0];
-      a.ok(row && /Bro Abiodun/.test(row.v), "the Bus used ask is his: " + (row && row.v));
+      const row = db._rows("SELECT v FROM settings WHERE k LIKE 'parkask:ev-" + SP + "-%@end'")[0];
+      a.ok(row && /Bro Abiodun/.test(row.v), "the parked mileage ask is his: " + (row && row.v));
+      const open = (await W.parkedOpen(env)).filter((o) => o.day === SP);
+      a.eq(open.length, 1, "one bus open: " + JSON.stringify(open));
+      a.eq(open[0].driver, "Bro Abiodun");
+      a.eq(open[0].checkId, "ev-" + SP + "-NH56FWP");
+      const r = await W.handleParked(env, { reg: "NH56 FWP", checkId: open[0].checkId, driver: "Bro Abiodun", miles: 50123, fuel: "1/2 tank" }, "key");
+      a.ok(r.ok && !r.again, JSON.stringify(r));
+      const v = db._rows("SELECT body FROM coord_actions WHERE kind='vlog'")[0];
+      a.ok(v && /"what":"Parked mileage"/.test(v.body) && /50123/.test(v.body), "on the Vehicle Log as Parked mileage: " + (v && v.body));
+      const after = (await W.parkedOpen(env)).filter((o) => o.day === SP)[0];
+      a.ok(after && after.parked && after.parked.miles === 50123, "keyed");
+      const no = await W.handleParked(env, { reg: "NH56 FWP", checkId: open[0].checkId, driver: "Bro Asim", miles: 50124, fuel: "1/2 tank" }, "key");
+      a.ok(!no.ok, "not his any more: " + JSON.stringify(no));
     });
   });
 
@@ -92,6 +104,26 @@ export default async function (root) {
       a.ok(ok.ok, JSON.stringify(ok));
       a.eq((await W.tripState(env, SP, "South")).driver, "Bro Abiodun");
       a.ok(/asked by Bro Asim/.test(ok.action.words), ok.action.words);
+    });
+  });
+
+  s.test("after the event's end, past midnight: still handed over until parked mileage is in, or six hours", async (a) => {
+    let env;
+    await atTime("2027-01-09T13:00:00Z", async () => { ({ env } = await fresh()); });
+    await atTime("2027-01-09T20:20:00Z", () => run(env, "start", "2027-01-09T20:20:00Z"));
+    await atTime("2027-01-09T21:01:00Z", () => run(env, "end", "2027-01-09T21:01:00Z"));
+    await atTime("2027-01-10T01:20:00Z", async () => {
+      const load = await coord(env, { op: "load" });
+      const nr = load.night && load.night.key === SP && load.night.runs.South;
+      a.ok(nr && nr.parkedOwed, "the row stays: " + JSON.stringify(load.night));
+      a.ok(await W.handableRun(env, SP, "Bro Asim", await W.getStops(env)), "the driver may still ask");
+      const r = await act(env, { kind: "sphand", sunday: SP, route: "South", to: "Bro Abiodun" });
+      a.ok(r.ok, JSON.stringify(r));
+      a.eq((await W.tripState(env, SP, "South")).driver, "Bro Abiodun");
+    });
+    await atTime("2027-01-10T07:01:00Z", async () => {
+      const r = await act(env, { kind: "sphand", sunday: SP, route: "South", to: "Bro Moses" });
+      a.ok(!r.ok, "six hours after the end: closed, " + JSON.stringify(r));
     });
   });
 

@@ -74,7 +74,7 @@ export default async function (root) {
     });
   });
 
-  s.test("3: Record Bus used at Back at Church to Bus 1's driver; Bus 2's only when somebody is on it", async (a) => {
+  s.test("3: parked mileage asked at Back at Church of Bus 1's driver; Bus 2's only when somebody is on it (w2.222.0)", async (a) => {
     let env, db;
     await atTime(NOW, async () => { ({ env, db } = await fresh()); await journey(env); await bk(env, "d1", "07700 900201", 3); });
     await db.prepare("INSERT INTO push_subs (endpoint, role, driver, route, made) VALUES ('https://push.example/moses', 'driver', 'Bro Moses', 'North', 1)").run();
@@ -83,7 +83,7 @@ export default async function (root) {
     await atTime("2027-01-08T21:59:00Z", async () => { await W.loadSpecials(env); await W.wakeUsedAsk(env); });
     a.eq(lastOf("https://push.example/moses"), "", "nothing before Back at Church");
     await atTime("2027-01-08T22:00:30Z", async () => { await W.loadSpecials(env); await W.wakeUsedAsk(env); });
-    a.eq(lastOf("https://push.example/moses"), "usedask|" + JD + "|YS70 PWE", "Bus 1's driver asked");
+    a.eq(lastOf("https://push.example/moses"), "parkask|" + JD + "|YS70 PWE|end", "Bus 1's driver asked");
     a.eq(lastOf("https://push.example/tunde"), "", "nobody on Bus 2: not asked");
     await db.prepare("UPDATE push_subs SET last=''").run();
     await atTime("2027-01-08T22:05:00Z", async () => { await W.loadSpecials(env); await W.wakeUsedAsk(env); });

@@ -2744,7 +2744,7 @@ async function handedWords(env, key, route, driver, all) {
   if (!t || !t.started || !t.handed || !sameName(t.driver, driver)) return null;
   const title = route + " run handed to you";
   if (t.ended && specialList().some((x) => x && x.key === key)) {
-    return { ok: true, tag: "handed", url: "./", title, body: USED_ASK_TITLE + "." };
+    return { ok: true, tag: "handed", url: "./", title, body: "Record the bus parked mileage after drop-offs." };
   }
   if (t.ended) {
     return { ok: true, tag: "handed", url: "./", title,
@@ -3813,14 +3813,14 @@ async function handAskOn(env, trip) {
 async function handableRun(env, key, who, all) {
   /* Or a special event's night while it runs (w2.222.0, Asim 31 Dec 2026:
      "The app must always work the same way"), over until Bus used is in. */
-  const sp = specialRunning();
-  const night = !!(who && sp && sp.key === key);
+  const night = !!(who && evHandSp(key));
   if (!who || (!night && (key !== londonKey(new Date()) || londonParts(new Date()).dow !== 0))) return null;
   for (const rt of routeNames(pickupsAndArrivals(all))) {
     const t = await tripState(env, key, rt);
     if (!t || !t.trip || !t.started || !sameName(t.driver, who)) continue;
     if (t.ended && night) {
-      if (await usedSavedFor(env, key, t.reg)) continue;
+      const o = (await parkedOpenEvents(env, Date.now())).filter((x) => x.day === key && x.reg === String(t.reg0 || t.reg || "").toUpperCase())[0];
+      if (!o || o.parked) continue;
     } else if (t.ended) {
       const o = (await parkedOpen(env)).filter((x) => x.reg === String(t.reg0 || t.reg || "").toUpperCase())[0];
       if (!o || o.parked) continue;
@@ -3834,16 +3834,18 @@ async function handleHandAsk(env, body) {
   const who = String((body && body.driver) || "").trim();
   const sure = await driverSureOf(env, who, body && body.key, false);
   if (!sure) return { ok: false, error: "pin" };
-  const key = runDay();
+  let key = runDay();
   const all = await getStops(env);
-  const run = await handableRun(env, key, who, all);
+  let run = await handableRun(env, key, who, all);
+  /* An event's run after its end, past midnight (w2.222.0). */
+  for (const k of evHandKeys()) { if (run) break; key = k; run = await handableRun(env, k, who, all); }
   if (!run || run.route !== String((body && body.route) || "")) return { ok: false, error: "Nothing to hand over." };
   const d = await env.DB.prepare("SELECT name FROM drivers WHERE active=1 AND lower(name)=lower(?)")
     .bind(String((body && body.to) || "").trim()).first();
   if (!d) return { ok: false, error: "Pick a driver from the list." };
   const to = String(d.name);
-  const spN = specialRunning();
-  const cur = spN && spN.key === key ? { north: spN.north || "", south: spN.south || "" } : await currentRota(env, key);
+  const spN = evHandSp(key);
+  const cur = spN ? { north: spN.north || "", south: spN.south || "" } : await currentRota(env, key);
   if (!cur) return { ok: false, error: "Nothing to hand over." };
   const set = { [run.route === "South" ? "southCover" : "northCover"]: to };
   const plan = await handoverPlan(env, { name: who }, key, cur, { handover: run.route }, set);
@@ -6417,6 +6419,104 @@ async function runsByBus(env, day) {
    newest walkaround was made on an earlier Sunday this past week, while it
    is still the newest. */
 async function parkedOpen(env, now, wide) {
+  const out = await parkedOpenSunday(env, now, wide);
+  /* EVERY PLANNED EVENT ENDS AS A SUNDAY DOES (w2.222.0, Asim, 31 Dec 2026):
+     parked mileage and fuel, not Bus used. */
+  try {
+    for (const e of await parkedOpenEvents(env, Number(now) || Date.now())) {
+      if (!out.some((o) => o.checkId === e.checkId || (o.reg === e.reg && o.day === e.day))) out.push(e);
+    }
+  } catch (e) {}
+  return out;
+}
+
+/* A PLANNED EVENT'S BUSES (w2.222.0, Asim, 31 Dec 2026: "the app must always
+   work the same way, whether it is a special event or a regular Sunday").
+   Each bus whose run that night has ended (a journey: once it is back at
+   Church), from then until six hours after the event ends, for the driver
+   holding the run. Kept against that day's walkaround of the bus, as on a
+   Sunday; an event with no walkaround against its own mark "ev-<day>-<reg>",
+   measured from the mileage keyed at Start trip, and filed on the Vehicle
+   Log as Parked mileage. Not once Bus used for that bus and day is in. */
+const EV_PARK_KEEP_MS = 6 * 3600000;
+/* An event whose run may still be handed over (w2.222.0): from its start
+   until six hours after its end, as a Sunday's runs stay handable until its
+   parked mileage is in. Not a journey (no run). */
+function evHandSp(key, at) {
+  const t = at || Date.now();
+  return specialList().find((sp) => sp && sp.key && (!key || sp.key === key) && !isJourney(sp) &&
+    t >= specialStart(sp).getTime() && specialEnd(sp) && t < specialEnd(sp).getTime() + EV_PARK_KEEP_MS) || null;
+}
+function evHandKeys(at) {
+  const t = at || Date.now();
+  return specialList().filter((sp) => sp && sp.key && evHandSp(sp.key, t)).map((sp) => sp.key);
+}
+const evParkId = (key, reg) => "ev-" + key + "-" + String(reg || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
+async function eventLegs(env, sp, at) {
+  const legs = [];
+  const end = specialEnd(sp);
+  if (isJourney(sp)) {
+    if (!end || at < end.getTime()) return legs;
+    const stops = pickupsAndArrivals(await nightStops(env, sp, { noPlan: true }));
+    let buses = [], row = null;
+    try { buses = await getBuses(env); row = await getRotaRow(env, sp.key); } catch (e) {}
+    for (const rt of ["North", "South"]) {
+      if (routeCancelled({ status: sp.status || "" }, rt)) continue;
+      const who = String((rt === "North" ? sp.north : sp.south) || "").trim();
+      if (!who) continue;
+      if (rt === "South" && !(await routeBooked(env, sp.key, rt, stops))) continue;
+      let reg = "";
+      try { reg = (await busFor(env, sp.key, rt, buses, row)).reg || ""; } catch (e) {}
+      if (reg) legs.push({ route: rt, driver: who, reg: String(reg).trim().toUpperCase(), ended: end.getTime() });
+    }
+    return legs;
+  }
+  for (const rt of ["North", "South"]) {
+    let t = null;
+    try { t = await tripState(env, sp.key, rt, "latest"); } catch (e) { continue; }
+    if (!t || !t.trip || !t.started || !t.ended || !t.driver) continue;
+    const reg = String(t.reg0 || t.reg || "").trim().toUpperCase();
+    if (reg) legs.push({ route: rt, driver: String(t.driver), reg, ended: Number(t.ended) || 0 });
+  }
+  return legs;
+}
+async function parkedOpenEvents(env, at) {
+  const out = [];
+  const list = specialList().filter((sp) => {
+    if (!sp || !sp.key || String(sp.status || "") === "Cancelled/declined") return false;
+    const end = specialEnd(sp), st = specialStart(sp);
+    if (!end || at >= end.getTime() + EV_PARK_KEEP_MS) return false;
+    return !(st && at < st.getTime());
+  });
+  if (!list.length) return out;
+  await ensureChecksIn(env);
+  await ensureParked(env);
+  for (const sp of list) {
+    for (const leg of await eventLegs(env, sp, at)) {
+      if (await usedSavedFor(env, sp.key, leg.reg)) continue;
+      /* That day's walkaround of the bus, still its newest. */
+      const c = await env.DB.prepare(
+        "SELECT check_id, received, body FROM checks_in WHERE upper(reg)=? ORDER BY received DESC, id DESC LIMIT 1").bind(leg.reg).first();
+      let checkId = "", miles = 0;
+      if (c && londonKey(new Date(Number(c.received))) === sp.key) {
+        checkId = String(c.check_id);
+        try { miles = Math.round(Number(JSON.parse(c.body).miles)) || 0; } catch (e) {}
+      } else {
+        checkId = evParkId(sp.key, leg.reg);
+        try { const held = (await cacheGet(env, "sptaken|" + sp.key)) || {}; miles = Math.round(Number((held[leg.reg] || {}).miles)) || 0; } catch (e) {}
+      }
+      const p = await env.DB.prepare(
+        "SELECT miles, fuel, driver, made, src FROM parked WHERE check_id=?").bind(checkId).first();
+      out.push({ reg: leg.reg, checkId, day: sp.key, miles, ended: leg.ended, driver: leg.driver,
+                 event: String(sp.name || ""), end: specialEnd(sp).getTime(),
+                 parked: p ? { miles: Number(p.miles), fuel: String(p.fuel || ""), driver: String(p.driver || ""), at: Number(p.made),
+                               src: String(p.src || "") } : null });
+    }
+  }
+  return out;
+}
+
+async function parkedOpenSunday(env, now, wide) {
   const at = Number(now) || Date.now();
   const today = new Date(at);
   /* Sundays only (w2.172.0, Asim, 27 Dec 2026: a special service's night
@@ -6537,6 +6637,20 @@ async function handleParked(env, p, sure) {
     .bind(checkId, reg, miles, fuel, who, made, now, sure === "key" ? 1 : 0).run();
   const is = await kept();
   if (is && (Number(is.made) !== made || Number(is.miles) !== miles)) return { ok: true, again: true, parked: said(is) };
+  /* An event with no walkaround (w2.222.0): no Checks row to hold it, so the
+     Vehicle Log has it, as Parked mileage. One row for each reading keyed. */
+  if (checkId.indexOf("ev-") === 0) {
+    try {
+      const id = "evpark-" + checkId + "-" + made;
+      const body = { logId: "L-" + id, reg: open.reg, what: "Parked mileage", status: "Done", moves: false,
+                     done: open.day, bookedFor: "", was: "", early: null, next: "", how: "", given: "", miles: miles, garage: "",
+                     cost: null, defects: [], defectNames: [], notes: String(open.event || ""), fuel: fuel,
+                     boughtBy: "", paidBy: "", litres: null, drove: who, taken: open.miles || null, source: "Driver App" };
+      await env.DB.prepare("INSERT OR IGNORE INTO coord_actions (id, kind, sunday, body, by_name, made, words) VALUES (?,?,?,?,?,?,?)")
+        .bind(id, "vlog", "", JSON.stringify(body), who, now,
+              open.reg + ": parked " + milesSaid(miles) + (fuel ? ", fuel " + fuel : "") + ", " + String(open.event || "") + " " + shortDay(open.day) + ".").run();
+    } catch (e) {}
+  }
   return { ok: true, parked: { reg, checkId, miles, fuel, driver: who, at: made, got: now } };
 }
 
@@ -6714,86 +6828,50 @@ const USED_ASK_TITLE = "Record Bus used after drop-offs";
 const USED_ASK_AGAIN_MS = 30 * 60000;
 const USED_ASK_FIRST_LATE_MS = 20 * 60000, USED_ASK_AGAIN_LATE_MS = 2 * 3600000;
 async function wakeUsedAsk(env) {
+  /* Parked mileage instead (w2.222.0, Asim, 31 Dec 2026): a planned event
+     ends as a Sunday does. Bus used stays for unplanned use. */
+  return await wakeEventParkAsk(env);
+}
+/* "Parked mileage not received", as on a Sunday, at the event's end and 30
+   minutes later, to the driver holding the run, while it is still to key.
+   Late, not lost: the first up to 20 minutes late, the second two hours. */
+async function wakeEventParkAsk(env) {
   const now = Date.now();
-  let n = 0;
-  for (const sp of specialList()) {
-    if (!sp || !sp.key) continue;
-    const e = specialEnd(sp);
-    if (!e) continue;
-    /* Late, not lost (w2.198.0, resilience pass on PR 303): the first ask up
-       to 20 minutes late, the second up to two hours, while still unsaved. */
-    for (const [lag, mark, late] of [[0, "", USED_ASK_FIRST_LATE_MS], [USED_ASK_AGAIN_MS, "@30", USED_ASK_AGAIN_LATE_MS]]) {
-      const at = e.getTime() + lag;
+  let open = [];
+  try { open = (await parkedOpenEvents(env, now)).filter((o) => !o.parked && o.driver); } catch (e) { return 0; }
+  const due = {};
+  for (const o of open) {
+    for (const [lag, slot, late] of [[0, "end", USED_ASK_FIRST_LATE_MS], [USED_ASK_AGAIN_MS, "end30", USED_ASK_AGAIN_LATE_MS]]) {
+      const at = Number(o.end) + lag;
       if (now < at || now - at >= late) continue;
-      n += await usedAskOne(env, sp, now, mark);
-    }
-  }
-  return n;
-}
-/* Bus used for that bus on that day is on the Vehicle Log (w2.222.0). */
-async function usedSavedFor(env, key, reg0) {
-  const reg = String(reg0 || "").trim().toUpperCase();
-  if (!reg) return false;
-  let log = {};
-  try { log = (await coordVehiclesView(env)).log || {}; } catch (e) { return false; }
-  return Object.keys(log).some((r) => String(r).trim().toUpperCase() === reg &&
-    (log[r] || []).some((x) => x.what === "Bus used" && !x.correctedBy && x.status !== "Withdrawn" && x.done === key));
-}
-async function usedAskOne(env, sp, now, mark) {
-  mark = mark || "";
-  const stops = pickupsAndArrivals(await nightStops(env, sp));
-  let log = {};
-  try { log = (await coordVehiclesView(env)).log || {}; } catch (e) { log = {}; }
-  const usedOn = (reg) => Object.keys(log).some((r) => String(r).trim().toUpperCase() === reg &&
-    (log[r] || []).some((x) => x.what === "Bus used" && !x.correctedBy && x.status !== "Withdrawn" && x.done === sp.key));
-  /* Who drove what: the run's own record; a journey has none (w2.192.0),
-     so its named Bus 1 driver, and Bus 2's when somebody is on it. */
-  const legs = [];
-  if (isJourney(sp)) {
-    if (String(sp.status || "") === "Cancelled/declined") return 0;
-    let buses = [], row = null;
-    try { buses = await getBuses(env); row = await getRotaRow(env, sp.key); } catch (e) {}
-    for (const rt of ["North", "South"]) {
-      if (routeCancelled({ status: sp.status || "" }, rt)) continue;
-      const who = String((rt === "North" ? sp.north : sp.south) || "").trim();
-      if (!who) continue;
-      if (rt === "South" && !(await routeBooked(env, sp.key, rt, stops))) continue;
-      let reg = "";
-      try { reg = (await busFor(env, sp.key, rt, buses, row)).reg || ""; } catch (e) {}
-      legs.push({ driver: who, reg });
-    }
-  } else {
-    for (const route of routeNames(stops)) {
-      let t = null;
-      try { t = await tripState(env, sp.key, route, "latest"); } catch (e) { continue; }
-      if (!t || !t.started || !t.driver) continue;
-      legs.push({ driver: t.driver, reg: t.reg });
+      const once = await env.DB.prepare("INSERT OR IGNORE INTO settings (k, v) VALUES (?, ?)")
+        .bind("parkask:" + o.checkId + "@" + slot, JSON.stringify({ at: now, driver: o.driver })).run();
+      if (once && once.meta && typeof once.meta.changes === "number" && once.meta.changes === 0) continue;
+      await env.DB.prepare("INSERT OR IGNORE INTO settings (k, v) VALUES (?, ?)")
+        .bind("parkask:" + o.checkId, JSON.stringify({ at: now, driver: o.driver })).run();
+      const who = String(o.driver).trim().toLowerCase();
+      const d = (due[who] = due[who] || { driver: o.driver, regs: [], day: o.day, slot, event: o.event });
+      if (d.regs.indexOf(o.reg) === -1) d.regs.push(o.reg);
     }
   }
   let n = 0;
-  for (const leg of legs) {
-    const reg = String(leg.reg || "").trim().toUpperCase();
-    if (!reg || usedOn(reg)) continue;
-    const once = await env.DB.prepare("INSERT OR IGNORE INTO settings (k, v) VALUES (?, ?)")
-      .bind("usedask:" + sp.key + "|" + reg + mark, JSON.stringify({ at: now, driver: leg.driver })).run();
-    if (once && once.meta && typeof once.meta.changes === "number" && once.meta.changes === 0) continue;
-    const subs = await driverWakeSubs(env, leg.driver);
+  for (const who of Object.keys(due)) {
+    const d = due[who], buses = andList(d.regs);
+    const subs = await driverWakeSubs(env, d.driver);
     let r = 0;
-    try { r = await wake(env, subs, "usedask|" + sp.key + "|" + reg + (mark ? "|30" : "")); } catch (e) { r = 0; }
+    try { r = await wake(env, subs, "parkask|" + d.day + "|" + buses + "|" + d.slot); } catch (e) { r = 0; }
     n += r;
-    /* No Driver App alerts: an email, as other driver alerts (w2.177.0,
-       audit of PRs 278-281, Asim: yes). */
     let mailed = false;
     if (!r) {
       try {
-        const msg = coordAlertOf({ id: "usedask-" + sp.key + "-" + reg.replace(/[^A-Z0-9]/g, "") + (mark ? "-30" : ""), kind: "change",
-                                   title: USED_ASK_TITLE, body: reg + ", " + String(sp.name || "") + " " + shortDay(sp.key) + "." });
-        if (msg) { await contactMail(env, { name: "Minibus" }, msg, [leg.driver]); mailed = true; }
+        const msg = coordAlertOf({ id: "evpark-" + d.day + "-" + d.regs.join("-").replace(/[^A-Z0-9-]/g, "") + "-" + d.slot, kind: "change",
+                                   title: "Parked mileage not received", body: buses + ", " + d.event + " " + shortDay(d.day) + "." });
+        if (msg) { await contactMail(env, { name: "Minibus" }, msg, [d.driver]); mailed = true; }
       } catch (e) {}
     }
-    await trail(env, { once: "d|usedask|" + sp.key + "|" + reg + mark, title: reg + ": " + USED_ASK_TITLE,
-                       body: String(sp.name || "") + ", " + shortDay(sp.key) + ". To " + leg.driver + ": " + (mailed ? "by email" : trailPhones(r)) + ".",
-                       not: [leg.driver] });
+    await trail(env, { once: "d|parkask|" + d.day + "|" + buses + "|" + d.slot, title: buses + ": Parked mileage not received",
+                       body: d.event + ", " + shortDay(d.day) + ". To " + d.driver + ": " + (mailed ? "by email" : trailPhones(r)) + ".",
+                       not: [d.driver] });
   }
   return n;
 }
@@ -9399,8 +9477,9 @@ async function handleDuty(env, body) {
   let hand = null;
   try {
     /* On a special event's night, that night's run (w2.222.0). */
-    const hk = runDay();
-    const run = await handableRun(env, hk, who, hk === key ? all : await getStops(env));
+    let hk = runDay();
+    let run = await handableRun(env, hk, who, hk === key ? all : await getStops(env));
+    for (const k of evHandKeys()) { if (run) break; hk = k; run = await handableRun(env, k, who, await getStops(env)); }
     if (run) hand = { route: run.route, day: hk, ask: await handAskOn(env, run.trip) };
   } catch (e) {}
   const route = routeNames(stops).find((rt) => rotaDriverFor(rotaRow, rt).toLowerCase() === me) || "";
@@ -11108,7 +11187,8 @@ async function pushWhat(env, endpoint, opts) {
     }
     if (woke === "handed") {
       try {
-        const h = await handedWords(env, key, String(sub.last || "").split("|")[2] || "", sub.driver, all);
+        const hb = String(sub.last || "").split("|");
+        const h = await handedWords(env, /^\d{4}-\d{2}-\d{2}$/.test(hb[1] || "") ? hb[1] : key, hb[2] || "", sub.driver, all);
         if (h) return h;
       } catch (e) { /* the ordinary answer, below */ }
     }
@@ -16872,8 +16952,9 @@ async function coordLoad(env, me) {
   out.handAsks = [];
   try {
     await ensureHandAsks(env);
-    const q = await env.DB.prepare("SELECT * FROM handasks WHERE status='pending' AND sunday=? ORDER BY made")
-      .bind(londonKey(new Date())).all();
+    const days = [londonKey(new Date())].concat(evHandKeys());
+    const q = await env.DB.prepare("SELECT * FROM handasks WHERE status='pending' AND sunday IN (" + days.map(() => "?").join(",") + ") ORDER BY made")
+      .bind(...days).all();
     for (const r of (q.results || [])) {
       const a = askOf(r);
       if (a.status !== "pending") continue;
@@ -16900,7 +16981,8 @@ async function coordLoad(env, me) {
   /* A special service's night (w2.172.0, audit 27 Dec 2026): its runs,
      from 12:00 on its day until 00:00, for the first screen. */
   try {
-    const sp = specialRunning();
+    /* Until six hours after its end (w2.222.0): Hand over stays. */
+    const sp = specialRunning() || evHandSp("");
     if (sp) {
       const night = pickupsAndArrivals(await nightStops(env, sp));
       const nr = {};
@@ -16910,7 +16992,8 @@ async function coordLoad(env, me) {
         nr[rt] = { trip: t.trip, driver: t.driver, reg: t.reg, started: t.started, ended: t.ended,
                    lastStop: t.lastStop, arrival: arr ? arr.time : "",
                    /* Over with Bus used still to record: Hand over stays (w2.222.0). */
-                   usedOwed: !!(t.started && t.ended && !isJourney(sp) && !(await usedSavedFor(env, sp.key, t.reg))) };
+                   parkedOwed: !!(t.started && t.ended && !isJourney(sp) && (await parkedOpenEvents(env, Date.now()))
+                     .some((o) => o.day === sp.key && o.reg === String(t.reg0 || t.reg || "").toUpperCase() && !o.parked)) };
       }
       out.night = { key: sp.key, name: String(sp.name || ""), runs: nr };
     }
@@ -17457,7 +17540,7 @@ async function currentRota(env, key) {
    The run's record, its Trip Events start row and the Bus used ask follow
    the new driver from then on. Nothing goes to the sheet's rota. */
 async function actSpHand(env, me, act) {
-  const sp = specialRunning();
+  const sp = evHandSp(String(act.sunday || "")) || specialRunning();
   if (!sp) return { ok: false, error: "No event is running." };
   const route = String(act.route || "").trim();
   const d = await env.DB.prepare("SELECT name FROM drivers WHERE active=1 AND lower(name)=lower(?)")
@@ -17892,8 +17975,8 @@ async function handoverPlan(env, me, key, cur, act, set) {
   /* A SPECIAL EVENT'S NIGHT (w2.222.0, Asim, 31 Dec 2026: "I need to formally
      hand it over to him", the Crossover's drop-off driven by another): its
      run, while it is running, handed over as a Sunday's is. No bus change. */
-  const sp = specialRunning();
-  const night = !!(sp && sp.key === key);
+  const sp = evHandSp(key);
+  const night = !!sp;
   if (!night && (key !== runSunday() || key !== londonKey(new Date()) || londonParts(new Date()).dow !== 0)) {
     return { error: "Only today's run can be handed over." };
   }
@@ -17912,7 +17995,8 @@ async function handoverPlan(env, me, key, cur, act, set) {
   if (bus && t.ended) return { error: "The " + route + " run is over." };
   if (t.ended && night) {
     /* Over, until Bus used is on the Vehicle Log: that is who is asked for it. */
-    if (await usedSavedFor(env, key, t.reg)) return { error: "The " + route + " run is over and Bus used is in." };
+    const open = (await parkedOpenEvents(env, Date.now())).filter((o) => o.day === key && o.reg === String(t.reg0 || t.reg || "").toUpperCase())[0];
+    if (!open || open.parked) return { error: "The " + route + " run is over and its parked mileage is in." };
   } else if (t.ended) {
     const open = (await parkedOpen(env)).filter((o) => o.reg === String(t.reg0 || t.reg || "").toUpperCase())[0];
     if (!open || open.parked) return { error: "The " + route + " run is over and its parked mileage is in." };
@@ -17923,7 +18007,7 @@ async function handoverPlan(env, me, key, cur, act, set) {
              : String((ot === "South" ? (cur.southCover || cur.south) : (cur.northCover || cur.north)) || "");
   let otherDone = false;
   if (oDrv && sameName(oDrv, to) && !sameName(from, to)) {
-    if (!(o && o.started && o.ended)) return { error: to + " is driving " + ot + " this morning." };
+    if (!(o && o.started && o.ended)) return { error: to + " is driving " + ot + (night ? "." : " this morning.") };
     otherDone = true;
   }
   await ensureHandovers(env);
@@ -18687,7 +18771,7 @@ async function actSpecial(env, me, act) {
     const ends = act.ends === undefined ? String(had.ends || "") : hhmm(act.ends);
     if (!same || ends === String(had.ends || "")) return { ok: false, error: had.name + " has departed." };
     if (act.ends && !ends) return { ok: false, error: "Type when the service ends, e.g. 01:00." };
-    if (ends && hhmmMin(ends) === hhmmMin(had.church)) return { ok: false, error: "The service must end after the time at Church." };
+    if (ends && hhmmMin(ends) === hhmmMin(had.church)) return { ok: false, error: "The event must end after the time at Church." };
     had.ends = ends;
     had.by = me.name;
     had.at = t;
@@ -18762,7 +18846,7 @@ async function actSpecial(env, me, act) {
     /* Service ends (w2.190.0): optional; at or before the Church time = next day. */
     const ends = act.ends === undefined ? String((had && had.ends) || "") : hhmm(act.ends);
     if (act.ends && !ends) return { ok: false, error: "Type when the service ends, e.g. 01:00." };
-    if (ends && hhmmMin(ends) === hhmmMin(church)) return { ok: false, error: "The service must end after the time at Church." };
+    if (ends && hhmmMin(ends) === hhmmMin(church)) return { ok: false, error: "The event must end after the time at Church." };
     /* A hired Bus 3 for a journey (w2.191.0): its seats, 0 for none. */
     let bus3 = act.bus3 === undefined ? Number((had && had.bus3) || 0) : Number(act.bus3) || 0;
     if (!kind) bus3 = 0;
