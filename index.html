@@ -1969,7 +1969,7 @@ var QKEY = "fleet.queue.v1";
    whoever is debugging off after the wrong thing entirely. If these three
    ever disagree again, the highest one is the truth and the others were
    forgotten. */
-var APP_VERSION = "v1.291.0";
+var APP_VERSION = "v1.292.0";
 /* How often an open screen asks the live server again (v1.201.0, Asim
    6 Dec 2026: every app as live as it can be). */
 var POLL_LIVE_MS = 5000;
@@ -7364,6 +7364,16 @@ function usedOpen(){
      usedDayList().some(function(x){ return x.key===tk.day; })){
     USED.reg = tk.reg; USED.day = tk.day; USED.taken = String(tk.miles);
   }
+  /* Or the server's copy, from any phone he started on (v1.292.0, Asim,
+     31 Dec 2026: "let the server hold it"). */
+  if(!USED.taken){
+    (SPECIALS_D||[]).some(function(sp){
+      var t=(sp && sp.taken || []).filter(function(y){ return y && y.miles && sameName(y.driver||"", st.driver||""); })[0];
+      if(!t || spUsedSaved(sp.date) || !usedDayList().some(function(x){ return x.key===sp.date; })) return false;
+      USED.reg = t.reg; USED.day = sp.date; USED.taken = String(t.miles);
+      return true;
+    });
+  }
   /* A journey (v1.272.0): its day and his bus. */
   var jd=spJourneyDue();
   if(jd && !USED.taken && usedDayList().some(function(x){ return x.key===jd.date; })){
@@ -7680,7 +7690,16 @@ function tripFetch(route,cb){ rotaCountsFetch(route,cb); }
 function tripStart(route, reg, anyway){
   route=String(route||"").split("~")[0]||"North";
   if(spJourneyView()) return;
-  if(!tripClosed){ toast(tripCutoffShown() ? "Bookings close "+tripCutoffShown()+"." : "Bookings closed.", true); return; }
+  /* Refused for the real reason (v1.292.0, audit PRs 326-327, Asim 31 Dec 2026): an event
+     whose bookings closed a day early is not the run day until its own
+     start, so "Bookings closed." was no reason. */
+  if(!tripClosed){
+    var cw=tripCutoffShown(), spv=stopsViewSp();
+    if(cw) toast("Bookings close "+cw+".", true);
+    else if(spv && spv.from && tripNow()<spv.from) toast("Start trip from "+tripClock(spv.from)+".", true);
+    else toast("Not yet.", true);
+    return;
+  }
   if(tripMoving()){ toast("Not while the bus is moving.", true); return; }
   /* The buttons are off rather than disabled now, so they can say why. That
      puts the only real guard here: a run is recorded in a driver's name, and
@@ -7822,9 +7841,12 @@ function tripStart(route, reg, anyway){
   /* Queued from inside the callback so the row carries the fix. Everything
      below runs at once: he is not kept waiting on a satellite. */
   var startedAt = trip.started, startedReg = reg, unchecked = tripUnchecked;
+  /* The mileage keyed just now goes to the server too (v1.292.0, Asim). */
+  var startedTaken = 0;
+  if(nightNoCheck){ try{ var tk0=JSON.parse(store.get(SP_TAKEN_KEY)||"null"); if(tk0 && tk0.day===nightSp.date && sameName(tk0.reg,reg)) startedTaken=Number(tk0.miles)||0; }catch(e){} }
   tripGeoThen(function(g){
     tripQueue({ event:"start", stopId:"", at:startedAt,
-                reg: startedReg, unchecked: unchecked, geo: g });
+                reg: startedReg, unchecked: unchecked, geo: g, taken: startedTaken });
   });
   tripWatchStart();
   wakeAsk();

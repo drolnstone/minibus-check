@@ -24,7 +24,7 @@
    which backend served a page without opening anything.
    ========================================================================== */
 
-const SCRIPT_VERSION = "w2.220.0";
+const SCRIPT_VERSION = "w2.221.0";
 
 /* THE SHEET'S OWN VERSION, so both apps can print all three numbers on one
    line and nobody has to open the spreadsheet to find the third.
@@ -2145,7 +2145,9 @@ function cutoffWords() {
    read "Bookings close Sunday 06:00." in the Driver App. A Sunday keeps
    cutoffWords(). */
 function cutoffWordsFor(key) {
-  const sp = specialFor(key);
+  /* Before its bookings open too (w2.221.0, audit PRs 326-327): an event
+     listed on the Driver App's Stops ahead of opening read "Sunday 06:00". */
+  const sp = specialFor(key) || specialList().find((x) => x && x.key === key) || null;
   if (!sp) return cutoffWords();
   return ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"][keyParts(sp.closeDate || key).dow] + " " + sp.close;
 }
@@ -5036,6 +5038,19 @@ async function handleTrip(env, payload) {
       } catch (e) { /* an older database; the row itself is safely filed */ }
     }
   }
+
+  /* MILEAGE WHEN TAKEN, HELD BY THE SERVER (w2.221.0, Asim, 31 Dec 2026:
+     "let the server hold it"). Keyed at Start trip on an event with no
+     check; Bus used fills it in on any phone. settings sptaken|<day> =
+     { reg: { miles, driver, at } }. */
+  try {
+    const st0 = events.find((e) => String(e.event || "").trim().toLowerCase() === "start" && Number(e.taken) > 0);
+    if (st0 && reg && specialList().some((x) => x && x.key === key)) {
+      const held = (await cacheGet(env, "sptaken|" + key)) || {};
+      held[reg] = { miles: Math.round(Number(st0.taken)), driver: who, at: Number(st0.at) || Date.now() };
+      await cachePut(env, "sptaken|" + key, held).run();
+    }
+  } catch (e) { /* the run itself is filed; the phone keeps its own copy */ }
 
   /* WOKEN AFTER THE RECORD IS SAFE, NEVER BEFORE.
 
@@ -11987,7 +12002,9 @@ function specialsForDrivers(now) {
                    /* A journey (w2.192.0, audit 28 Dec 2026): no Start trip, a Bus used. */
                    kind: isJourney(s) ? "journey" : "", status: String(s.status || ""),
                    /* Its own closing time (w2.220.0): the Stops card names it. */
-                   cutoff: cutoffWordsFor(s.key), closed: bookingsClosed(s.key),
+                   /* Closed by its own clock, open or not yet (w2.221.0). */
+                   cutoff: cutoffWordsFor(s.key),
+                   closed: specialCloseAt(s) ? t > specialCloseAt(s).getTime() : bookingsClosed(s.key),
                    closeAt: specialCloseAt(s) ? specialCloseAt(s).getTime() : 0 }));
 }
 /* Each special's bus per route (w2.192.0): the Driver App's Vehicles label
@@ -12001,6 +12018,15 @@ async function specialsForDriversBuses(env, list) {
     for (const rt of ["North", "South"]) {
       try { x[rt === "North" ? "northBus" : "southBus"] = (await busFor(env, x.date, rt, buses, row)).reg || ""; } catch (e) {}
     }
+    /* Mileage keyed at Start trip, per bus (w2.221.0): Bus used fills it in. */
+    x.taken = [];
+    try {
+      const held = (await cacheGet(env, "sptaken|" + x.date)) || {};
+      for (const r of Object.keys(held)) {
+        const t = held[r];
+        if (t && Number(t.miles) > 0) x.taken.push({ reg: r, miles: Number(t.miles), driver: String(t.driver || "") });
+      }
+    } catch (e) {}
     /* Its driver's Depart (and Check, when ticked) on the hub button (w2.209.0). */
     try {
       const sp = specialList().find((y) => y && y.key === x.date) || null;
