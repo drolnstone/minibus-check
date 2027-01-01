@@ -24,7 +24,7 @@
    which backend served a page without opening anything.
    ========================================================================== */
 
-const SCRIPT_VERSION = "w2.229.0";
+const SCRIPT_VERSION = "w2.230.0";
 
 /* THE SHEET'S OWN VERSION, so both apps can print all three numbers on one
    line and nobody has to open the spreadsheet to find the third.
@@ -13357,15 +13357,18 @@ async function actVfix(env, me, act, id) {
     const bookedFor = booking ? (vlogDay(act.bookedFor) || orig.bookedFor) : "";
     const item = VLOG_ITEM[what] || "";
     const was = orig.was || "";
-    const given = item && !booking ? vlogDay(act.given) : "";
-    const nd = item && !booking ? rnNextDue(item, done, was, given) : { next: "", how: "" };
+    /* No permit needed stays when the entry is put right (w2.230.0, audit
+       PRs 336-338): before, a correction worked a date out again. */
+    const none = item === "permit" && !booking && !!act.none;
+    const given = item && !booking && !none ? vlogDay(act.given) : "";
+    const nd = none ? { next: "", how: NOT_NEEDED_HOW } : item && !booking ? rnNextDue(item, done, was, given) : { next: "", how: "" };
     const miles = act.miles === undefined ? (orig.miles == null ? null : orig.miles) : vlogNum(act.miles, 2000000, true);
     const cost = act.cost === undefined ? (orig.cost == null ? null : orig.cost) : vlogNum(act.cost, 1000000, false);
     if (miles === undefined) return { ok: false, error: "The mileage is not a number of miles." };
     if (cost === undefined) return { ok: false, error: "The cost is not an amount in pounds." };
     body = { logId: "C-" + id, corrects: orig.id, reg: origReg, what: what, withdraw: false, why: why,
              status: booking ? "Booked" : "Done", done: done, bookedFor: bookedFor, was: was,
-             early: was && done ? rnDays(was, done) : null, next: nd.next, how: nd.how, given: given,
+             early: was && done ? rnDays(was, done) : null, next: nd.next, how: nd.how, given: given, none: none,
              miles: miles, cost: cost,
              garage: act.garage === undefined ? orig.garage : vlogText(act.garage, 80),
              notes: act.notes === undefined ? orig.notes : vlogText(act.notes, 500),
@@ -13395,7 +13398,7 @@ async function actVfix(env, me, act, id) {
   const list = (view.log[origReg] || []).map((x) => Object.assign({}, x));
   for (const x of list) if (x.id === orig.id) x.correctedBy = body.logId;
   if (!withdraw) list.push({ id: body.logId, what: body.what, status: "Correction", done: body.done,
-                             next: body.next, recorded: Date.now() });
+                             next: body.next, how: body.how, recorded: Date.now() });
   const targets = [];
   for (const item of [VLOG_ITEM[orig.what], VLOG_ITEM[body.what]].filter((x, i, a) => x && a.indexOf(x) === i)) {
     const latest = vlogLatestIn(list, item);
@@ -13404,7 +13407,7 @@ async function actVfix(env, me, act, id) {
   }
   body.targets = targets;
   const words = origReg + ": " + orig.what + (withdraw ? " entry withdrawn" : " entry corrected") +
-                (!withdraw && body.next ? ". Next due " + rnUk(body.next) : "") + (why ? ". " + why : "") + ".";
+                (!withdraw && body.next ? ". Next due " + rnUk(body.next) : "") + (!withdraw && body.none ? ". No permit needed" : "") + (why ? ". " + why : "") + ".";
   /* Bus used put right or withdrawn is told too, from w2.126.0 (Asim, 11 Dec
      2026), with the figures as they now stand. Other entries stay quiet. */
   if (orig.what === "Bus used") {

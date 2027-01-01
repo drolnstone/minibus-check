@@ -157,6 +157,11 @@ async function world() {
           recorded: Date.now() - 86400000, correctedBy: "" },
         { id: "S-YS70PWE-service", what: "Service", status: "Estimated", done: W.rnAddMonths(DAY(-30), -12), was: "",
           next: DAY(-30), how: "estimated: a year back from the due date on the Buses tab", by: "", source: "Started from the Buses tab",
+          recorded: Date.now() - 86400000, correctedBy: "" }],
+        /* No permit needed (C77, v1.302.0). */
+        "NH56 FWP": [
+        { id: "S-NH56FWP-permit", what: "Parking permit", status: "Done", done: DAY(-5), was: "",
+          next: "", how: "No permit needed", by: "Bro Asim", source: "Coordinator's app",
           recorded: Date.now() - 86400000, correctedBy: "" }] },
       /* From v1.188.0 a job stays open from its own newest report: Tyre
          pressures here is from the walkaround a week before (C29n). */
@@ -3289,6 +3294,46 @@ if (want("C76")) {
           body.what === "Parking permit" && body.none === true && !p.errs.length,
           JSON.stringify({ on, dateHidden, preview, body: JSON.stringify(body).slice(0, 200), errs: p.errs }));
   } catch (e) { stopped("C76", e); }
+  await p.ctx.close();
+}
+
+/* C77 - the Fuel row on a bus's page opens Record something with Fuel
+   chosen; Correct it on the No permit needed entry keeps it so: the
+   tick is ticked and the correction sends none, no date (v1.302.0 ·
+   w2.230.0, audit PRs 336-338). */
+if (want("C77")) {
+  const p = await page(env);
+  try {
+    await p.signIn(PIN);
+    await p.pg.evaluate(() => { location.hash = "bus/YS70%20PWE"; });
+    await p.wait(400);
+    await p.pg.click('#busBody .due-tap[data-do="fuelbuy"]');
+    await p.wait(300);
+    const on = await p.pg.$$eval("#vlWhat button.on", (l) => l.map((b) => b.getAttribute("data-w")));
+    await p.pg.evaluate(() => { if (typeof closeSheet === "function") closeSheet(); });
+    await p.wait(200);
+    await p.pg.evaluate(() => { location.hash = "bus/YS70%20PWE"; });
+    await p.wait(400);
+    await p.pg.evaluate(() => { location.hash = "bus/NH56%20FWP"; });
+    await p.wait(400);
+    await p.pg.click('#busBody [data-do="vfix"][data-id="S-NH56FWP-permit"]');
+    await p.wait(300);
+    const ticked = await p.pg.isChecked("#vfNone");
+    const dateHidden = await p.pg.$eval("#vfGiven", (x) => x.hidden);
+    const preview = await p.text("#vfNext");
+    await p.pg.fill("#vfWhy", "Day typed wrong");
+    await p.shot("C77-correct-no-permit");
+    await p.go();
+    await p.settle();
+    await p.wait(400);
+    const acts = db._rows("SELECT body FROM coord_actions WHERE kind='vfix'");
+    const body = acts.length ? JSON.parse(acts[acts.length - 1].body) : {};
+    check("C77", "the Fuel row opens Record something with Fuel; Correct it on No permit needed keeps it, no date",
+          on.length === 1 && on[0] === "Fuel" && ticked === true && dateHidden === true &&
+          /No permit needed/.test(preview) && body.none === true && !body.next && body.how === "No permit needed" &&
+          (body.targets || []).some((t) => t.item === "permit" && t.next === "none") && !p.errs.length,
+          JSON.stringify({ on, preview, ticked, dateHidden, body: JSON.stringify(body).slice(0, 300), errs: p.errs }));
+  } catch (e) { stopped("C77", e); }
   await p.ctx.close();
 }
 
