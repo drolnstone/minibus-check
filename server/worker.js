@@ -24,7 +24,7 @@
    which backend served a page without opening anything.
    ========================================================================== */
 
-const SCRIPT_VERSION = "w2.232.0";
+const SCRIPT_VERSION = "w2.233.0";
 
 /* THE SHEET'S OWN VERSION, so both apps can print all three numbers on one
    line and nobody has to open the spreadsheet to find the third.
@@ -12405,7 +12405,9 @@ async function handleStopPeople(env, body) {
 
   const stops = pickupsAndArrivals(await getStops(env));
   const onRoute = {};
-  for (const s of stops) if (s.route === route && !s.arrival) onRoute[s.id] = true;
+  /* Both trips of a split or two-leg route (w2.233.0): Trip 2's stops sit
+     on "South~2" until Trip 1 ends, and the driver rings ahead for them too. */
+  for (const s of stops) if (baseRoute(s.route) === route && !s.arrival) onRoute[s.id] = true;
   const people = {};
   /* Drop-off on the night itself too (w2.216.0). */
   const homesNow = specialFor(key) ? await specialHomes(env, key) : {};
@@ -12417,7 +12419,11 @@ async function handleStopPeople(env, body) {
          an event's bookings carry yes or no; a Sunday's carry neither. */
       ...(specialFor(key) ? { home: homesNow[String(b.row)] === true } : {}) });
   }
-  return json({ ok: true, date: key, route: route, trip: state.trip, people: people });
+  /* The second leg's stops on a two-leg route (w2.233.0), for the Driver
+     App's Who is booked. */
+  const legOf = hasLegs(stops, route) ? legsOf(stops, route) : {};
+  const leg2 = Object.keys(legOf).filter((id) => legOf[id] === 2);
+  return json({ ok: true, date: key, route: route, trip: state.trip, people: people, leg2: leg2 });
 }
 
 /* ==========================================================================
