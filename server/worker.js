@@ -24,7 +24,7 @@
    which backend served a page without opening anything.
    ========================================================================== */
 
-const SCRIPT_VERSION = "w2.228.0";
+const SCRIPT_VERSION = "w2.229.0";
 
 /* THE SHEET'S OWN VERSION, so both apps can print all three numbers on one
    line and nobody has to open the spreadsheet to find the third.
@@ -7072,6 +7072,21 @@ function drainClaim() {
 async function handleDrain(env, body) {
   const limit = Math.min(500, Math.max(1, Number(body.limit) || 300));
   const claim = drainClaim();
+  /* ONCE (w2.229.0, 1 Jan 2027): an event's parked reading went to the sheet
+     as a Vehicle Log row the What dropdown refused, so only its first cells
+     were written and the Crossover's run report said "Parked mileage not
+     received". A sheet that writes such a row again (v1.175.0, refill) is
+     sent those readings of the last 14 days once more. */
+  if (body.refill) {
+    try {
+      if (!(await cacheGet(env, "fix_w2229_evpark"))) {
+        await ensureCoord(env);
+        await env.DB.prepare("UPDATE coord_actions SET synced=0, ok=NULL, result='' WHERE kind='vlog' AND made>? " +
+          "AND body LIKE '%\"what\":\"Parked mileage\"%'").bind(Date.now() - 14 * 86400000).run();
+        await cachePut(env, "fix_w2229_evpark", { at: Date.now() }).run();
+      }
+    } catch (e) {}
+  }
   await env.DB.batch([
     env.DB.prepare("UPDATE bookings SET synced=? WHERE id IN " +
       "(SELECT id FROM bookings WHERE synced<1 ORDER BY id LIMIT ?)").bind(claim, limit),

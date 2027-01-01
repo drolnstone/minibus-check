@@ -279,6 +279,54 @@ export default async function (root) {
     });
   });
 
+  /* AN EVENT'S PARKED MILEAGE (w2.229.0 · v1.175.0, 1 Jan 2027): the What
+     dropdown refused "Parked mileage", so NH56's Crossover reading was only
+     half written and the run report said "Parked mileage not received". */
+  s.test("an event's parked mileage: the dropdown takes it, and a half-written row is written again in its place", async (a) => {
+    await atTime(THU, async () => {
+      const L = sheet();
+      call(L, "ensureVehicleLog", ss(L));
+      const vl = ss(L).getSheetByName("Vehicle Log");
+      const hdr = vl.getRange(1, 1, 1, vl.getLastColumn()).getValues()[0];
+      const rule = vl.getRange(2, hdr.indexOf("What") + 1).getDataValidation();
+      a.has(JSON.stringify(rule), "Parked mileage", "the What dropdown still refuses Parked mileage");
+      a.has(JSON.stringify(rule), "Bus used", "the What dropdown lost the app's own list");
+      /* The row as 1 Jan left it: Recorded, Log ID and Registration only. */
+      call(L, "vlogAppend", ss(L), { id: "L-evpark-x", reg: "NH56 FWP" });
+      const body = { logId: "L-evpark-x", reg: "NH56 FWP", what: "Parked mileage", status: "Done", moves: false,
+                     done: "2026-09-30", miles: 54022, fuel: "13/16", drove: "Bro Adrian", source: "Driver App", notes: "Crossover" };
+      const out = call(L, "applyCoordAction", ss(L), A("evp", "vlog", body), {});
+      a.ok(out.done && out.ok, JSON.stringify(out));
+      const rows = objs(L, "Vehicle Log").filter((r) => r["Log ID"] === "L-evpark-x");
+      a.eq(rows.length, 1, "written as a second row");
+      a.eq(rows[0] && rows[0].What, "Parked mileage");
+      a.eq(rows[0] && rows[0].Mileage, 54022);
+      a.eq(iso(L, rows[0] && rows[0]["Date done"]), "2026-09-30");
+      /* A whole row is left alone. */
+      const again = call(L, "applyCoordAction", ss(L), A("evp2", "vlog", body), {});
+      a.ok(again.done && again.ok, JSON.stringify(again));
+      a.eq(objs(L, "Vehicle Log").filter((r) => r["Log ID"] === "L-evpark-x").length, 1);
+    });
+  });
+
+  s.test("the live server sends an event's parked readings again once, to a sheet that can write them", async (a) => {
+    await atTime(THU, async () => {
+      const { db, env } = await fresh();
+      await W.ensureCoord(env);
+      await db.prepare("INSERT INTO coord_actions (id, kind, sunday, body, by_name, made, words, synced, ok, result) VALUES (?,?,?,?,?,?,?,1,1,?)")
+        .bind("evpark-x", "vlog", "", JSON.stringify({ logId: "L-evpark-x", reg: "NH56 FWP", what: "Parked mileage", miles: 54022 }),
+              "Bro Adrian", Date.now() - 3600000, "", "On the Vehicle Log tab.").run();
+      await db.prepare("INSERT INTO coord_actions (id, kind, sunday, body, by_name, made, words, synced, ok, result) VALUES (?,?,?,?,?,?,?,1,1,?)")
+        .bind("mot-x", "vlog", "", JSON.stringify({ logId: "L-mot-x", reg: "NH56 FWP", what: "MOT" }),
+              "Bro Arthur", Date.now() - 3600000, "", "On the Vehicle Log tab.").run();
+      const ids = async (b) => ((await J(await W.handleDrain(env, b))).coord || []).map((x) => x.id);
+      a.eq(JSON.stringify(await ids({ limit: 50 })), "[]", "sent again to a sheet that cannot write it");
+      a.eq(JSON.stringify(await ids({ limit: 50, refill: true })), JSON.stringify(["evpark-x"]));
+      await db.prepare("UPDATE coord_actions SET synced=1").run();
+      a.eq(JSON.stringify(await ids({ limit: 50, refill: true })), "[]", "sent again more than once");
+    });
+  });
+
   s.test("the sheet's log and jobs reach the app through the sync itself", async (a) => {
     await atTime(THU, async () => {
       const { env } = await fresh();
