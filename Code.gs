@@ -47,7 +47,7 @@
    script the copy I last pasted? Both apps print it beside their own.
 
    Reported by "Is everything working?" and stamped on every reply. */
-var SCRIPT_VERSION = "v1.174.0";
+var SCRIPT_VERSION = "v1.175.0";
 
 var TOKEN = "minibusapp";                   // must match config.js
 
@@ -1177,6 +1177,11 @@ var HISTORY_HEADERS = ["When", "Who", "Where", "Registration", "What changed", "
 /* "Bus used" from v1.153.0 (Asim, 25 Nov 2026): a weekday trip, keyed from
    the Driver App or the Coordinator App, with the mileage and fuel as left. */
 var VLOG_WHAT = ["Bus used", "MOT", "Service", "Insurance", "Parking permit", "Repair", "Tyres", "Fuel", "Other"];
+/* What the What column takes (v1.175.0): the app's list and "Parked mileage",
+   the row an event's parked reading makes (w2.223.0). Without it the
+   dropdown refused that row on 1 Jan 2027 and only its first three cells
+   were written, so the Crossover's run report said "not received". */
+var VLOG_WHAT_SHEET = VLOG_WHAT.concat(["Parked mileage"]);
 var VLOG_ITEM = { "MOT": "mot", "Service": "service", "Insurance": "insurance", "Parking permit": "permit" };
 var RENEW_KEYS = ["mot", "service", "insurance", "permit"];
 /* The two that stop a bus once past, as the live server's PAPERS_STOP. */
@@ -1320,7 +1325,7 @@ function ensureVehicleLog(ss) {
         "under Corrects. Never delete a row.");
     });
     pretty("Vehicle Log dropdown", function () {
-      sh.getRange(2, vc.what, rows, 1).setDataValidation(pickRule(VLOG_WHAT));
+      sh.getRange(2, vc.what, rows, 1).setDataValidation(pickRule(VLOG_WHAT_SHEET));
     });
     /* A row some later row corrects is struck through, so the tab reads true
        at a glance without anybody editing the row itself. */
@@ -1365,7 +1370,21 @@ function historyAdd(ss, rows) {
   sh.getRange(sh.getLastRow() + 1, 1, out.length, w).setValues(out);
 }
 
-function vlogAppend(ss, e) {
+/* The sheet row of a Log ID whose What is blank, or 0. */
+function vlogHalfRow(ss, id) {
+  var sh = ss.getSheetByName(VLOG_SHEET);
+  if (!sh || sh.getLastRow() < 2) return 0;
+  var vc = colsSoft(sh, VLOG_SHEET);
+  if (!vc.id || !vc.what) return 0;
+  var ids = sh.getRange(2, vc.id, sh.getLastRow() - 1, 1).getValues();
+  var whats = sh.getRange(2, vc.what, sh.getLastRow() - 1, 1).getValues();
+  for (var i = 0; i < ids.length; i++) {
+    if (String(ids[i][0] || "") === id && !String(whats[i][0] || "").trim()) return i + 2;
+  }
+  return 0;
+}
+
+function vlogAppend(ss, e, atRow) {
   var sh = ensureVehicleLog(ss);
   var vc = colsHard(sh, VLOG_SHEET);
   var w = Math.max(sh.getLastColumn(), VLOG_HEADERS.length);
@@ -1402,7 +1421,7 @@ function vlogAppend(ss, e) {
   put(vc.litres, num(e.litres));
   put(vc.drove, safeText(e.drove || ""));
   put(vc.taken, num(e.taken));
-  sh.getRange(sh.getLastRow() + 1, 1, 1, w).setValues([row]);
+  sh.getRange(atRow || sh.getLastRow() + 1, 1, 1, w).setValues([row]);
 }
 
 /* ---- reading ------------------------------------------------------------ */
@@ -1770,6 +1789,12 @@ function vlogBoot(ss) {
   if (props.getProperty("vlogReady") === SCRIPT_VERSION) return;
   ensureHistory(ss);
   ensureVehicleLog(ss);
+  /* The What dropdown takes Parked mileage too (v1.175.0), on a tab made before it. */
+  var vl = ss.getSheetByName(VLOG_SHEET);
+  if (vl) pretty("Vehicle Log dropdown", function () {
+    var vcx = colsSoft(vl, VLOG_SHEET);
+    if (vcx.what) vl.getRange(2, vcx.what, Math.max(1, vl.getMaxRows() - 1), 1).setDataValidation(pickRule(VLOG_WHAT_SHEET));
+  });
   var bs = ss.getSheetByName(BUSES_SHEET);
   if (bs) pretty("Buses due dates", function () { busDateRules(bs); });
   vlogSeed(ss);
@@ -1818,8 +1843,13 @@ function coordVlog(ss, a, b, by) {
   var onTab = readBusesFresh(ss).some(function (x) { return String(x.reg || "").trim().toUpperCase() === reg; });
   if (!onTab) return { done: true, ok: false, push: true, result: "That bus is not on the Buses tab." };
   var rows = vlogRows(ss);
+  /* A row left with its Log ID and nothing in What (v1.175.0: the dropdown
+     refused Parked mileage part way through the write) is written again in
+     its own place; a whole one is there already. */
+  var half = 0;
   if (b.logId && rows.some(function (x) { return x.id === b.logId; })) {
-    return { done: true, ok: true, push: true, result: "On the Vehicle Log tab." };
+    half = vlogHalfRow(ss, b.logId);
+    if (!half) return { done: true, ok: true, push: true, result: "On the Vehicle Log tab." };
   }
   /* A Bus used row keyed in the Driver App says so (v1.153.0). */
   var where = b.source === "Driver App" ? "Driver App" : "Coordinator's app";
@@ -1828,7 +1858,7 @@ function coordVlog(ss, a, b, by) {
                    given: b.given, miles: b.miles, garage: b.garage, cost: b.cost, defectNames: b.defectNames,
                    notes: b.notes, by: by, source: where, fuel: b.fuel,
                    boughtBy: b.boughtBy, paidBy: b.paidBy, litres: b.litres,
-                   drove: b.drove || "", taken: b.taken });
+                   drove: b.drove || "", taken: b.taken }, half);
   var item = VLOG_ITEM[b.what];
   var dated = rnParts(b.next) || (item === "permit" && b.none);
   var moves = b.status === "Done" && item && dated && vlogIsLatest(ss, reg, item, b.logId);
@@ -5395,7 +5425,8 @@ function coverReport() {
 }
 
 function drainFromWorker() {
-  var got = workerCall("drain", { limit: 300, mail: true });
+  /* refill (v1.175.0): this sheet writes a half-written Vehicle Log row again. */
+  var got = workerCall("drain", { limit: 300, mail: true, refill: true });
   if (!got || got.ok !== true) {
     try { PropertiesService.getScriptProperties()
             .setProperty("liveError", String((got && got.error) || "drain failed")); } catch (e) {}

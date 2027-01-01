@@ -1,11 +1,18 @@
 MINIBUS
 =======
-  pages v1.301.0 · server w2.228.0 · sheet v1.174.0
+  pages v1.301.0 · server w2.229.0 · sheet v1.175.0
 
-YOU ARE ON   pages v1.300.0 · server w2.228.0 · sheet v1.174.0
+YOU ARE ON   pages v1.301.0 · server w2.228.0 · sheet v1.174.0
 MERGING      takes you to the line above. Nothing to run by hand.
 
-WHAT CHANGES (1 Jan 2027, later)
+WHAT CHANGES (1 Jan 2027, morning)
+  1. An event's parked mileage reaches the Vehicle Log whole. The What
+     dropdown refused "Parked mileage", so NH56's 01:41 reading was only
+     half written and the Crossover South run report said "Parked mileage
+     not received". The dropdown now takes it, and that half row is
+     written again in its own place (once, readings of the last 14 days).
+
+PREVIOUS (1 Jan 2027, later)
   1. Coordinator App, a bus's page: tapping MOT, Service, Insurance or
      Parking permit opens Record something with that item chosen (Asim:
      "none of the top 5 rows are tappable"). Pages only.
