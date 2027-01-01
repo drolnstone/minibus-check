@@ -8,7 +8,7 @@
 <meta name="apple-mobile-web-app-title" content="Coordinator App">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
-<!-- BUILD v1.300.0 · THE COORDINATOR'S APP.
+<!-- BUILD v1.301.0 · THE COORDINATOR'S APP.
 
      What the coordinator used to open the spreadsheet for, on his phone: the
      rota, rota requests, bookings, defects, each bus's dates and records (from
@@ -538,6 +538,8 @@ details.more summary{font-size:14px;font-weight:600;color:var(--muted);padding:8
 .due b{font-weight:600;font-size:15px}
 .due .when{font-family:"IBM Plex Sans",system-ui,sans-serif;font-variant-numeric:tabular-nums;font-size:14px;text-align:right}
 .due small{grid-column:1/-1;font-size:13px;color:var(--muted)}
+.due-tap{cursor:pointer;border-radius:8px}
+.due-tap:active{background:var(--hair)}
 .due .late{color:var(--stop);font-weight:600}
 .due .soon{color:var(--warn);font-weight:600}
 /* The fuel slider (v1.169.0): sixteen steps on one red-to-green bar. */
@@ -928,7 +930,7 @@ button,.btn,a{-webkit-tap-highlight-color:transparent}
 
 /* Bump with APP_VERSION in index.html, CACHE in sw.js and the passenger
    page's two. One number for every page in the release. */
-var PAGE_VERSION = "v1.300.0";
+var PAGE_VERSION = "v1.301.0";
 
 var CFG = window.CONFIG || {};
 var LIVE = String(CFG.liveEndpoint || "").replace(/\/+$/, "");
@@ -4413,16 +4415,20 @@ function motRun(reg){
     } });
 }
 
-function dueRows(b, only){
+/* tap: on the bus's own page each row opens Record something with that item
+   chosen (v1.301.0, Asim 1 Jan 2027: "none of the top 5 rows are tappable").
+   Elsewhere the rows sit inside a card that is itself a button. */
+function dueRows(b, only, tap){
   return (only || RENEW_KEYS).map(function(item){
+    var open = tap ? '<span class="due due-tap" role="button" tabindex="0" data-do="vlogpick" data-reg="' + esc(b.reg) + '" data-w="' + esc(RENEWALS[item].label) + '">' : '<span class="due">';
     var key = (b.dates || {})[item] || "";
     var w = dueWords(key);
     var last = latestDone(b.reg, item), bk = bookedAhead(b.reg, item);
     /* Not needed (v1.300.0): no date, said plainly. */
     if(!key && (b.none || []).indexOf(item) !== -1)
-      return '<span class="due"><b>' + esc(RENEWALS[item].label) + '</b><span class="when">Not needed</span>' +
+      return open + '<b>' + esc(RENEWALS[item].label) + '</b><span class="when">Not needed</span>' +
              (last ? '<small>Since ' + esc(ukDay(last.done)) + '</small>' : '') + '</span>';
-    return '<span class="due"><b>' + esc(RENEWALS[item].label) + '</b>' +
+    return open + '<b>' + esc(RENEWALS[item].label) + '</b>' +
            '<span class="when ' + w.tone + '">' + esc(key ? ukDay(key) : "Not set") + '</span>' +
            '<small><span class="' + w.tone + '">' + esc(key ? w.words : "Not set") + '</span>' +
            (bk ? ' · booked for ' + esc(ukDay(bk)) : '') +
@@ -4507,7 +4513,7 @@ function paintBus(reg){
   }
   var dn = defectGroups(defectsOf(b.reg)).length;
   if(dn) h += '<button class="need" type="button" data-go="defects"><p>' + esc(dn === 1 ? "A defect is open on this bus." : dn + " defects are open on this bus.") + '</p><span class="go">›</span></button>';
-  h += '<div class="card bus-dates">' + fuelRow(b.reg) + dueRows(b) + '</div>';
+  h += '<div class="card bus-dates">' + fuelRow(b.reg) + dueRows(b, null, true) + '</div>';
   /* From v1.124.0: the last walkaround's mileage and the parked reading
      after it. */
   if(D && D.parked){
@@ -5925,6 +5931,7 @@ document.addEventListener("click", function(e){
   else if(d === "addstop") editStop("");
   else if(d === "addbus") editBus("");
   else if(d === "vlog") recordFor(t.getAttribute("data-reg"));
+  else if(d === "vlogpick") recordFor(t.getAttribute("data-reg"), null, t.getAttribute("data-w"));
   else if(d === "recordpick") recordPick();
   else if(d === "parkkey") parkKey(t.getAttribute("data-reg"));
   else if(d === "fuelbuy") recordFor(t.getAttribute("data-reg"), { what: "Fuel" });

@@ -3262,6 +3262,36 @@ if (want("C75")) {
   await p.ctx.close();
 }
 
+/* C76 — a due row on a bus's page opens Record something with it chosen, and
+   No permit needed goes to the live server (v1.300.0 · v1.301.0, Asim 1 Jan
+   2027: "none of the top 5 rows are tappable"). */
+if (want("C76")) {
+  const p = await page(env);
+  try {
+    await p.signIn(PIN);
+    await p.pg.evaluate(() => { location.hash = "bus/YS70%20PWE"; });
+    await p.wait(400);
+    await p.pg.click('#busBody .due-tap[data-w="Parking permit"]');
+    await p.wait(300);
+    const on = await p.pg.$$eval("#vlWhat button.on", (l) => l.map((b) => b.getAttribute("data-w")));
+    await p.pg.check("#vlNone");
+    await p.wait(150);
+    const dateHidden = await p.pg.$eval("#vlGiven_permit", (x) => x.hidden);
+    const preview = await p.text("#vlNext");
+    await p.shot("C76-no-permit");
+    await p.go();
+    await p.settle();
+    await p.wait(400);
+    const acts = db._rows("SELECT body FROM coord_actions WHERE kind='vlog'");
+    const body = acts.length ? JSON.parse(acts[acts.length - 1].body) : {};
+    check("C76", "tapping Parking permit opens Record something with it chosen; No permit needed is sent",
+          on.length === 1 && on[0] === "Parking permit" && dateHidden && /No permit needed/.test(preview) &&
+          body.what === "Parking permit" && body.none === true && !p.errs.length,
+          JSON.stringify({ on, dateHidden, preview, body: JSON.stringify(body).slice(0, 200), errs: p.errs }));
+  } catch (e) { stopped("C76", e); }
+  await p.ctx.close();
+}
+
 await done();
 cleanup(ROOT);
 const bad = results.filter((r) => !r.ok);
