@@ -1,0 +1,138 @@
+/* TWO LEGS EVERY SUNDAY. 1 January 2027. server w2.231.0, sheet v1.176.0.
+
+   Asim: South is over 16 every week, so it runs as two legs every Sunday:
+   Church, first leg, Church, second leg, Church. On the Bus Stops tab a
+   second Arrival row (Church, the time the bus is back between the legs)
+   marks the break; the sheet sends it as kind "break". At 06:01 Trip 1 is
+   the first leg's stops and Trip 2 the second's, whatever is booked, on the
+   tab's own times, and nobody is told of a "second trip". */
+
+import { join } from "node:path";
+import { Suite } from "../lib/t.mjs";
+import { makeDB } from "../lib/d1.mjs";
+import { loadWorker, env as makeEnv, installGlobals } from "../lib/worker.mjs";
+import { seedSunday, seedBookings } from "../lib/seed.mjs";
+import { atTime } from "../lib/clock.mjs";
+import { loadCodeGs, call } from "../lib/codegs.mjs";
+import { tab } from "../lib/tabs.mjs";
+
+const KEY = "2026-11-22";
+const T = (hhmm) => KEY + "T" + hhmm + ":00Z";          /* London is UTC in November */
+const PH = "07700900222";
+
+export default async function (root) {
+  const s = new Suite("two legs every Sunday");
+  installGlobals();
+  const { mod: W } = await loadWorker(root);
+
+  /* South: leg 1 Sedley, Breck, Parton; Church at 10:16; leg 2 Dewsbury,
+     Vicar; Church 10:55. Hannan and Halsbury taken off. */
+  const SOUTH = [
+    ["S00", "09:45", "Church", "depart", 0],
+    ["S03", "09:54", "Sedley St", "pickup", 1],
+    ["S04", "09:57", "Breck Rd", "pickup", 2],
+    ["S05", "10:03", "Parton St", "pickup", 3],
+    ["SB", "10:16", "Church", "break", 4],
+    ["S01", "10:30", "Dewsbury Rd", "pickup", 5],
+    ["S02", "10:34", "Vicar Rd", "pickup", 6],
+    ["S08", "10:55", "Church", "arrival", 7]
+  ];
+  async function fresh(book) {
+    const db = makeDB(join(root, "server", "schema.sql"));
+    const env = makeEnv(db);
+    await seedSunday(db, KEY);
+    await db.prepare("DELETE FROM stops WHERE route='South'").run();
+    for (const r of SOUTH) {
+      await db.prepare("INSERT INTO stops (stop_id, route, time, stop, postcode, place, kind, seq, lat, lng) VALUES (?,?,?,?,?,?,?,?,?,?)")
+        .bind(r[0], "South", r[1], r[2], "", "", r[3], r[4], 53.42, -2.95).run();
+    }
+    await db.prepare("INSERT INTO settings (k, v) VALUES (?, ?)").bind("autofix|" + KEY, "{}").run();
+    const pid = await W.passengerId(env, PH);
+    await db.prepare("INSERT INTO push_subs (endpoint, p256dh, auth, role, ref, pid, made) VALUES (?,?,?,?,?,?,?)")
+      .bind("https://push.test/p2", "p", "a", "passenger", "dev2", pid, Date.now()).run();
+    await seedBookings(db, KEY, (book || [
+      { route: "South", stopId: "S03", seats: 3 }, { route: "South", stopId: "S05", seats: 4 },
+      { route: "South", stopId: "S01", seats: 2, pid, device: "dev2" }
+    ]));
+    return { db, env, pid };
+  }
+  const ids = (list, rt) => list.filter((x) => x.route === rt && !x.depart && !x.arrival).map((x) => x.id).join(",");
+  const box = async (env) => ((await W.cacheGet(env, W.coordBoxKey("https://push.test/p2"))) || []);
+
+  s.test("the break row is never a stop; each pickup knows its leg; the route seats a busload per leg", async (a) => {
+    const { env } = await fresh();
+    const list = await atTime(T("05:00"), () => W.getStops(env));
+    a.hasnt(list.map((x) => x.id).join(","), "SB");
+    a.eq(ids(list, "South"), "S03,S04,S05,S01,S02");
+    a.eq(list.find((x) => x.id === "S05").fixedLeg, 1);
+    a.eq(list.find((x) => x.id === "S01").fixedLeg, 2);
+    a.ok(W.hasLegs(list, "South"), "South has two legs");
+    a.ok(!W.hasLegs(list, "North"), "North does not");
+    const f = await W.seatsFor(env, KEY, "South", W.pickupsAndArrivals(list), await W.getBuses(env), await W.getRotaRow(env, KEY), await W.liveBookings(env, KEY));
+    a.eq(f.seats, 28, "NH56 14 seats, twice");
+    a.eq(f.legs, 2);
+  });
+
+  s.test("at 06:01 Trip 1 is the first leg and Trip 2 the second, well under the seats, on the tab's times", async (a) => {
+    const { env } = await fresh();
+    await atTime(T("06:01"), () => W.sweepTripSplit(env));
+    const r = (await W.splitDay(env, KEY)).South;
+    a.ok(r.fixed, JSON.stringify(r));
+    a.eq(r.t1.join(","), "S03,S04,S05");
+    a.eq(r.t2.join(","), "S01,S02");
+    a.eq(r.b1, 7); a.eq(r.b2, 2);
+    a.eq(r.dep, "10:16"); a.eq(r.arr, "10:55");
+    a.eq(r.times.S01, "10:30"); a.eq(r.times.S02, "10:34");
+    const list = await atTime(T("06:02"), () => W.getStops(env));
+    a.eq(ids(list, "South"), "S03,S04,S05", "Trip 1 is the run");
+    a.eq(ids(list, "South~2"), "S01,S02");
+    a.eq(list.find((x) => x.route === "South" && x.arrival).time, "10:16", "Trip 1 is due back at the break");
+    a.eq(list.find((x) => x.id === "S01").time, "10:30", "the tab's time");
+  });
+
+  s.test("nobody is told of a second trip, at 06:01 or at 07:00", async (a) => {
+    const { env } = await fresh();
+    await atTime(T("06:01"), () => W.sweepTripSplit(env));
+    await atTime(T("07:00"), () => W.sweepTripSplit(env));
+    await atTime(T("07:05"), () => W.sweepTripSplit(env));
+    const m = await box(env);
+    a.eq(m.filter((x) => /second trip/i.test(x.title + " " + x.body)).length, 0, JSON.stringify(m));
+  });
+
+  s.test("a leg nobody booked is one trip; a booking on it later makes two again before Trip 1 starts", async (a) => {
+    const { env, db } = await fresh([{ route: "South", stopId: "S03", seats: 3 }]);
+    await atTime(T("06:01"), () => W.sweepTripSplit(env));
+    let r = (await W.splitDay(env, KEY)).South;
+    a.eq(r.none, "fits"); a.ok(r.fixed);
+    await seedBookings(db, KEY, [{ route: "South", stopId: "S02", seats: 1 }]);
+    await atTime(T("06:30"), () => W.sweepTripSplit(env));
+    r = (await W.splitDay(env, KEY)).South;
+    a.ok(W.splitOn(r), JSON.stringify(r));
+    a.eq(r.t2.join(","), "S01,S02");
+  });
+
+  s.test("a route without a break row splits only over its seats, as before", async (a) => {
+    const { env } = await fresh();
+    await atTime(T("06:01"), () => W.sweepTripSplit(env));
+    const r = (await W.splitDay(env, KEY)).North;
+    a.eq(r.none, "fits");
+    a.ok(!r.fixed);
+  });
+
+  s.test("the sheet: the Arrival between the legs is a break, not an arrival, and pickups below it are in order", async (a) => {
+    const rows = SOUTH.map((r) => ({ Route: "South", "Stop ID": r[0], Time: r[1], Stop: r[2], Postcode: "L4 1AA", Active: "YES",
+      Type: r[3] === "depart" ? "Depart" : (r[3] === "arrival" || r[3] === "break") ? "Arrival" : "Pickup" }));
+    const L = loadCodeGs(root, { tabs: { "Bus Stops": tab("Bus Stops", rows) }, props: {} });
+    const ss = L.gas.ss;
+    const all = call(L, "readBusStopsFresh", ss);
+    const sb = all.find((x) => x.id === "SB");
+    a.ok(sb.brk && !sb.arrival, JSON.stringify(sb));
+    a.ok(all.find((x) => x.id === "S08").arrival, "the last Arrival is the arrival");
+    a.not(call(L, "readBusStops", ss).some((x) => x.id === "SB"), "the break is not a stop");
+    const list = call(L, "coordStopsList", ss);
+    a.eq(call(L, "stopOrderProblem", list, list.find((x) => x.id === "S01")), "", "a second-leg pickup is in order");
+    a.eq(call(L, "stopOrderProblem", list, list.find((x) => x.id === "SB")), "", "the break Arrival is in order");
+  });
+
+  return s;
+}
