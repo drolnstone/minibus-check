@@ -104,7 +104,7 @@ export default async function (root) {
     const f = html.slice(html.indexOf("function paintBus(reg)"));
     const body = f.slice(0, f.indexOf("\n}\n"));
     const jobs = body.indexOf("<h3>Jobs to arrange</h3>"), defs = body.indexOf("defects are open on this bus");
-    const due = body.indexOf("dueRows(b)"), rec = body.indexOf("Record something");
+    const due = body.indexOf("dueRows(b"), rec = body.indexOf("Record something");
     a.ok(jobs > 0 && jobs < defs && defs < due && due < rec, "Jobs to arrange and the defects line are not first");
   });
 
