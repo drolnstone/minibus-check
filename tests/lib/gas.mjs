@@ -531,6 +531,8 @@ export function makeGas(opts) {
            cell will take, as the Buses tab's due dates do from v1.92.0. */
         requireDate() { rule._date = {}; return b; },
         requireDateBetween(from, to) { rule._date = { from, to }; return b; },
+        /* A formula, as the Parking permit's date or "Not needed" (v1.174.0). */
+        requireFormulaSatisfied(f) { rule._formula = f; return b; },
         setAllowInvalid(v) { rule._allowInvalid = !!v; return b; },
         setHelpText(t) { rule._help = t; return b; },
         build() { return Object.assign(rule, { getCriteriaValues: () => [rule._values], copy: () => b }); }

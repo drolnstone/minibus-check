@@ -8,7 +8,7 @@
 <meta name="apple-mobile-web-app-title" content="Coordinator App">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
-<!-- BUILD v1.299.0 · THE COORDINATOR'S APP.
+<!-- BUILD v1.300.0 · THE COORDINATOR'S APP.
 
      What the coordinator used to open the spreadsheet for, on his phone: the
      rota, rota requests, bookings, defects, each bus's dates and records (from
@@ -928,7 +928,7 @@ button,.btn,a{-webkit-tap-highlight-color:transparent}
 
 /* Bump with APP_VERSION in index.html, CACHE in sw.js and the passenger
    page's two. One number for every page in the release. */
-var PAGE_VERSION = "v1.299.0";
+var PAGE_VERSION = "v1.300.0";
 
 var CFG = window.CONFIG || {};
 var LIVE = String(CFG.liveEndpoint || "").replace(/\/+$/, "");
@@ -4418,6 +4418,10 @@ function dueRows(b, only){
     var key = (b.dates || {})[item] || "";
     var w = dueWords(key);
     var last = latestDone(b.reg, item), bk = bookedAhead(b.reg, item);
+    /* Not needed (v1.300.0): no date, said plainly. */
+    if(!key && (b.none || []).indexOf(item) !== -1)
+      return '<span class="due"><b>' + esc(RENEWALS[item].label) + '</b><span class="when">Not needed</span>' +
+             (last ? '<small>Since ' + esc(ukDay(last.done)) + '</small>' : '') + '</span>';
     return '<span class="due"><b>' + esc(RENEWALS[item].label) + '</b>' +
            '<span class="when ' + w.tone + '">' + esc(key ? ukDay(key) : "Not set") + '</span>' +
            '<small><span class="' + w.tone + '">' + esc(key ? w.words : "Not set") + '</span>' +
@@ -4455,6 +4459,7 @@ function entryHTML(reg, x){
   else if(x.done && x.what === "Bus used") lines.push(yearDay(x.done) + (x.drove ? ", driven by " + x.drove : ""));
   else if(x.done) lines.push("Done " + yearDay(x.done) + (x.was ? ", " + lateWords(x.early) + " (was due " + ukDay(x.was) + ")" : ""));
   if(x.next) lines.push("Next due " + ukDay(x.next));
+  else if(x.how === "No permit needed" && x.status !== "Booked") lines.push("No permit needed");
   var facts = [];
   if(x.garage) facts.push(x.garage);
   if(x.what === "Bus used" && x.taken !== null && x.taken !== undefined && x.taken !== "") facts.push("Taken " + Number(x.taken).toLocaleString("en-GB"));
@@ -4640,7 +4645,7 @@ function vlGivenId(item){ return "vlGiven_" + item; }
 /* The boxes that come and go with what is chosen. What was typed in them
    stays when another is tapped. */
 function vlKeep(){
-  Array.prototype.forEach.call(document.querySelectorAll("#vlCosts input, #vlGivens input"), function(x){
+  Array.prototype.forEach.call(document.querySelectorAll("#vlCosts input, #vlGivens input[data-k]"), function(x){
     VL.typed[x.getAttribute("data-k")] = x.value;
   });
 }
@@ -4654,10 +4659,15 @@ function vlBoxes(b){
   }).join("");
   $("vlGivens").innerHTML = ws.filter(function(w){ return VLOG_ITEM[w]; }).map(function(w){
     var item = VLOG_ITEM[w], id = vlGivenId(item), k = "given:" + item, l = givenLabel(item);
-    return '<div class="field"><label for="' + id + '">' + esc(many ? w + ": " + l.charAt(0).toLowerCase() + l.slice(1) : l) + '</label>' +
-           '<input type="date" id="' + id + '" data-k="' + esc(k) + '" value="' + esc(VL.typed[k] || "") + '"></div>';
+    /* No permit needed (v1.300.0, Asim 1 Jan 2027): YS70 PWE is parked
+       where no permit is needed. The date goes; the bus says Not needed. */
+    var none = item === "permit" ? '<label class="check"><input type="checkbox" id="vlNone"' + (VL.none ? ' checked' : '') +
+               '><span>No permit needed</span></label>' : '';
+    return '<div class="field"><label for="' + id + '"' + (item === "permit" && VL.none ? ' hidden' : '') + '>' + esc(many ? w + ": " + l.charAt(0).toLowerCase() + l.slice(1) : l) + '</label>' +
+           '<input type="date" id="' + id + '" data-k="' + esc(k) + '" value="' + esc(VL.typed[k] || "") + '"' + (item === "permit" && VL.none ? ' hidden' : '') + '>' + none + '</div>';
   }).join("");
-  Array.prototype.forEach.call(document.querySelectorAll("#vlGivens input"), function(el){
+  if($("vlNone")) $("vlNone").onchange = function(){ vlKeep(); VL.none = this.checked; vlBoxes(b); recordShow(b); };
+  Array.prototype.forEach.call(document.querySelectorAll("#vlGivens input[type=date]"), function(el){
     el.onchange = function(){ recordShow(b); }; el.oninput = el.onchange;
   });
 }
@@ -4874,6 +4884,7 @@ function recordShow(b){
   p.textContent = items.map(function(w){
     var item = VLOG_ITEM[w], g = $(vlGivenId(item));
     var was = (b.dates || {})[item] || "";
+    if(item === "permit" && VL.none) return (ws.length > 1 ? w + ": " : "") + "No permit needed.";
     var nd = rnNextDue(item, day, was, g ? g.value : "");
     var late = was ? rnDays(was, day) : null;
     return (ws.length > 1 ? w + ": " : "") +
@@ -4951,6 +4962,7 @@ function recordSend(b){
       one.litres = lt === "" ? null : lt;
     }
     if(done && item) one.given = ($(vlGivenId(item)) || {}).value || "";
+    if(done && item === "permit" && VL.none){ one.none = true; one.given = ""; }
     /* A defect put right goes on one entry: the repair, if there is one. */
     var home = ws.indexOf("Repair") !== -1 ? "Repair" : ws[0];
     if(done && w !== home) one.defects = [];
