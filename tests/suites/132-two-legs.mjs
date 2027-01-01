@@ -1,4 +1,5 @@
-/* TWO LEGS EVERY SUNDAY. 1 January 2027. server w2.231.0, sheet v1.176.0.
+/* TWO LEGS EVERY SUNDAY. 1 January 2027. server w2.231.0, sheet v1.176.0;
+   each leg its own bus, server w2.232.0 · pages v1.303.0.
 
    Asim: South is over 16 every week, so it runs as two legs every Sunday:
    Church, first leg, Church, second leg, Church. On the Bus Stops tab a
@@ -132,6 +133,42 @@ export default async function (root) {
     const list = call(L, "coordStopsList", ss);
     a.eq(call(L, "stopOrderProblem", list, list.find((x) => x.id === "S01")), "", "a second-leg pickup is in order");
     a.eq(call(L, "stopOrderProblem", list, list.find((x) => x.id === "SB")), "", "the break Arrival is in order");
+  });
+
+  /* EACH LEG A BUS ON ITS OWN (w2.232.0, Asim, 1 Jan 2027). */
+  const seatsNow = async (env) => W.seatsFor(env, KEY, "South", W.pickupsAndArrivals(await W.getStops(env)),
+    await W.getBuses(env), await W.getRotaRow(env, KEY), await W.liveBookings(env, KEY));
+
+  s.test("each leg is counted against the bus on its own", async (a) => {
+    const { env } = await fresh();
+    const f = await atTime(T("05:00"), () => seatsNow(env));
+    a.eq(f.legSeats, 14); a.eq(f.legBooked.join(","), "7,2"); a.eq(f.leg2.join(","), "S01,S02");
+    a.eq(f.overBy, 0); a.ok(!W.seatsOver(f));
+  });
+
+  s.test("one leg over the bus is over, though the route's total is under twice the seats", async (a) => {
+    const { env } = await fresh([{ route: "South", stopId: "S03", seats: 3 }, { route: "South", stopId: "S01", seats: 17 }]);
+    const f = await atTime(T("05:00"), () => seatsNow(env));
+    a.eq(f.booked, 20); a.eq(f.seats, 28);
+    a.eq(f.legBooked.join(","), "3,17"); a.eq(f.overBy, 3);
+    a.ok(W.seatsOver(f), "over");
+    a.ok(!W.fitsBus(f, 16) && W.fitsBus(f, 17), "fits a bus only when each leg does");
+  });
+
+  s.test("at 06:01 coordinators hear once that a leg is over", async (a) => {
+    const { env } = await fresh([{ route: "South", stopId: "S03", seats: 3 }, { route: "South", stopId: "S01", seats: 17 }]);
+    await atTime(T("06:01"), () => W.sweepTripSplit(env));
+    await atTime(T("06:05"), () => W.sweepTripSplit(env));
+    const al = (await atTime(T("06:06"), () => W.coordAlertsFor(env, "Bro Asim"))).list.filter((x) => /leg 2 over by 3/.test(x.title));
+    a.eq(al.length, 1, JSON.stringify(al));
+    a.ok(/Leg 1 3 booked, leg 2 17 booked/.test(al[0].body), al[0].body);
+  });
+
+  s.test("no leg over: nothing said at 06:01", async (a) => {
+    const { env } = await fresh();
+    await atTime(T("06:01"), () => W.sweepTripSplit(env));
+    const al = (await atTime(T("06:02"), () => W.coordAlertsFor(env, "Bro Asim"))).list.filter((x) => /over by/.test(x.title));
+    a.eq(al.length, 0, JSON.stringify(al));
   });
 
   return s;
