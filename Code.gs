@@ -47,7 +47,7 @@
    script the copy I last pasted? Both apps print it beside their own.
 
    Reported by "Is everything working?" and stamped on every reply. */
-var SCRIPT_VERSION = "v1.175.0";
+var SCRIPT_VERSION = "v1.176.0";
 
 var TOKEN = "minibusapp";                   // must match config.js
 
@@ -2348,7 +2348,8 @@ function seatsFor(ss, key, route) {
     booked += Number(b.seats) || 0;
   });
 
-  var seats = bus.seats || 0;
+  /* A two-leg route (v1.176.0) carries a busload on each leg. */
+  var seats = (bus.seats || 0) * (routeHasLegs(ss, want) ? 2 : 1);
   return {
     route: want,
     reg: bus.reg,
@@ -4243,7 +4244,7 @@ function pushToWorker() {
   var stops = readBusStopsAll(ss).map(function (s) {
     return { id: s.id, route: s.route, time: s.time, stop: s.stop,
              postcode: s.postcode, where: s.where,
-             arrival: !!s.arrival, depart: !!s.depart,
+             arrival: !!s.arrival, depart: !!s.depart, brk: !!s.brk,
              /* "" for a stop nobody has pinned, which the live server stores
                 as NULL and its geometry reads as absent. */
              lat: s.lat, lng: s.lng };
@@ -4868,10 +4869,12 @@ function stopOrderProblem(list, s) {
   if (i === -1) return "";
   var others = function (type) { return on.filter(function (x) { return x !== s && x.type === type; }); };
   if (s.type === "Depart" && (others("Depart").length || i !== 0)) return "Depart is the first stop on a route, and there is one.";
-  if (s.type === "Arrival" && (others("Arrival").length || i !== on.length - 1)) return "Arrival is the last stop on a route, and there is one.";
+  /* A two-leg route (v1.176.0) has a second Arrival row between the legs:
+     two at most, and the last row is one. */
+  if (s.type === "Arrival" && (others("Arrival").length > 1 || on[on.length - 1].type !== "Arrival" || i === 0)) return "Arrival is the last stop on a route, and there is one.";
   var before = on.slice(0, i), after = on.slice(i + 1);
   var has = function (l, type) { return l.some(function (x) { return x.type === type; }); };
-  if (s.type === "Pickup" && has(before, "Arrival")) return "Move its row above the Arrival on the Bus Stops tab first.";
+  if (s.type === "Pickup" && has(before, "Arrival") && !has(after, "Arrival")) return "Move its row above the Arrival on the Bus Stops tab first.";
   if (s.type === "Pickup" && has(after, "Depart")) return "Move its row below the Depart on the Bus Stops tab first.";
   var prev = on[i - 1], next = on[i + 1];
   if ((prev && s.time < prev.time) || (next && next.time && s.time > next.time)) {
@@ -8441,7 +8444,9 @@ var STOP_TYPES = ["Pickup", "Arrival", "Depart"];
 var STOP_TYPE_NOTE =
   "Pickup, Arrival or Depart.\n\n" +
   "Pickup  somewhere people wait.\n" +
-  "Arrival where the run ends. Nobody boards there.\n" +
+  "Arrival where the run ends. Nobody boards there. A second Arrival row " +
+  "between the stops makes two legs: the bus back at Church at that time, " +
+  "then out for the stops below it.\n" +
   "Depart  when the bus leaves Church. One row per route, and it is a time " +
   "rather than a place \u2014 it is what lets the app say how many minutes " +
   "behind or ahead the run is before the first stop has been reached. " +
@@ -8708,7 +8713,7 @@ function publicStops(list) {
 function readBusStops(ss) {
   var all = readBusStopsAll(ss);
   var out = [];
-  for (var i = 0; i < all.length; i++) if (!all[i].depart) out.push(all[i]);
+  for (var i = 0; i < all.length; i++) if (!all[i].depart && !all[i].brk) out.push(all[i]);
   return out;
 }
 
@@ -8784,7 +8789,25 @@ function readBusStopsFresh(ss) {
       lng: numOrBlank(at1(r, c.lng))
     });
   });
-  return out;
+  return markLegBreaks(out);
+}
+
+/* TWO LEGS EVERY SUNDAY (v1.176.0, Asim, 1 Jan 2027: South runs Church,
+   first leg, Church, second leg, Church). A route with more than one Arrival
+   row: every Arrival row but the last is the bus back at Church between the
+   legs. It is marked brk and is not an arrival, so nothing here reads it as
+   the end of the run; the live server gets it as kind "break" and makes the
+   day's two trips from it. */
+function markLegBreaks(list) {
+  var last = {};
+  list.forEach(function (s, i) { if (s.arrival) last[s.route] = i; });
+  list.forEach(function (s, i) {
+    if (s.arrival && last[s.route] !== i) { s.arrival = false; s.brk = true; }
+  });
+  return list;
+}
+function routeHasLegs(ss, route) {
+  return readBusStopsAll(ss).some(function (s) { return s.brk && s.route === route; });
 }
 
 /* ---- passenger bookings ------------------------------------------------ */

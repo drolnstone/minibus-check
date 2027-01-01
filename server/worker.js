@@ -24,7 +24,7 @@
    which backend served a page without opening anything.
    ========================================================================== */
 
-const SCRIPT_VERSION = "w2.230.0";
+const SCRIPT_VERSION = "w2.231.0";
 
 /* THE SHEET'S OWN VERSION, so both apps can print all three numbers on one
    line and nobody has to open the spreadsheet to find the third.
@@ -1857,7 +1857,7 @@ async function getStopsRaw(env) {
   try {
     ({ results } = await env.DB.prepare("SELECT * FROM stops ORDER BY route, seq").all());
   } catch (e) { results = []; }
-  return (results || []).map((r) => ({
+  return legBreaks((results || []).map((r) => ({
     id: r.stop_id, route: r.route, time: r.time, stop: r.stop,
     postcode: r.postcode || "", where: r.place || "",
     kind: r.kind || "pickup",
@@ -1867,7 +1867,41 @@ async function getStopsRaw(env) {
        has to be told apart from empty or the geometry silently reads every
        unfilled stop as the same place. */
     lat: numOrNull(r.lat), lng: numOrNull(r.lng)
-  }));
+  })));
+}
+
+/* TWO LEGS EVERY SUNDAY (w2.231.0, Asim, 1 Jan 2027: South is over 16 every
+   week, so it runs Church, first leg, Church, second leg, Church). On the Bus
+   Stops tab a route with more than one Arrival row is a two-leg route: every
+   Arrival row but the last is the bus back at Church between the legs, and
+   the sheet sends it as kind "break". It is never a stop: it comes off the
+   list here. Each pickup keeps which leg it is on (fixedLeg, with legRoute,
+   so a stop moved to the other route for a Sunday is placed by its new
+   neighbours) and the route's Depart and Arrival rows carry the time the
+   bus is back at Church (legBreak). splitPlan makes the day's Trip 1 and
+   Trip 2 from it at 06:01, whatever is booked. */
+function legBreaks(list) {
+  const brk = {};
+  for (const s of list) if (s.kind === "break" && !brk[s.route]) brk[s.route] = s;
+  if (!Object.keys(brk).length) return list.filter((s) => s.kind !== "break");
+  const past = {};
+  const out = [];
+  for (const s of list) {
+    if (s.kind === "break") { past[s.route] = true; continue; }
+    const b = brk[s.route];
+    if (!b) { out.push(s); continue; }
+    if (s.depart || s.arrival) out.push(Object.assign(s, { legBreak: b.time }));
+    else out.push(Object.assign(s, { fixedLeg: past[s.route] ? 2 : 1, legRoute: s.route }));
+  }
+  return out;
+}
+/* Whether a route runs two legs: its Arrival row says so. */
+function hasLegs(list, route) {
+  return (list || []).some((s) => s && s.arrival && baseRoute(s.route) === route && s.legBreak);
+}
+function legBreakOf(list, route) {
+  const a = (list || []).find((s) => s && s.arrival && baseRoute(s.route) === route && s.legBreak);
+  return a ? String(a.legBreak) : "";
 }
 
 function numOrNull(v) {
@@ -2263,9 +2297,11 @@ async function seatsFor(env, key, route, stops, buses, rotaRow, rows) {
     if (!s || baseRoute(s.route) !== want) continue;
     booked += b.seats;
   }
-  const seats = bus.seats || 0;
+  /* A two-leg route (w2.231.0) carries a busload on each leg. */
+  const legs = hasLegs(stops, want) ? 2 : 1;
+  const seats = (bus.seats || 0) * legs;
   return {
-    route: want, reg: bus.reg, from: bus.from, seats, booked,
+    route: want, reg: bus.reg, from: bus.from, seats, booked, legs,
     /* Negative when more are booked than the bus holds. The page says "full"
        either way; the number is for the coordinator, who can still act. */
     left: seats ? seats - booked : null
@@ -5475,7 +5511,7 @@ async function handleSync(env, body) {
 
     stmts.push(env.DB.prepare("DELETE FROM stops"));
     body.stops.forEach((s, i) => {
-      const kind = s.depart ? "depart" : s.arrival ? "arrival" : "pickup";
+      const kind = s.depart ? "depart" : s.arrival ? "arrival" : s.brk ? "break" : "pickup";
       const common = [s.id, s.route, s.time, s.stop, s.postcode || "", s.where || "", kind, i];
       stmts.push(pins
         ? env.DB.prepare(
@@ -13933,8 +13969,10 @@ function stopOrderProblem(list, s) {
   if (i === -1) return "";
   const others = (type) => on.filter((x) => x !== s && x.type === type);
   if (s.type === "Depart" && (others("Depart").length || i !== 0)) return "Depart is the first stop on a route, and there is one.";
-  if (s.type === "Arrival" && (others("Arrival").length || i !== on.length - 1)) return "Arrival is the last stop on a route, and there is one.";
-  if (s.type === "Pickup" && on.slice(0, i).some((x) => x.type === "Arrival")) return "Its row is below the Arrival on the Bus Stops tab.";
+  /* A two-leg route (w2.231.0) has a second Arrival row between the legs:
+     two at most, and the last row is one. */
+  if (s.type === "Arrival" && (others("Arrival").length > 1 || on[on.length - 1].type !== "Arrival" || i === 0)) return "Arrival is the last stop on a route, and there is one.";
+  if (s.type === "Pickup" && on.slice(0, i).some((x) => x.type === "Arrival") && !on.slice(i + 1).some((x) => x.type === "Arrival")) return "Its row is below the Arrival on the Bus Stops tab.";
   if (s.type === "Pickup" && on.slice(i + 1).some((x) => x.type === "Depart")) return "Its row is above the Depart on the Bus Stops tab.";
   const prev = on[i - 1], next = on[i + 1];
   if ((prev && s.time < prev.time) || (next && next.time && s.time > next.time)) {
@@ -14203,7 +14241,12 @@ function applySplit(list, route, rec, phase) {
   return list.map((s) => {
     if (s.route !== route) return s;
     if (s.depart) return two && rec.dep ? Object.assign({}, s, { time: rec.dep, homeTime: s.time }) : s;
-    if (s.arrival) return two && rec.arr ? Object.assign({}, s, { time: rec.arr, homeTime: s.time }) : s;
+    if (s.arrival) {
+      if (two && rec.arr) return Object.assign({}, s, { time: rec.arr, homeTime: s.time });
+      /* A two-leg route's first leg is due back at the break (w2.231.0). */
+      if (!two && rec.fixed && rec.t1arr) return Object.assign({}, s, { time: rec.t1arr, homeTime: s.time });
+      return s;
+    }
     if (t2.has(s.id)) {
       return Object.assign({}, s, { leg: 2, homeTime: s.time, time: times[s.id] || s.time },
                            two ? {} : { route: route + "~2" });
@@ -14278,6 +14321,7 @@ async function splitPlan(env, key, route, raw, rotaRow) {
   const bus = await busFor(env, key, route, await getBuses(env), rotaRow);
   const seats = Number(bus.seats) || 0;
   const line = stopsOnRoute(raw, route).filter((s) => !s.depart && !s.arrival);
+  if (hasLegs(raw, route)) return fixedLegsPlan(raw, route, line, counts, bus, at);
   let booked = 0;
   for (const s of line) booked += Number(counts[s.id]) || 0;
   if (!seats || booked <= seats) return { none: "fits", at, seats, booked };
@@ -14286,6 +14330,30 @@ async function splitPlan(env, key, route, raw, rotaRow) {
   return { at, seats, booked, reg: bus.reg || "", t1: p.t1, t2: p.t2, b1: p.b1, b2: p.b2,
            stopped: null, moves: [], told: 0, reminded: 0, frozen: 0,
            times: {}, dep: "", arr: "", legs: {}, legsAt: 0 };
+}
+
+/* A TWO-LEG ROUTE'S DAY (w2.231.0). Trip 1 is the first leg's stops and
+   Trip 2 the second's, as the Bus Stops tab lists them, whatever is booked and
+   whatever the seats. Every time is the tab's: Trip 1 is due back at Church
+   at the break row's time and Trip 2 leaves then. Nobody is told of a second
+   trip, because it is the timetable they booked. A leg nobody booked makes
+   it one trip that day. Worked out again each minute until Trip 1 starts. */
+function fixedLegsPlan(raw, route, line, counts, bus, at) {
+  const t1 = [], t2 = [], times = {};
+  let leg = 1, b1 = 0, b2 = 0;
+  for (const s of line) {
+    if (s.fixedLeg && s.legRoute === route) leg = s.fixedLeg;
+    const n = Number(counts[s.id]) || 0;
+    if (leg === 2) { t2.push(s.id); times[s.id] = s.time; b2 += n; } else { t1.push(s.id); b1 += n; }
+  }
+  const seats = Number(bus.seats) || 0;
+  const arrRow = stopsOnRoute(raw, route).find((s) => s.arrival) || {};
+  if (!b1 || !b2) return { none: "fits", fixed: true, at, seats, booked: b1 + b2 };
+  const brk = legBreakOf(raw, route);
+  return { at, seats, booked: b1 + b2, reg: bus.reg || "", t1, t2, b1, b2, fixed: true,
+           stopped: null, moves: [], told: at, t2Seen: t2.filter((id) => (Number(counts[id]) || 0) > 0),
+           reminded: 0, frozen: 0, times, dep: brk, arr: String(arrRow.time || ""), t1arr: brk,
+           legs: {}, legsAt: 0 };
 }
 
 const hhmmOf = (ms) => londonHHMM(new Date(Math.round(ms / 60000) * 60000));
@@ -14600,6 +14668,15 @@ async function sweepTripSplit(env) {
       rec = await splitPlan(env, key, route, raw, rotaRow);
       await splitPatch(env, key, route, () => rec);
       fresh = true;
+    } else if (rec.fixed) {
+      /* A two-leg route (w2.231.0): a leg booked or emptied after 06:01
+         changes the day quietly until Trip 1 starts. */
+      const ph = await splitPhase(env, key, route);
+      if (!ph.t1) {
+        const next = await splitPlan(env, key, route, raw, rotaRow);
+        const sig = (r) => [splitOn(r), (r.t1 || []).join(","), (r.t2 || []).join(",")].join("|");
+        if (next.fixed && sig(next) !== sig(rec)) rec = await splitPatch(env, key, route, () => next);
+      }
     } else if (await splitReplanDue(env, key, route, rec)) {
       /* LOOKED AT AGAIN UNTIL TRIP 1 STARTS (w2.109.0, audit 22 Nov 2026): a
          stop moved onto the route, a booking made by a coordinator after
@@ -14618,7 +14695,9 @@ async function sweepTripSplit(env) {
     }
     if (!splitOn(rec)) { n += await splitOffMorning(env, key, route, rec, raw); continue; }
     const phase = await splitPhase(env, key, route);
-    if (!phase.t2) {
+    if (rec.fixed) {
+      /* The tab's times stand (w2.231.0). */
+    } else if (!phase.t2) {
       let est = await splitTimes(env, key, route, rec, phase, rec.legs || {});
       const got = await splitLegs(env, key, route, rec, est, now);
       if (got) est = await splitTimes(env, key, route, Object.assign({}, rec, got), phase, got.legs);
@@ -14627,7 +14706,7 @@ async function sweepTripSplit(env) {
     } else if (!rec.frozen) {
       rec = await splitPatch(env, key, route, { frozen: now });
     }
-    if (fresh) { await splitNotice(env, key, route, rec, raw, rotaRow); n++; }
+    if (fresh && !rec.fixed) { await splitNotice(env, key, route, rec, raw, rotaRow); n++; }
     if (rec.lateOnly && !rec.lateTold) {
       rec = await splitPatch(env, key, route, { lateTold: now });
       await splitNotice(env, key, route, rec, raw, rotaRow); n++;
@@ -14678,7 +14757,7 @@ async function sweepTripSplit(env) {
        told, seats given up on Trip 1 make room for a Trip 2 stop. Before
        Trip 1 starts it moves by itself; after, the coordinators are told
        once per stop, so one can ring the passengers and tap To Trip 1. */
-    if (rec.told && !phase.t1Ended && !phase.t2 && rec.seats) {
+    if (rec.told && !rec.fixed && !phase.t1Ended && !phase.t2 && rec.seats) {
       try { n += await splitRoomAlert(env, key, route, rec, raw, phase); } catch (e) {}
     }
     if (!rec.told && (now >= cut + SPLIT_TELL_MIN * 60000 || phase.t1)) {
@@ -14885,6 +14964,8 @@ async function splitLateOneTrip(env, key, stop, seats, bookingId) {
   const route = baseRoute(stop.route);
   if (Date.now() < cutoffMs(key) + SPLIT_TELL_MIN * 60000) return null;
   if (await splitActive(env, key, route)) return null;
+  /* A two-leg route is worked out again by the minute's sweep (w2.231.0). */
+  if (hasLegs(await getStops(env, key, { noSplit: true }), route)) return null;
   const phase = await splitPhase(env, key, route);
   if (phase.t1) return null;
   const cap = await splitSeatsNow(env, key, route, {});
