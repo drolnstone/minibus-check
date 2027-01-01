@@ -1975,7 +1975,7 @@ var QKEY = "fleet.queue.v1";
    whoever is debugging off after the wrong thing entirely. If these three
    ever disagree again, the highest one is the truth and the others were
    forgotten. */
-var APP_VERSION = "v1.299.0";
+var APP_VERSION = "v1.300.0";
 /* How often an open screen asks the live server again (v1.201.0, Asim
    6 Dec 2026: every app as live as it can be). */
 var POLL_LIVE_MS = 5000;
@@ -13269,6 +13269,13 @@ if("serviceWorker" in navigator){
     var a = document.activeElement;
     if(a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)) return false;
     if(["hub","driver","stops","sent","rota"].indexOf(st.screen) === -1) return false;
+    /* Never in the middle of his run (v1.300.0, audit PRs 331-335, Asim
+       1 Jan 2027: "Add all audit findings"). On the Crossover two merges
+       reloaded both Driver Apps mid-run; an iPhone then gives the screen
+       lock back only on a tap, and North's last tap was 21:16, so its
+       screen went dark and the Church fence never ended the run. The new
+       version now waits until his run has ended. */
+    try{ if(trip && trip.started && !trip.ended && Date.now() - Number(trip.started) < 6 * 3600000) return false; }catch(e){}
     try{ if(tripLoadQ().length || loadQ().length) return false; }catch(e){ return false; }
     return true;
   };

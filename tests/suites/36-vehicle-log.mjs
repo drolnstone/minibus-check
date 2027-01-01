@@ -232,6 +232,53 @@ export default async function (root) {
     });
   });
 
+  /* NO PERMIT NEEDED (w2.228.0 · v1.174.0 · pages v1.300.0, Asim 1 Jan 2027:
+     YS70 PWE is parked in an unrestricted area). */
+  s.test("no permit needed: the date goes at once, the bus says so, and withdrawing it brings the date back", async (a) => {
+    await atTime(THU, async () => {
+      const { env } = await fresh();
+      const out = await act(env, { kind: "vlog", reg: "YS70 PWE", what: "Parking permit", status: "Done", none: true, given: "2027-05-01" });
+      a.ok(out.ok, JSON.stringify(out));
+      a.has(out.action && out.action.words, "No permit needed");
+      const load = await coord(env, { op: "load" });
+      const b = busOf(load, "YS70 PWE");
+      a.eq(b.dates.permit, "", "the permit date stayed");
+      a.ok((b.none || []).indexOf("permit") !== -1, "not marked Not needed");
+      a.eq(busOf(load, "NH56 FWP").dates.permit, "2027-01-31", "the other bus lost its date");
+      const e = load.vehicles.log["YS70 PWE"].find((x) => x.what === "Parking permit");
+      a.eq(e.next, "");
+      a.eq(e.how, "No permit needed");
+      /* Not for anything but a permit. */
+      const mot = await act(env, { kind: "vlog", reg: "NH56 FWP", what: "MOT", status: "Done", done: "2026-09-28", none: true });
+      a.ok(mot.ok, JSON.stringify(mot));
+      a.eq(busOf(await coord(env, { op: "load" }), "NH56 FWP").dates.mot, "2027-09-27", "an MOT took Not needed");
+    });
+  });
+
+  s.test("no permit needed on the sheet: the cell reads Not needed, the sync carries it, a date ends it", async (a) => {
+    await atTime(THU, async () => {
+      const L = sheet();
+      const body = vlogBody({ logId: "L-np", what: "Parking permit", was: "2027-01-31", early: null, next: "", how: "No permit needed", none: true,
+                              done: "2026-10-01", miles: null, garage: "", cost: null });
+      const out = call(L, "applyCoordAction", ss(L), A("np", "vlog", body), {});
+      a.ok(out.done && out.ok, JSON.stringify(out));
+      a.eq(busCell(L, "YS70 PWE", "Permit due"), "Not needed");
+      a.eq(iso(L, busCell(L, "NH56 FWP", "Permit due")), "2027-01-31");
+      const h = objs(L, "History").filter((r) => r["What changed"] === "Permit due");
+      a.eq(h.length, 1, "History: " + JSON.stringify(h));
+      a.eq(h[0] && h[0].To, "Not needed");
+      const y = call(L, "readBuses", ss(L)).find((x) => x.reg === "YS70 PWE");
+      a.eq(y.dates.permit, "", "read as a date");
+      a.eq(JSON.stringify(Array.from(y.none)), JSON.stringify(["permit"]));
+      /* The five minute check does not take it for a date typed by hand. */
+      a.eq(call(L, "busDatesAudit", ss(L), "test", ""), 0, "written on History twice");
+      /* Withdrawn: the date it had before comes back. */
+      const w = call(L, "applyCoordAction", ss(L), A("npw", "vfix", { logId: "C-npw", corrects: "L-np", reg: "YS70 PWE", what: "Parking permit", withdraw: true, why: "" }), {});
+      a.ok(w.done && w.ok, JSON.stringify(w));
+      a.eq(iso(L, busCell(L, "YS70 PWE", "Permit due")), "2027-01-31", "the date did not come back");
+    });
+  });
+
   s.test("the sheet's log and jobs reach the app through the sync itself", async (a) => {
     await atTime(THU, async () => {
       const { env } = await fresh();
@@ -650,8 +697,11 @@ export default async function (root) {
     await atTime(THU, async () => {
       const L = sheet();
       call(L, "vlogBoot", ss(L));
-      const rule = ss(L).getSheetByName("Buses").getRange(5, TABS["Buses"].indexOf("Permit due") + 1).getDataValidation();
+      const rule = ss(L).getSheetByName("Buses").getRange(5, TABS["Buses"].indexOf("Insurance due") + 1).getDataValidation();
       a.ok(rule && rule._date, "no date rule after the first sync");
+      /* Parking permit: a date or "Not needed" (v1.174.0). */
+      const pr = ss(L).getSheetByName("Buses").getRange(5, TABS["Buses"].indexOf("Permit due") + 1).getDataValidation();
+      a.has(pr && pr._formula, "not needed", "the permit column does not take Not needed");
       a.ok(ss(L).getSheetByName("History"), "no History tab");
       a.ok(objs(L, "Vehicle Log").length === 8, "the log was not started");
       a.eq(L.gas.props.vlogReady, L.ctx.SCRIPT_VERSION, "not marked done, so it would all run again");

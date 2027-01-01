@@ -47,7 +47,7 @@
    script the copy I last pasted? Both apps print it beside their own.
 
    Reported by "Is everything working?" and stamped on every reply. */
-var SCRIPT_VERSION = "v1.173.0";
+var SCRIPT_VERSION = "v1.174.0";
 
 var TOKEN = "minibusapp";                   // must match config.js
 
@@ -1002,10 +1002,20 @@ function busDateRules(sh) {
     .setAllowInvalid(false)
     .setHelpText("A date, like 17/06/2027.")
     .build();
+  /* Parking permit: a date, or "Not needed" (v1.174.0, Asim 1 Jan 2027: YS70
+     PWE is parked where no permit is needed). */
+  var letter = function (n) { var t = ""; while (n > 0) { var m = (n - 1) % 26; t = String.fromCharCode(65 + m) + t; n = Math.floor((n - 1) / 26); } return t; };
   RENEW_KEYS.forEach(function (k) {
     if (!bc[k]) return;
     var r = sh.getRange(2, bc[k], 2000, 1);
-    r.setDataValidation(rule);
+    if (k === "permit") {
+      var c = letter(bc[k]) + "2";
+      r.setDataValidation(SpreadsheetApp.newDataValidation()
+        .requireFormulaSatisfied("=OR(ISNUMBER(" + c + "),TRIM(LOWER(" + c + "))=\"not needed\")")
+        .setAllowInvalid(false)
+        .setHelpText("A date, like 17/06/2027, or Not needed.")
+        .build());
+    } else r.setDataValidation(rule);
     r.setNumberFormat("dd/mm/yyyy");
   });
 }
@@ -1109,6 +1119,7 @@ function readBusesFresh(ss) {
       notes: String(at1(r, c.notes) || "").trim(),
       dates: { mot: isoDay(at1(r, c.mot)), service: isoDay(at1(r, c.service)),
                insurance: isoDay(at1(r, c.insurance)), permit: isoDay(at1(r, c.permit)) },
+      none: ["mot", "service", "insurance", "permit"].filter(function (k) { return c[k] && notNeededCell(at1(r, c[k])); }),
       oddRoute: (function (x) { return x === "N" ? "North" : x === "S" ? "South" : ""; })(
         String(at1(r, c.oddRoute) || "").trim().toUpperCase().charAt(0))
     });
@@ -1174,6 +1185,14 @@ var PAPERS_STOP_KEYS = ["insurance", "mot"];
 /* ---- when each renewal next falls due ---------------------------------
    The same rules as rnNextDue in worker.js and coord/index.html. Read the
    note there; tests/suites/36-vehicle-log.mjs holds the three together. */
+/* A renewal a bus does not need (v1.174.0, Asim 1 Jan 2027: YS70 PWE is
+   parked where no permit is needed). The Buses tab cell reads "Not needed";
+   the Vehicle Log entry's How says "No permit needed". Its date is blank
+   everywhere else, so nothing falls due. */
+var NOT_NEEDED = "none";
+var NOT_NEEDED_WORDS = "Not needed";
+var NOT_NEEDED_HOW = "No permit needed";
+function notNeededCell(v) { return /^\s*not\s+needed\s*$/i.test(String(v == null ? "" : v)); }
 var RENEWALS = {
   mot:       { label: "MOT",            column: "MOT due" },
   service:   { label: "Service",        column: "Service due" },
@@ -1443,7 +1462,7 @@ function busDatesNow(ss) {
       var v = at1(r, bc[k]);
       var key = isoDay(v);
       var raw = String(v == null ? "" : v).trim();
-      d[k] = key || (raw ? "?" + raw.slice(0, 40) : "");
+      d[k] = key || (notNeededCell(v) ? NOT_NEEDED : raw ? "?" + raw.slice(0, 40) : "");
     });
     out[reg] = d;
   });
@@ -1467,7 +1486,7 @@ function busSeenWrite(v) {
    same change is never written down twice. */
 function busDateWrite(ss, reg, item, key, h) {
   var sh = ss.getSheetByName(BUSES_SHEET);
-  if (!sh || sh.getLastRow() < 2 || !RENEWALS[item] || !rnParts(key)) return null;
+  if (!sh || sh.getLastRow() < 2 || !RENEWALS[item] || !(rnParts(key) || key === NOT_NEEDED)) return null;
   var bc = colsSoft(sh, BUSES_SHEET);
   if (!bc.reg || !bc[item]) return null;
   var want = String(reg || "").trim().toUpperCase();
@@ -1482,7 +1501,18 @@ function busDateWrite(ss, reg, item, key, h) {
   var fromKey = isoDay(had);
   var fromRaw = String(had == null ? "" : had).trim();
   var seen = busSeenRead() || busDatesNow(ss);
-  if (fromKey !== key) {
+  if (key === NOT_NEEDED) {
+    /* Not needed (v1.174.0): the words in the cell, as text. */
+    if (!notNeededCell(had)) {
+      try { cell.setNumberFormat("@"); } catch (err) {}
+      cell.setValue(NOT_NEEDED_WORDS);
+      historyAdd(ss, [{ who: h.who, where: h.where, reg: want, what: RENEWALS[item].column,
+                        from: fromKey ? ukDay(fromKey) : (fromRaw || "(blank)"), to: NOT_NEEDED_WORDS,
+                        why: h.why || "", ref: h.ref || "" }]);
+    }
+    fromKey = notNeededCell(had) ? NOT_NEEDED : fromKey;
+  } else if (fromKey !== key) {
+    if (notNeededCell(had)) { try { cell.setNumberFormat("dd/mm/yyyy"); } catch (err) {} }
     cell.setValue(keyToDate(key));
     try { cell.setNumberFormat("dd/mm/yyyy"); } catch (err) {}
     historyAdd(ss, [{ who: h.who, where: h.where, reg: want, what: RENEWALS[item].column,
@@ -1508,7 +1538,7 @@ function busDatesAudit(ss, where, who) {
     var seen = busSeenRead();
     if (!seen) { busSeenWrite(now); return 0; }
     var rows = [];
-    var show = function (x) { return !x ? "(blank)" : x.charAt(0) === "?" ? x.slice(1) : ukDay(x); };
+    var show = function (x) { return !x ? "(blank)" : x === NOT_NEEDED ? NOT_NEEDED_WORDS : x.charAt(0) === "?" ? x.slice(1) : ukDay(x); };
     Object.keys(now).forEach(function (reg) {
       var was = seen[reg];
       if (!was) {
@@ -1800,15 +1830,16 @@ function coordVlog(ss, a, b, by) {
                    boughtBy: b.boughtBy, paidBy: b.paidBy, litres: b.litres,
                    drove: b.drove || "", taken: b.taken });
   var item = VLOG_ITEM[b.what];
-  var moves = b.status === "Done" && item && rnParts(b.next) && vlogIsLatest(ss, reg, item, b.logId);
-  var older = b.status === "Done" && item && rnParts(b.next) && !moves;
+  var dated = rnParts(b.next) || (item === "permit" && b.none);
+  var moves = b.status === "Done" && item && dated && vlogIsLatest(ss, reg, item, b.logId);
+  var older = b.status === "Done" && item && dated && !moves;
   historyAdd(ss, [{ who: by, where: where, reg: reg, what: "Vehicle Log: " + b.what, from: "",
                     to: vlogSummary(b), ref: b.logId,
                     why: [b.notes || "", older ? "A later entry stands, so the Buses tab keeps its date." : ""]
                            .filter(function (x) { return x; }).join(". ") }]);
   if (moves) {
-    busDateWrite(ss, reg, item, b.next, { who: by, where: where, ref: b.logId,
-      why: b.what + " done " + ukDay(b.done) + ": " + b.how });
+    busDateWrite(ss, reg, item, b.none ? NOT_NEEDED : b.next, { who: by, where: where, ref: b.logId,
+      why: b.none ? NOT_NEEDED_HOW : b.what + " done " + ukDay(b.done) + ": " + b.how });
   }
   (b.defects || []).forEach(function (key) {
     defectSetStatus(ss, key, "Fixed", "Put right: " + b.what + ", " + ukDay(b.done) + " (" + b.logId + ")",
@@ -1861,8 +1892,8 @@ function coordVfix(ss, a, b, by) {
     if (touched[k]) return;
     touched[k] = true;
     var latest = vlogLatest(after, p[0], p[1]);
-    var target = latest ? latest.next : (p[0] === orig.reg && VLOG_ITEM[orig.what] === p[1] ? orig.was : "");
-    if (rnParts(target)) {
+    var target = latest ? (latest.next || (latest.how === NOT_NEEDED_HOW ? NOT_NEEDED : "")) : (p[0] === orig.reg && VLOG_ITEM[orig.what] === p[1] ? orig.was : "");
+    if (rnParts(target) || target === NOT_NEEDED) {
       busDateWrite(ss, p[0], p[1], target, { who: by, where: where, ref: b.logId,
         why: b.withdraw ? "an entry was withdrawn: " + (b.why || "") : "an entry was corrected: " + (b.why || "") });
     }
@@ -4193,6 +4224,8 @@ function pushToWorker() {
        dates to the driver app and builds the rotation from the pairing. */
     return { reg: b.reg, seats: b.seats, active: b.active,
              dates: b.dates || {}, oddRoute: b.oddRoute || "",
+             /* "Not needed" (v1.174.0): no date, and said so. */
+             none: b.none || [],
              /* From v1.98.0, for the coordinator's Buses screen. */
              notes: b.notes || "" };
   });

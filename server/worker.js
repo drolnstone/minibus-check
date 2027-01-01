@@ -24,7 +24,7 @@
    which backend served a page without opening anything.
    ========================================================================== */
 
-const SCRIPT_VERSION = "w2.227.0";
+const SCRIPT_VERSION = "w2.228.0";
 
 /* THE SHEET'S OWN VERSION, so both apps can print all three numbers on one
    line and nobody has to open the spreadsheet to find the third.
@@ -1993,10 +1993,10 @@ async function getBuses(env) {
       if (a.kind === "bus") { edits.push(a.body || {}); continue; }
       const b = a.body || {};
       const set = (reg, item, next) => {
-        if (!reg || !item || !rnParts(next)) return;
+        if (!reg || !item || !(rnParts(next) || next === NOT_NEEDED)) return;
         (over[String(reg).toUpperCase()] = over[String(reg).toUpperCase()] || {})[item] = next;
       };
-      if (a.kind === "vlog" && b.status === "Done" && b.moves !== false) set(b.reg, VLOG_ITEM[b.what], b.next);
+      if (a.kind === "vlog" && b.status === "Done" && b.moves !== false) set(b.reg, VLOG_ITEM[b.what], b.none ? NOT_NEEDED : b.next);
       if (a.kind === "vfix") for (const t of b.targets || []) set(t.reg, t.item, t.next);
     }
   } catch (e) {}
@@ -2007,6 +2007,7 @@ async function getBuses(env) {
        none, so the Buses screen does not offer to change them. */
     return { reg: b.reg, seats: Number(b.seats) || 0, active: !!b.active,
              dates: Object.assign({}, x.dates || {}), oddRoute: x.oddRoute || "",
+             none: Array.isArray(x.none) ? x.none.slice() : [],
              notes: typeof x.notes === "string" ? x.notes : "", noNotes: typeof x.notes !== "string" || !!x.notesCut };
   });
   for (const e of edits) busEditApply(list, e);
@@ -2014,7 +2015,14 @@ async function getBuses(env) {
      too. */
   for (const b of list) {
     const o = over[String(b.reg || "").toUpperCase()];
-    if (o) b.dates = Object.assign({}, b.dates || {}, o);
+    if (!o) continue;
+    b.dates = Object.assign({}, b.dates || {});
+    b.none = (b.none || []).slice();
+    for (const k of Object.keys(o)) {
+      /* Not needed (w2.228.0): no date, and said so; a real date ends it. */
+      if (o[k] === NOT_NEEDED) { b.dates[k] = ""; if (b.none.indexOf(k) === -1) b.none.push(k); }
+      else { b.dates[k] = o[k]; b.none = b.none.filter((x) => x !== k); }
+    }
   }
   return list;
 }
@@ -5493,7 +5501,10 @@ async function handleSync(env, body) {
         const r = String(b.oddRoute || "");
         extra[String(b.reg).toUpperCase()] = {
           dates: { mot: day(d.mot), service: day(d.service), insurance: day(d.insurance), permit: day(d.permit) },
-          oddRoute: r === "North" || r === "South" ? r : ""
+          oddRoute: r === "North" || r === "South" ? r : "",
+          /* "Not needed" on the Buses tab (w2.228.0, Asim 1 Jan 2027: YS70 PWE
+             is parked where no permit is needed). Its date stays blank. */
+          none: (Array.isArray(b.none) ? b.none : []).filter((k) => RENEWALS[k])
         };
         /* From v1.98.0, for the coordinator's Buses screen. Longer than the
            app takes, they are left to the tab (notesCut), so a save from the
@@ -12942,6 +12953,11 @@ const DEFECT_KINDS = ["Defect", "Advisory"];
 
    A date typed from the certificate or the policy always wins, and is said
    to have. Every answer carries its reason, which goes on the log. */
+/* A renewal a bus does not need (w2.228.0, Asim 1 Jan 2027): a parking
+   permit for a bus parked where none is needed. On the Buses tab the cell
+   reads "Not needed"; on the Vehicle Log the entry's How says so. */
+const NOT_NEEDED = "none";
+const NOT_NEEDED_HOW = "No permit needed";
 const RENEWALS = {
   mot:       { label: "MOT",            column: "MOT due" },
   service:   { label: "Service",        column: "Service due" },
@@ -13191,7 +13207,9 @@ async function actVlog(env, me, act, id) {
   const item = VLOG_ITEM[what] || "";
   const was = item && !booking ? ((bus.dates || {})[item] || "") : "";
   const given = item && !booking ? vlogDay(act.given) : "";
-  let nd = item && !booking ? rnNextDue(item, done, was, given) : { next: "", how: "" };
+  /* No permit needed (w2.228.0): the date goes, and the bus says Not needed. */
+  const none = item === "permit" && !booking && !!act.none;
+  let nd = none ? { next: "", how: NOT_NEEDED_HOW } : item && !booking ? rnNextDue(item, done, was, given) : { next: "", how: "" };
   /* A service done on the same visit as the MOT may be lined up with it. The
      MOT's date is the one the bus has now, so record the MOT first. Only an
      MOT six to thirteen months off: lined up with one due in three weeks,
@@ -13219,13 +13237,13 @@ async function actVlog(env, me, act, id) {
   /* From w2.38.0 an older job recorded late (last year's MOT, say) goes on
      the log without moving the bus's date, which a later entry has set. The
      sheet decides the same way (vlogIsLatest). */
-  let moves = !!(item && !booking && nd.next);
+  let moves = !!(item && !booking && (nd.next || none));
   if (moves) {
     const latest = vlogLatestIn((await coordVehiclesView(env)).log[reg], item);
     if (latest && latest.done > done) moves = false;
   }
   const body = {
-    logId: "L-" + id, reg: reg, what: what, status: booking ? "Booked" : "Done", moves: moves,
+    logId: "L-" + id, reg: reg, what: what, status: booking ? "Booked" : "Done", moves: moves, none: none,
     done: done, bookedFor: bookedFor, was: was, early: was && done ? rnDays(was, done) : null,
     next: nd.next, how: nd.how, given: given, miles: miles, garage: vlogText(act.garage, 80), cost: cost,
     defects: defects, defectNames: defectNames, notes: vlogText(act.notes, 500), fuel: fuel,
@@ -13234,6 +13252,7 @@ async function actVlog(env, me, act, id) {
   };
   const words = reg + ": " + what + (booking ? " booked for " + rnUk(bookedFor) : (fuel ? " bought " : " done ") + rnUk(done)) + (fuel ? ", " + fuel : "") +
                 (nd.next ? ". Next due " + rnUk(nd.next) + (moves ? "" : ", but a later entry stands, so the bus keeps its date") : "") +
+                (none ? ". No permit needed" + (moves ? "" : ", but a later entry stands, so the bus keeps its date") : "") +
                 (defectNames.length ? ". Put right: " + defectNames.join(", ") : "") + ".";
   return { ok: true, sunday: "", body: body, words: words };
 }
@@ -13365,8 +13384,8 @@ async function actVfix(env, me, act, id) {
   const targets = [];
   for (const item of [VLOG_ITEM[orig.what], VLOG_ITEM[body.what]].filter((x, i, a) => x && a.indexOf(x) === i)) {
     const latest = vlogLatestIn(list, item);
-    const next = latest ? latest.next : (VLOG_ITEM[orig.what] === item ? orig.was : "");
-    if (rnParts(next)) targets.push({ reg: origReg, item: item, next: next });
+    const next = latest ? (latest.next || (latest.how === NOT_NEEDED_HOW ? NOT_NEEDED : "")) : (VLOG_ITEM[orig.what] === item ? orig.was : "");
+    if (rnParts(next) || next === NOT_NEEDED) targets.push({ reg: origReg, item: item, next: next });
   }
   body.targets = targets;
   const words = origReg + ": " + orig.what + (withdraw ? " entry withdrawn" : " entry corrected") +
@@ -16971,7 +16990,7 @@ async function coordLoad(env, me) {
   const buses = await getBuses(env);
   /* From w2.35.0 also what the Buses screen changes, and whether it is still
      on its way to the sheet. */
-  out.buses = buses.map((b) => ({ reg: b.reg, seats: b.seats, active: b.active, dates: b.dates || {},
+  out.buses = buses.map((b) => ({ reg: b.reg, seats: b.seats, active: b.active, dates: b.dates || {}, none: b.none || [],
                                   oddRoute: b.oddRoute || "", notes: b.notes || "", noNotes: !!b.noNotes,
                                   waiting: !!b.waiting }));
   out.busEdits = true;

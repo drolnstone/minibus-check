@@ -1,11 +1,20 @@
 MINIBUS
 =======
-  pages v1.299.0 · server w2.227.0 · sheet v1.173.0
+  pages v1.300.0 · server w2.228.0 · sheet v1.174.0
 
-YOU ARE ON   pages v1.297.0 · server w2.224.0 · sheet v1.173.0
+YOU ARE ON   pages v1.299.0 · server w2.227.0 · sheet v1.173.0
 MERGING      takes you to the line above. Nothing to run by hand.
 
-WHAT CHANGES (31 Dec 2026)
+WHAT CHANGES (1 Jan 2027)
+  1. Coordinator App, Record something, Parking permit: a "No permit
+     needed" tick. The date goes, the bus page says "Not needed", nothing
+     falls due. The Buses tab cell reads "Not needed" (the column now takes
+     a date or those words). Withdrawing the entry brings the date back.
+  2. Driver App: a new version no longer reloads the app in the middle of
+     the driver's own run; it waits until the run has ended (audit PRs
+     331-335, Medium).
+
+PREVIOUS (31 Dec 2026)
   A. Event list for the driver handed the run, and a map link at each
      booked stop (see the PR).
   B. Asim: "the wording mattered"; "Go alongside everything and
