@@ -1,11 +1,18 @@
 MINIBUS
 =======
-  pages v1.301.0 · server w2.229.0 · sheet v1.175.0
+  pages v1.302.0 · server w2.230.0 · sheet v1.175.0
 
-YOU ARE ON   pages v1.301.0 · server w2.228.0 · sheet v1.174.0
+YOU ARE ON   pages v1.301.0 · server w2.229.0 · sheet v1.175.0
 MERGING      takes you to the line above. Nothing to run by hand.
 
-WHAT CHANGES (1 Jan 2027, morning)
+WHAT CHANGES (1 Jan 2027, audit PRs 336-338)
+  1. Correct it on a "No permit needed" entry keeps it so: the Correct
+     screen has the No permit needed tick, ticked for such an entry, and
+     no permit date comes back.
+  2. Coordinator App, a bus's page: the Fuel row opens Record something
+     with Fuel chosen, like the four rows below it.
+
+PREVIOUS (1 Jan 2027, morning)
   1. An event's parked mileage reaches the Vehicle Log whole. The What
      dropdown refused "Parked mileage", so NH56's 01:41 reading was only
      half written and the Crossover South run report said "Parked mileage

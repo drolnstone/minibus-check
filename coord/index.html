@@ -8,7 +8,7 @@
 <meta name="apple-mobile-web-app-title" content="Coordinator App">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
-<!-- BUILD v1.301.0 · THE COORDINATOR'S APP.
+<!-- BUILD v1.302.0 · THE COORDINATOR'S APP.
 
      What the coordinator used to open the spreadsheet for, on his phone: the
      rota, rota requests, bookings, defects, each bus's dates and records (from
@@ -930,7 +930,7 @@ button,.btn,a{-webkit-tap-highlight-color:transparent}
 
 /* Bump with APP_VERSION in index.html, CACHE in sw.js and the passenger
    page's two. One number for every page in the release. */
-var PAGE_VERSION = "v1.301.0";
+var PAGE_VERSION = "v1.302.0";
 
 var CFG = window.CONFIG || {};
 var LIVE = String(CFG.liveEndpoint || "").replace(/\/+$/, "");
@@ -4335,9 +4335,13 @@ function fuelBar(f){
   if(!n) return "";
   return fuelGaugeHtml(n, "", { small:true, cls:"fuelbar" });
 }
-function fuelRow(reg){
+/* tap (v1.302.0, audit PRs 336-338, Asim 1 Jan 2027: "none of the top 5
+   rows are tappable"): on the bus's own page the Fuel row opens Record
+   something with Fuel chosen, like the four due rows below it. */
+function fuelRow(reg, tap){
   var f = fuelOf(reg);
-  if(!f) return '<span class="due"><b>Fuel</b><span class="when">Not set</span></span>';
+  var open = tap ? '<span class="due due-tap" role="button" tabindex="0" data-do="fuelbuy" data-reg="' + esc(reg) + '">' : '<span class="due">';
+  if(!f) return open + '<b>Fuel</b><span class="when">Not set</span></span>';
   var n = fuelStep(f.fuel);
   /* Red at 1/4 or less, where Needs fuel comes on; amber to 3/8. */
   var tone = n && n <= 4 ? "late" : n && n <= 6 ? "soon" : "";
@@ -4345,7 +4349,7 @@ function fuelRow(reg){
   var dm = /^(\d\d)\/(\d\d)\/(\d{4})$/.exec(f.date || "");
   var day = dm ? shortDay(dm[3] + "-" + dm[2] + "-" + dm[1]) : (f.date || "");
   var when = [(f.bought ? "Bought " : f.used ? "Used " : f.parked ? "Parked " : "") + (day ? day + (f.time ? " " + f.time : "") : ""), f.driver].filter(Boolean).join(", ");
-  return '<span class="due"><b>Fuel</b><span class="when ' + tone + '">' + esc(f.fuel) + '</span>' + bar +
+  return open + '<b>Fuel</b><span class="when ' + tone + '">' + esc(f.fuel) + '</span>' + bar +
          (when ? '<small>' + esc(when) + '</small>' : '') + '</span>';
 }
 /* The latest standing entry that set one renewal's date. */
@@ -4513,7 +4517,7 @@ function paintBus(reg){
   }
   var dn = defectGroups(defectsOf(b.reg)).length;
   if(dn) h += '<button class="need" type="button" data-go="defects"><p>' + esc(dn === 1 ? "A defect is open on this bus." : dn + " defects are open on this bus.") + '</p><span class="go">›</span></button>';
-  h += '<div class="card bus-dates">' + fuelRow(b.reg) + dueRows(b, null, true) + '</div>';
+  h += '<div class="card bus-dates">' + fuelRow(b.reg, true) + dueRows(b, null, true) + '</div>';
   /* From v1.124.0: the last walkaround's mileage and the parked reading
      after it. */
   if(D && D.parked){
@@ -5036,14 +5040,18 @@ function correctEntry(reg, id){
   var fuelled = x.what === "Fuel" && !booking, bought = fuelled && !!x.boughtBy;
   var buyers = bought ? buyerNames() : [];
   if(bought && !buyers.some(function(n){ return same(n, x.boughtBy); })) buyers.push(x.boughtBy);
-  VL = { reg: b.reg, fuel: fuelled ? fuelStep(x.fuel) : 0 };
+  /* No permit needed stays when the entry is put right (v1.302.0, audit PRs
+     336-338): the tick is there, ticked for an entry that said so. */
+  var permitTick = item === "permit" && !booking;
+  VL = { reg: b.reg, fuel: fuelled ? fuelStep(x.fuel) : 0, none: permitTick && !x.next && x.how === "No permit needed" };
   openSheet({ eyebrow: b.reg + " · " + x.what, title: "Put this entry right",
     line: booking ? "Booked for " + ukDay(x.bookedFor) + "." : x.done ? "Done " + ukDay(x.done) + (x.next ? ", next due " + ukDay(x.next) : "") + "." : "",
     body: '<div class="chips" id="vfMode"><button type="button" data-m="fix" class="on">Correct it</button><button type="button" data-m="withdraw">Withdraw it</button></div>' +
           '<div id="vfFix">' +
           (booking ? '<div class="field"><label for="vfFor">Booked for</label><input type="date" id="vfFor" value="' + esc(x.bookedFor) + '"></div>'
                    : '<div class="field"><label for="vfDay">Day it was done</label><input type="date" id="vfDay" value="' + esc(x.done) + '" max="' + esc(calToday()) + '"></div>' +
-                     (item ? '<div class="field"><label for="vfGiven">' + esc(givenLabel(item)) + '</label><input type="date" id="vfGiven" value="' + esc(x.given || "") + '"></div>' : '') +
+                     (item ? '<div class="field"><label for="vfGiven" id="vfGivenL"' + (VL.none ? ' hidden' : '') + '>' + esc(givenLabel(item)) + '</label><input type="date" id="vfGiven" value="' + esc(x.given || "") + '"' + (VL.none ? ' hidden' : '') + '>' +
+                              (permitTick ? '<label class="check"><input type="checkbox" id="vfNone"' + (VL.none ? ' checked' : '') + '><span>No permit needed</span></label>' : '') + '</div>' : '') +
                      '<p class="preview" id="vfNext" hidden></p>') +
           (fuelled ? '<div class="field"><label>Fuel level</label><div class="fuelpick" id="vfFuel"></div></div>' : '') +
           (bought ? '<div class="field"><label for="vfBuyer">Bought by</label><select id="vfBuyer">' +
@@ -5067,6 +5075,7 @@ function correctEntry(reg, id){
         a.done = $("vfDay").value || x.done;
         if(a.done > calToday()){ sheetSay("That day has not come yet.", true); return; }
         if(item) a.given = $("vfGiven").value || "";
+        if(permitTick && VL.none){ a.none = true; a.given = ""; }
       }
       var miles = numIn($("vfMiles").value), cost = numIn($("vfCost").value);
       if(miles !== miles){ sheetSay("The mileage is not a number of miles.", true); return; }
@@ -5092,6 +5101,8 @@ function correctEntry(reg, id){
     var p = $("vfNext");
     if(!p) return;
     var day = $("vfDay").value, given = $("vfGiven") ? $("vfGiven").value : "";
+    if(permitTick){ $("vfGiven").hidden = VL.none; $("vfGivenL").hidden = VL.none; }
+    if(permitTick && VL.none){ p.hidden = false; p.textContent = "No permit needed."; return; }
     var nd = item && rnParts(day) ? rnNextDue(item, day, x.was || "", given) : { next: "" };
     p.hidden = !nd.next;
     if(nd.next) p.textContent = "Next due " + ukDay(nd.next) + ".";
@@ -5105,6 +5116,7 @@ function correctEntry(reg, id){
     };
   });
   ["vfDay", "vfGiven"].forEach(function(id){ var el = $(id); if(el){ el.onchange = show; el.oninput = show; } });
+  if($("vfNone")) $("vfNone").onchange = function(){ VL.none = this.checked; show(); };
   if(fuelled){
     $("vfFuel").innerHTML = fuelGaugeHtml(VL.fuel);
     fuelGaugeBind($("vfFuel").firstChild, function(){ return VL.fuel; }, function(n){ VL.fuel = n; sheetSay(""); });
