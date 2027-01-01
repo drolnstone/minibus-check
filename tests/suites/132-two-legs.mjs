@@ -171,5 +171,21 @@ export default async function (root) {
     a.eq(al.length, 0, JSON.stringify(al));
   });
 
+  s.test("Who is booked: the South rota driver's numbers cover both legs after 06:01, and say which stops are leg 2", async (a) => {
+    const { env } = await fresh();
+    await atTime(T("06:01"), () => W.sweepTripSplit(env));
+    const row = await W.getRotaRow(env, KEY);
+    const who = W.rotaDriverFor(row, "South");
+    a.ok(who, "a South driver on the rota");
+    await env.DB.prepare("DELETE FROM drivers WHERE lower(name)=lower(?)").bind(who).run();
+    await env.DB.prepare("INSERT INTO drivers (name, role, route, ord, active, pin_hash) VALUES (?,?,?,1,1,?)")
+      .bind(who, "Driver", "South", await W.pinHashOf(env, who, "1357")).run();
+    const out = await atTime(T("07:30"), async () => JSON.parse(await (await W.handleStopPeople(env, { driver: who, pin: "1357", route: "South" })).text()));
+    a.ok(out.ok, JSON.stringify(out));
+    a.ok(out.people.S01 && out.people.S01.length, "a leg 2 stop is listed while Trip 1 runs");
+    a.ok(out.people.S03 && out.people.S03.length, "a leg 1 stop too");
+    a.eq((out.leg2 || []).join(","), "S01,S02");
+  });
+
   return s;
 }

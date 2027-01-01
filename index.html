@@ -1975,7 +1975,7 @@ var QKEY = "fleet.queue.v1";
    whoever is debugging off after the wrong thing entirely. If these three
    ever disagree again, the highest one is the truth and the others were
    forgotten. */
-var APP_VERSION = "v1.303.0";
+var APP_VERSION = "v1.304.0";
 /* How often an open screen asks the live server again (v1.201.0, Asim
    6 Dec 2026: every app as live as it can be). */
 var POLL_LIVE_MS = 5000;
@@ -3607,7 +3607,7 @@ function show(n){
   if(n==="hub" && goUsedWanted && st.driver){ var uw=goUsedWanted; goUsedWanted=null; setTimeout(function(){ usedGo(uw); }, 0); }
   if(n==="hub") dutyStart(); else dutyStop();
   /* Who is booked, under a special event's night stops (v1.260.0). */
-  if(n==="stops"){ var sw=$("stopsWho"), msp=mySpecial(); if(sw) sw.style.display = (msp && msp.date===rotaKey(new Date())) ? "" : "none"; }
+  if(n==="stops"){ var sw=$("stopsWho"), msp=mySpecial(); if(sw) sw.style.display = (whoRoute || (msp && msp.date===rotaKey(new Date()))) ? "" : "none"; }
   rotaWatch(n==="rota");
   if(n==="hub") parkStart(); else parkStop();
   if(n==="hub") usedHubPaint();
@@ -4313,7 +4313,7 @@ function openDefectsHTML(reg){
       return '<li><b>' + esc(d.item) + '</b>' +
              (d.crit ? ' <span class="crit">critical</span>' : '') +
              (d.kind==="Advisory" ? ' <span class="adv">advisory</span>' : '') +
-             (d.n > 1 ? ' <span class="adv">' + d.n + ' reports</span>' : '') +
+             (d.n ? ' <span class="adv">' + d.n + (d.n === 1 ? ' report' : ' reports') + '</span>' : '') +
              (d.note ? '<br>' + esc(d.note) : '') + '</li>';
     }).join("") +
     (list.length > 6 ? '<li>and ' + (list.length-6) + ' more</li>' : '') +
@@ -9573,6 +9573,11 @@ function rotaPaintStops(){
      named for this route on it, not the coming Sunday's. */
   var evAhead  = (!spRunning() && stopsViewSp()) || null;
   var callMine = evAhead ? !!(evAhead.kind!=="journey" && sameName(st.driver||"", route==="South" ? evAhead.south : evAhead.north)) : mayTap;
+  /* Who is booked on a Sunday too (v1.304.0, Asim, 1 Jan 2027): his own
+     route, every booked stop in one list, until his run ends. */
+  whoRoute = (!evAhead && !spRunning() && callMine && !view.ended) ? route : "";
+  var whoBtn = $("stopsWho"), whoSp = mySpecial();
+  if(whoBtn) whoBtn.style.display = (whoRoute || (whoSp && whoSp.date===rotaKey(new Date()))) ? "" : "none";
   var watching = !mayTap && tripMayWatch();
   var queued   = tripLoadQ().length;
   /* Any pickup on a route he cannot tap can be followed. */
@@ -10836,7 +10841,7 @@ function pickPaint(s){
             '<div class="pick-btns">';
     calls.forEach(function(p){
       h += '<button class="btn btn-ghost pick-call" type="button" data-pickcall="'+esc(pickPhoneHref(p.phone))+'">'+
-             'Call passenger<small>'+esc(p.phone)+(p.seats>1 ? ' · '+p.seats+' people' : '')+'</small></button>';
+             'Call passenger<small>'+esc(p.phone)+' · '+(p.seats||1)+((p.seats||1)===1?' person':' people')+'</small></button>';
     });
     h += '<button class="btn btn-tap" type="button" data-pick="pickup">Picked up</button>'+
          '<button class="btn btn-ghost" type="button" data-pick="empty">Nobody here</button>'+
@@ -10920,7 +10925,8 @@ function aheadFetch(route, cb){
     .then(function(t){
       var out = JSON.parse(t);
       aheadPeople = { route: route, day: aheadDay(), at: Date.now(),
-                      people: (out && out.ok === true && out.people) ? out.people : {} };
+                      people: (out && out.ok === true && out.people) ? out.people : {},
+                      leg2: (out && out.ok === true && out.leg2) ? out.leg2 : [] };
       cb();
     })
     .catch(function(){ cb(); });
@@ -10948,7 +10954,7 @@ function aheadPaint(){
   else if(!list.length) h += '<p class="pick-n">No number</p>';
   list.forEach(function(p){
     h += '<button class="btn btn-ghost pick-call" type="button" data-aheadcall="'+esc(pickPhoneHref(p.phone))+'">'+
-           'Call passenger<small>'+esc(p.phone)+(p.seats>1 ? ' · '+p.seats+' people' : '')+(p.home === true ? ' · Drop-off' : p.home === false ? ' · No drop-off' : '')+'</small></button>';
+           'Call passenger<small>'+esc(p.phone)+' · '+(p.seats||1)+((p.seats||1)===1?' person':' people')+(p.home === true ? ' · Drop-off' : p.home === false ? ' · No drop-off' : '')+'</small></button>';
   });
   h += '<button class="btn btn-ghost" type="button" id="aheadShut">Close</button></div>';
   var box = $("aheadModal");
@@ -11164,7 +11170,7 @@ function spPaint(sp){
       x.people.forEach(function(p){
         if(!p.phone) return;
         h += '<button class="btn btn-ghost pick-call" type="button" data-spcall="'+esc(pickPhoneHref(p.phone))+'">Call passenger<small>'+
-             esc(p.phone)+(p.seats>1 ? ' \u00B7 '+p.seats+' people' : '')+(p.home ? (spList.journey ? ' \u00B7 Return' : ' \u00B7 Drop-off') : (spList.journey ? ' \u00B7 No return' : ' \u00B7 No drop-off'))+'</small></button>';
+             esc(p.phone)+' \u00B7 '+(p.seats||1)+((p.seats||1)===1?' person':' people')+(p.home ? (spList.journey ? ' \u00B7 Return' : ' \u00B7 Drop-off') : (spList.journey ? ' \u00B7 No return' : ' \u00B7 No drop-off'))+'</small></button>';
       });
     });
     if(!spList.journey) h += '<p class="pick-n" style="margin-top:14px"><b>'+esc(spList.church||"")+'  Church</b></p>';
@@ -11193,6 +11199,59 @@ function spOpen(given){
       spPaint(sp);
     })
     .catch(function(){ spList = { error: "No signal" }; spPaint(sp); });
+}
+
+/* ---- who is booked on a Sunday, from v1.304.0 (Asim, 1 Jan 2027) --------
+   The event night's list, for the Sunday rota driver's own route: every
+   booked stop with its time, Call passenger for each booking, and on a
+   two-leg route Church between the legs. Same numbers as call ahead. */
+var whoRoute = "";
+function whoPaint(route){
+  var fresh = aheadPeople && aheadPeople.route === route && !(aheadPeople.day||"");
+  var h = '<p class="eyebrow">'+esc(route)+' \u00B7 Who is booked</p>';
+  if(!fresh) h += '<h2 id="spTitle">Loading…</h2>';
+  else {
+    var ppl = aheadPeople.people || {}, leg2 = aheadPeople.leg2 || [];
+    var list = (rotaStops||[]).filter(function(x){ return x.route===route && !x.arrival && !x.depart && (ppl[x.id]||[]).length; });
+    var dep = (rotaStops||[]).filter(function(x){ return x.route===route && x.depart; })[0];
+    h += '<h2 id="spTitle">'+(dep ? 'Leave Church '+esc(dep.time) : esc(route))+'</h2>';
+    if(!list.length) h += '<p class="pick-n">Nobody booked.</p>';
+    var inLeg2 = false;
+    list.forEach(function(x){
+      if(!inLeg2 && leg2.indexOf(x.id) !== -1){ inLeg2 = true; h += '<p class="pick-n" style="margin-top:14px"><b>Church</b> \u00B7 Leg 2</p>'; }
+      var seats = 0; (ppl[x.id]||[]).forEach(function(p){ seats += (p.seats||1); });
+      var mh = mapHref(x);
+      h += '<p class="pick-n" style="margin-top:14px"><b>'+esc(x.time)+'  '+esc(x.stop)+'</b> \u00B7 '+seats+(seats===1?' person':' people')+
+           (mh ? ' <a class="stop-go" href="'+esc(mh)+'" target="_blank" rel="noopener" aria-label="Open '+esc(x.stop)+' in maps">'+esc(x.postcode || "Map")+' \u2197</a>' : '')+'</p>';
+      (ppl[x.id]||[]).forEach(function(p){
+        if(!p.phone) return;
+        h += '<button class="btn btn-ghost pick-call" type="button" data-spcall="'+esc(pickPhoneHref(p.phone))+'">Call passenger<small>'+
+             esc(p.phone)+' \u00B7 '+(p.seats||1)+((p.seats||1)===1?' person':' people')+'</small></button>';
+      });
+    });
+  }
+  h += '<div class="pick-btns"><button class="btn btn-ghost" type="button" id="spShut">Close</button></div>';
+  var box=$("spModal");
+  $("spBody").innerHTML = h;
+  Array.prototype.forEach.call(box.querySelectorAll("[data-spcall]"), function(b){
+    b.addEventListener("click", function(){
+      if(trip.started && !trip.ended && tripMoving()){ toast("Not while the bus is moving.", true); return; }
+      window.location.href = this.getAttribute("data-spcall");
+    });
+  });
+  $("spShut").addEventListener("click", spClose);
+  box.onclick = function(e){ if(e.target === box) spClose(); };
+  box.classList.add("is-on"); box.setAttribute("aria-hidden","false");
+}
+function whoOpen(route){
+  if(pinGateNeeded()){ pinGateFocus(); return; }
+  aheadOn = route;
+  if(!(aheadPeople && aheadPeople.route === route && !(aheadPeople.day||"") && Date.now() - aheadPeople.at < 60000)) aheadPeople = null;
+  whoPaint(route);
+  if(!aheadPeople) aheadFetch(route, function(){
+    if(!aheadPeople) aheadPeople = { route: route, at: 0, people: {} };
+    whoPaint(route);
+  });
 }
 
 function aheadOpen(id, route){
@@ -12044,7 +12103,10 @@ if($("alertIcon")) $("alertIcon").addEventListener("click",pushTest);
 
 $("toStops").addEventListener("click",rotaOpenStops);
 $("toSpecial").addEventListener("click",function(){ if(this.dataset.sun) rotaOpen(); else if(mySpecial()) spGo(); else spOpen(spHanded()); });
-$("stopsWho").addEventListener("click",function(){ spOpen(); });
+$("stopsWho").addEventListener("click",function(){
+  var sp = mySpecial();
+  if(sp && sp.date===rotaKey(new Date())) spOpen(); else if(whoRoute) whoOpen(whoRoute);
+});
 $("toUsed").addEventListener("click",usedOpen);
 
 /* The walkaround. The PIN is asked here rather than at the door, because

@@ -8,7 +8,7 @@
 <meta name="apple-mobile-web-app-title" content="Coordinator App">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
-<!-- BUILD v1.303.0 · THE COORDINATOR'S APP.
+<!-- BUILD v1.304.0 · THE COORDINATOR'S APP.
 
      What the coordinator used to open the spreadsheet for, on his phone: the
      rota, rota requests, bookings, defects, each bus's dates and records (from
@@ -930,7 +930,7 @@ button,.btn,a{-webkit-tap-highlight-color:transparent}
 
 /* Bump with APP_VERSION in index.html, CACHE in sw.js and the passenger
    page's two. One number for every page in the release. */
-var PAGE_VERSION = "v1.303.0";
+var PAGE_VERSION = "v1.304.0";
 
 var CFG = window.CONFIG || {};
 var LIVE = String(CFG.liveEndpoint || "").replace(/\/+$/, "");
@@ -3483,7 +3483,7 @@ function paintDefects(){
              return '<button class="def-pic" type="button" data-do="photo" data-key="'+esc(id)+'" aria-label="Photo">' +
                     '<img alt="" data-pid="'+esc(id)+'"'+(THUMBS[id] ? ' src="'+THUMBS[id]+'"' : '')+'></button>';
            }).join("") + '</div>' : '') +
-           '<p class="def-age">'+esc([n > 1 ? n + " reports since " + shortDay(g.oldest) : "", openFor(g)].filter(Boolean).join(", "))+'</p>' +
+           '<p class="def-age">'+esc([n ? n + (n === 1 ? " report, " : " reports since ") + shortDay(g.oldest) : "", openFor(g)].filter(Boolean).join(", "))+'</p>' +
            (g.action ? '<p class="did">'+esc(g.action)+'</p>' : '') +
            trailHTML(g.trail) + earlierHTML(g.earlier) +
            '<div class="def-foot"><p class="tiny">'+esc([g.newest ? (n > 1 ? "Last " : "") + shortDay(g.newest) : "", g.driver].filter(Boolean).join(", "))+'</p>' +
