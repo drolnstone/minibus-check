@@ -1975,7 +1975,7 @@ var QKEY = "fleet.queue.v1";
    whoever is debugging off after the wrong thing entirely. If these three
    ever disagree again, the highest one is the truth and the others were
    forgotten. */
-var APP_VERSION = "v1.304.0";
+var APP_VERSION = "v1.305.0";
 /* How often an open screen asks the live server again (v1.201.0, Asim
    6 Dec 2026: every app as live as it can be). */
 var POLL_LIVE_MS = 5000;
@@ -9573,7 +9573,7 @@ function rotaPaintStops(){
      named for this route on it, not the coming Sunday's. */
   var evAhead  = (!spRunning() && stopsViewSp()) || null;
   var callMine = evAhead ? !!(evAhead.kind!=="journey" && sameName(st.driver||"", route==="South" ? evAhead.south : evAhead.north)) : mayTap;
-  /* Who is booked on a Sunday too (v1.304.0, Asim, 1 Jan 2027): his own
+  /* Who is booked on a Sunday too (v1.305.0, Asim, 1 Jan 2027): his own
      route, every booked stop in one list, until his run ends. */
   whoRoute = (!evAhead && !spRunning() && callMine && !view.ended) ? route : "";
   var whoBtn = $("stopsWho"), whoSp = mySpecial();
@@ -11201,7 +11201,7 @@ function spOpen(given){
     .catch(function(){ spList = { error: "No signal" }; spPaint(sp); });
 }
 
-/* ---- who is booked on a Sunday, from v1.304.0 (Asim, 1 Jan 2027) --------
+/* ---- who is booked on a Sunday, from v1.305.0 (Asim, 1 Jan 2027) --------
    The event night's list, for the Sunday rota driver's own route: every
    booked stop with its time, Call passenger for each booking, and on a
    two-leg route Church between the legs. Same numbers as call ahead. */
@@ -11212,13 +11212,22 @@ function whoPaint(route){
   if(!fresh) h += '<h2 id="spTitle">Loading…</h2>';
   else {
     var ppl = aheadPeople.people || {}, leg2 = aheadPeople.leg2 || [];
-    var list = (rotaStops||[]).filter(function(x){ return x.route===route && !x.arrival && !x.depart && (ppl[x.id]||[]).length; });
-    var dep = (rotaStops||[]).filter(function(x){ return x.route===route && x.depart; })[0];
-    h += '<h2 id="spTitle">'+(dep ? 'Leave Church '+esc(dep.time) : esc(route))+'</h2>';
+    /* Both trips all morning (v1.305.0, audit PR 1-342): from 06:01 the
+       board names the second trip's stops "South~2", the first's "South~1"
+       once it has ended; each is still his route. */
+    var onRt = function(x){ return String(x.route||"").split("~")[0]===route; };
+    var list = (rotaStops||[]).filter(function(x){ return onRt(x) && !x.arrival && !x.depart && (ppl[x.id]||[]).length; });
+    var dep = (rotaStops||[]).filter(function(x){ return onRt(x) && x.depart; })[0];
+    /* The board's stops carry no Depart row: the time it says he leaves. */
+    var depT = dep ? dep.time : (/^\d{1,2}:\d{2}$/.test(String(tripDepartWords||"")) ? tripDepartWords : "");
+    h += '<h2 id="spTitle">'+(depT ? 'Leave Church '+esc(depT) : 'Who is booked')+'</h2>';
     if(!list.length) h += '<p class="pick-n">Nobody booked.</p>';
+    /* Trip 1 and Trip 2 named only when both have someone booked. */
+    var both = list.some(function(x){ return leg2.indexOf(x.id) === -1; }) && list.some(function(x){ return leg2.indexOf(x.id) !== -1; });
     var inLeg2 = false;
+    if(both) h += '<p class="pick-n" style="margin-top:14px"><b>Trip 1</b></p>';
     list.forEach(function(x){
-      if(!inLeg2 && leg2.indexOf(x.id) !== -1){ inLeg2 = true; h += '<p class="pick-n" style="margin-top:14px"><b>Church</b> \u00B7 Leg 2</p>'; }
+      if(both && !inLeg2 && leg2.indexOf(x.id) !== -1){ inLeg2 = true; h += '<p class="pick-n" style="margin-top:14px"><b>Church</b> \u00B7 Trip 2</p>'; }
       var seats = 0; (ppl[x.id]||[]).forEach(function(p){ seats += (p.seats||1); });
       var mh = mapHref(x);
       h += '<p class="pick-n" style="margin-top:14px"><b>'+esc(x.time)+'  '+esc(x.stop)+'</b> \u00B7 '+seats+(seats===1?' person':' people')+

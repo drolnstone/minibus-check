@@ -8,7 +8,7 @@
 <meta name="apple-mobile-web-app-title" content="Coordinator App">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
-<!-- BUILD v1.304.0 · THE COORDINATOR'S APP.
+<!-- BUILD v1.305.0 · THE COORDINATOR'S APP.
 
      What the coordinator used to open the spreadsheet for, on his phone: the
      rota, rota requests, bookings, defects, each bus's dates and records (from
@@ -930,7 +930,7 @@ button,.btn,a{-webkit-tap-highlight-color:transparent}
 
 /* Bump with APP_VERSION in index.html, CACHE in sw.js and the passenger
    page's two. One number for every page in the release. */
-var PAGE_VERSION = "v1.304.0";
+var PAGE_VERSION = "v1.305.0";
 
 var CFG = window.CONFIG || {};
 var LIVE = String(CFG.liveEndpoint || "").replace(/\/+$/, "");
@@ -1812,7 +1812,7 @@ function needs(){
       if(s && !s.off && s.legs === 2 && s.legBooked && s.legSeats) {
         [0, 1].forEach(function(i){
           var ov = s.legBooked[i] - s.legSeats;
-          if(ov > 0) out.push({ tone:"stop", text: rt + " leg " + (i + 1) + " is over by " + ov + " on " + shortDay(key) + ".", go:"sunday/" + key });
+          if(ov > 0) out.push({ tone:"stop", text: rt + " Trip " + (i + 1) + " is over by " + ov + " on " + shortDay(key) + ".", go:"sunday/" + key });
         });
         return;
       }
@@ -3777,7 +3777,7 @@ function overWords(f){
   if(!f || !f.seats) return "";
   if(f.legs === 2 && f.legBooked && f.legSeats){
     var w = [0, 1].filter(function(i){ return f.legBooked[i] > f.legSeats; })
-      .map(function(i){ return f.route + " leg " + (i + 1) + " is over by " + (f.legBooked[i] - f.legSeats) + "."; });
+      .map(function(i){ return f.route + " Trip " + (i + 1) + " is over by " + (f.legBooked[i] - f.legSeats) + "."; });
     return w.join(" ");
   }
   return f.booked > f.seats ? f.route + " is over by " + (f.booked - f.seats) + "." : "";
@@ -3786,7 +3786,7 @@ function overWords(f){
 function legSeatsHtml(f){
   return [0, 1].map(function(i){
     var n = f.legBooked[i];
-    return '<span class="seats'+(f.legSeats && n > f.legSeats ? ' over' : '')+'">Leg '+(i + 1)+' \u00B7 '+n+' of '+f.legSeats+' booked</span>';
+    return '<span class="seats'+(f.legSeats && n > f.legSeats ? ' over' : '')+'">Trip '+(i + 1)+' \u00B7 '+n+' of '+f.legSeats+' booked</span>';
   }).join(' ');
 }
 function regStop(id){

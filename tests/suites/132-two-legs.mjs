@@ -23,7 +23,7 @@ const PH = "07700900222";
 
 export default async function (root) {
   const s = new Suite("two legs every Sunday");
-  installGlobals();
+  const G = installGlobals();
   const { mod: W } = await loadWorker(root);
 
   /* South: leg 1 Sedley, Breck, Parton; Church at 10:16; leg 2 Dewsbury,
@@ -159,9 +159,9 @@ export default async function (root) {
     const { env } = await fresh([{ route: "South", stopId: "S03", seats: 3 }, { route: "South", stopId: "S01", seats: 17 }]);
     await atTime(T("06:01"), () => W.sweepTripSplit(env));
     await atTime(T("06:05"), () => W.sweepTripSplit(env));
-    const al = (await atTime(T("06:06"), () => W.coordAlertsFor(env, "Bro Asim"))).list.filter((x) => /leg 2 over by 3/.test(x.title));
+    const al = (await atTime(T("06:06"), () => W.coordAlertsFor(env, "Bro Asim"))).list.filter((x) => /Trip 2 over by 3/.test(x.title));
     a.eq(al.length, 1, JSON.stringify(al));
-    a.ok(/Leg 1 3 booked, leg 2 17 booked/.test(al[0].body), al[0].body);
+    a.ok(/Trip 1 3 booked, Trip 2 17 booked/.test(al[0].body), al[0].body);
   });
 
   s.test("no leg over: nothing said at 06:01", async (a) => {
@@ -185,6 +185,48 @@ export default async function (root) {
     a.ok(out.people.S01 && out.people.S01.length, "a leg 2 stop is listed while Trip 1 runs");
     a.ok(out.people.S03 && out.people.S03.length, "a leg 1 stop too");
     a.eq((out.leg2 || []).join(","), "S01,S02");
+  });
+
+  /* AUDIT PR 1-342 (w2.234.0, Asim "Go all", 1 Jan 2027). */
+  s.test("both legs booked: the second leg's phones get Your bus today at 07:00 too", async (a) => {
+    const { env } = await fresh();
+    await atTime(T("06:01"), () => W.sweepTripSplit(env));
+    G.calls.splice(0);
+    await atTime(T("07:00"), () => W.wakeMorning(env));
+    const hit = G.calls.filter((c) => String(c.url) === "https://push.test/p2");
+    a.eq(hit.length, 1, "the leg 2 phone was woken once");
+    const w = await atTime(T("07:00"), () => W.pushWhat(env, "https://push.test/p2"));
+    a.eq(w.title, "Your bus today at 10:30", JSON.stringify(w));
+  });
+
+  s.test("only leg 2 booked: leg 1's stops keep their own times, not the planned leave time", async (a) => {
+    const { env } = await fresh([{ route: "South", stopId: "S01", seats: 2 }]);
+    await atTime(T("06:01"), () => W.sweepTripSplit(env));
+    await atTime(T("06:02"), () => W.sweepDayPlan(env));
+    const list = await atTime(T("06:03"), () => W.getStops(env));
+    a.eq(list.find((x) => x.id === "S03").time, "09:54");
+    a.eq(list.find((x) => x.id === "S05").time, "10:03");
+  });
+
+  s.test("a leg 1 seat after 07:00 on a one-trip morning: the driver and coordinators hear Two trips once, with the Depart", async (a) => {
+    const { env, db } = await fresh([{ route: "South", stopId: "S01", seats: 2 }]);
+    await atTime(T("06:01"), () => W.sweepTripSplit(env));
+    await W.cachePut(env, "morning_done", { key: KEY, at: Date.parse(T("07:00")), phones: 1 }).run();
+    await seedBookings(db, KEY, [{ route: "South", stopId: "S03", seats: 2 }]);
+    await atTime(T("08:00"), () => W.sweepTripSplit(env));
+    await atTime(T("08:01"), () => W.sweepTripSplit(env));
+    const al = (await atTime(T("08:02"), () => W.coordAlertsFor(env, "Bro Asim"))).list.filter((x) => x.title === "South: Two trips");
+    a.eq(al.length, 1, JSON.stringify(al));
+    a.ok(/Trip 2: Dewsbury Rd, from Church about 10:16\. Depart 09:45\./.test(al[0].body), al[0].body);
+  });
+
+  s.test("the same seat before 07:00 says nothing extra: the 07:00 line carries it", async (a) => {
+    const { env, db } = await fresh([{ route: "South", stopId: "S01", seats: 2 }]);
+    await atTime(T("06:01"), () => W.sweepTripSplit(env));
+    await seedBookings(db, KEY, [{ route: "South", stopId: "S03", seats: 2 }]);
+    await atTime(T("06:30"), () => W.sweepTripSplit(env));
+    const al = (await atTime(T("06:31"), () => W.coordAlertsFor(env, "Bro Asim"))).list.filter((x) => x.title === "South: Two trips");
+    a.eq(al.length, 0, JSON.stringify(al));
   });
 
   return s;

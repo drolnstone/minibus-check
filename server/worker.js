@@ -24,7 +24,7 @@
    which backend served a page without opening anything.
    ========================================================================== */
 
-const SCRIPT_VERSION = "w2.233.0";
+const SCRIPT_VERSION = "w2.234.0";
 
 /* THE SHEET'S OWN VERSION, so both apps can print all three numbers on one
    line and nobody has to open the spreadsheet to find the third.
@@ -8345,7 +8345,9 @@ async function wakeCancelled(env) {
   for (const route of cancelledRoutes(rotaRow, stops)) {
     const seen = {};
     let r = 0;
-    for (const s of stops.filter((x) => x.route === route && !x.arrival)) {
+    /* Both trips of the route (w2.234.0): a two-leg or split route's second
+       trip sits on "South~2" and its phones are told too. */
+    for (const s of stops.filter((x) => baseRoute(x.route) === route && !x.arrival)) {
       for (const sub of await subsAtStop(env, key, s.id)) {
         if (seen[sub.id]) continue;
         seen[sub.id] = 1;
@@ -9202,7 +9204,7 @@ async function wakeBackOn(env) {
     if (notLeftFrom(all, key, route, Date.now())) continue;
     try { const tr = await tripState(env, key, route); if (tr && tr.started) continue; } catch (e) { continue; }
     let r = 0;
-    for (const s of stops.filter((x) => x.route === route && !x.arrival)) {
+    for (const s of stops.filter((x) => baseRoute(x.route) === route && !x.arrival)) {
       const subs = [];
       for (const sub of await subsAtStop(env, key, s.id)) {
         const o = await wkAt(env, "off|" + key + "|" + route, sub.id);
@@ -9429,7 +9431,13 @@ async function wakeMorning(env) {
   for (const route of routeNames(stops)) {
     if (off.indexOf(route) !== -1) continue;
     let r = 0;
-    for (const s of stops.filter((x) => x.route === route && !x.arrival)) {
+    /* A TWO-LEG ROUTE'S SECOND LEG (w2.234.0, audit PR 1-342, Asim "Go
+       all"): from 06:01 its stops sit on "South~2". An overflow day's Trip 2
+       hears "Second trip" instead; a fixed leg hears nothing else, so it
+       gets this line, at its own time, like everybody else. */
+    let leg2 = "";
+    try { const sp = await splitActive(env, key, route); if (sp && sp.fixed) leg2 = route + "~2"; } catch (e) {}
+    for (const s of stops.filter((x) => (x.route === route || (leg2 && x.route === leg2)) && !x.arrival)) {
       r += await wake(env, await subsAtStop(env, key, s.id), "morn|" + key + "|" + route,
                       { route, stop: s.stop }, "off|" + key + "|" + route);
     }
@@ -14408,14 +14416,35 @@ function fixedLegsPlan(raw, route, line, counts, bus, at) {
            reminded: 0, frozen: 0, times, dep: brk, arr: String(arrRow.time || ""), t1arr: brk,
            legs: {}, legsAt: 0, legOver };
 }
-/* "South: leg 2 over by 2", once a Sunday, to coordinators (w2.232.0). */
+/* "South: Trip 2 over by 2", once a Sunday, to coordinators (w2.232.0). */
+async function fixedLegsLateNotice(env, key, route, rec, raw, rotaRow) {
+  let morning = null;
+  try { morning = await cacheGet(env, "morning_done"); } catch (e) {}
+  if (!(morning && morning.key === key)) return 0;
+  const counts = bookingCounts(await liveBookings(env, key));
+  const names = stopsOnRoute(raw, route)
+    .filter((s) => (rec.t2 || []).indexOf(s.id) !== -1 && (Number(counts[s.id]) || 0) > 0)
+    .map((s) => s.stop);
+  const dep = departStopFor(raw, route);
+  /* The title says the route and Two trips; the body only what is new. */
+  const body = ((names.length ? "Trip 2: " + names.join(", ") + (rec.dep ? ", from Church about " + rec.dep : "") + "." : "") +
+               /* The tab's Depart, not the one-trip plan laid over it. */
+               (dep && (dep.ttTime || dep.time) ? " Depart " + (dep.ttTime || dep.time) + "." : "")).trim();
+  const driver = await splitDriver(env, key, route, rotaRow);
+  await trail(env, { once: "p|legslate|" + key + "|" + route, plain: true, kind: "split", go: "sunday/" + key,
+                     title: route + ": Two trips", body, not: driver ? [driver] : [] });
+  if (driver) {
+    try { await tellDriversEach(env, { name: "" }, [{ name: driver, title: route + ": Two trips", body }], "split"); } catch (e) {}
+  }
+  return 1;
+}
 async function legOverNotice(env, key, route, rec) {
   const ov = rec && rec.legOver;
   if (!ov || !(ov[0] || ov[1])) return 0;
-  const which = [0, 1].filter((i) => ov[i]).map((i) => "leg " + (i + 1) + " over by " + ov[i]);
+  const which = [0, 1].filter((i) => ov[i]).map((i) => "Trip " + (i + 1) + " over by " + ov[i]);
   await trail(env, { once: "p|legover|" + key + "|" + route, plain: true, kind: "split", go: "sunday/" + key,
                      title: route + ": " + which.join(", "),
-                     body: "Leg 1 " + (rec.b1 || 0) + " booked, leg 2 " + (rec.b2 || 0) + " booked. " +
+                     body: "Trip 1 " + (rec.b1 || 0) + " booked, Trip 2 " + (rec.b2 || 0) + " booked. " +
                            (rec.reg ? rec.reg + " " : "") + rec.seats + " seats." });
   return 1;
 }
@@ -14742,7 +14771,17 @@ async function sweepTripSplit(env) {
       if (!ph.t1) {
         const next = await splitPlan(env, key, route, raw, rotaRow);
         const sig = (r) => [splitOn(r), (r.t1 || []).join(","), (r.t2 || []).join(",")].join("|");
-        if (next.fixed && sig(next) !== sig(rec)) rec = await splitPatch(env, key, route, () => next);
+        if (next.fixed && sig(next) !== sig(rec)) {
+          const was = splitOn(rec);
+          rec = await splitPatch(env, key, route, () => next);
+          /* TOLD ONCE AFTER 07:00 (w2.234.0, audit PR 1-342, Asim "Go all"):
+             a leg booked after "You are driving today" went out turns a
+             one-trip morning into two legs, leaving Church at the Depart
+             row instead of the planned time. The driver hears the new
+             morning once, in the 07:00 line's words; the coordinators see
+             it on their Alerts. Back to one trip, the day plan tells him. */
+          if (!was && splitOn(rec)) { try { n += await fixedLegsLateNotice(env, key, route, rec, raw, rotaRow); } catch (e) {} }
+        }
       }
     } else if (await splitReplanDue(env, key, route, rec)) {
       /* LOOKED AT AGAIN UNTIL TRIP 1 STARTS (w2.109.0, audit 22 Nov 2026): a
@@ -15422,8 +15461,17 @@ function dayPlanTimes(key, line, booked, legs, set, floor) {
   }
   const times = {};
   let prev = depAt;
+  /* A TWO-LEG ROUTE RUN AS ONE TRIP (w2.234.0, audit PR 1-342): the leg
+     nobody booked is not driven, so its stops keep their own times rather
+     than all reading the planned time at Church. */
+  const legOfStop = {}, legsUsed = {};
+  let lg = 1;
+  for (const s of line) { if (s.depart || s.arrival) continue; if (s.fixedLeg) lg = s.fixedLeg; legOfStop[s.id] = lg; }
+  for (const s of called) legsUsed[legOfStop[s.id]] = true;
+  const twoLeg = line.some((s) => s.fixedLeg === 2);
   for (const s of line) {
     if (s.depart || s.arrival) continue;
+    if (twoLeg && !legsUsed[legOfStop[s.id]]) continue;
     if (s.id in at) { prev = at[s.id]; times[s.id] = hhmmOf(at[s.id]); continue; }
     const own = tt(s);
     if (own === null) continue;
@@ -17562,7 +17610,7 @@ async function reportSeats(env) {
       const f = await seatsFor(env, key, rt, stops, buses, rotaRow, rows);
       const legTail = (i) => {
         const n = f.legBooked[i], per = f.legSeats;
-        return "leg " + (i + 1) + " " + n + " booked" + (n > per ? ", over by " + (n - per) : n === per ? ", full" : "");
+        return "Trip " + (i + 1) + " " + n + " booked" + (n > per ? ", over by " + (n - per) : n === per ? ", full" : "");
       };
       const tail = !f.seats ? ", seats unknown"
                  : f.legs === 2 && f.legBooked ? " (" + legTail(0) + "; " + legTail(1) + ")"
