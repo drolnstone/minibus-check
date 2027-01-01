@@ -24,7 +24,7 @@
    which backend served a page without opening anything.
    ========================================================================== */
 
-const SCRIPT_VERSION = "w2.231.0";
+const SCRIPT_VERSION = "w2.232.0";
 
 /* THE SHEET'S OWN VERSION, so both apps can print all three numbers on one
    line and nobody has to open the spreadsheet to find the third.
@@ -1899,6 +1899,18 @@ function legBreaks(list) {
 function hasLegs(list, route) {
   return (list || []).some((s) => s && s.arrival && baseRoute(s.route) === route && s.legBreak);
 }
+/* Each stop's leg on a two-leg route, in run order: a stop the tab does not
+   mark (one moved on for a Sunday) rides the leg of the stop before it. */
+function legsOf(list, route) {
+  const out = {};
+  let leg = 1;
+  for (const s of list || []) {
+    if (!s || baseRoute(s.route) !== route || s.depart || s.arrival) continue;
+    if (s.fixedLeg && s.legRoute === route) leg = s.fixedLeg;
+    out[s.id] = leg;
+  }
+  return out;
+}
 function legBreakOf(list, route) {
   const a = (list || []).find((s) => s && s.arrival && baseRoute(s.route) === route && s.legBreak);
   return a ? String(a.legBreak) : "";
@@ -2300,12 +2312,45 @@ async function seatsFor(env, key, route, stops, buses, rotaRow, rows) {
   /* A two-leg route (w2.231.0) carries a busload on each leg. */
   const legs = hasLegs(stops, want) ? 2 : 1;
   const seats = (bus.seats || 0) * legs;
-  return {
+  const out = {
     route: want, reg: bus.reg, from: bus.from, seats, booked, legs,
     /* Negative when more are booked than the bus holds. The page says "full"
        either way; the number is for the coordinator, who can still act. */
     left: seats ? seats - booked : null
   };
+  /* EACH LEG ON ITS OWN (w2.232.0, Asim, 1 Jan 2027: "trip 1 is a bus on
+     its own, and trip 2 is a bus on its own"). The route's total is still
+     booked of seats; a leg over the bus is over, whatever the other leg has.
+     leg2 names the second leg's stops, for the Church Bus. */
+  if (legs === 2) {
+    const per = Number(bus.seats) || 0;
+    const legOf = legsOf(stops, want);
+    const lb = [0, 0];
+    for (const b of rows) {
+      const s = byStop[b.stopId];
+      if (!s || baseRoute(s.route) !== want) continue;
+      lb[(legOf[s.id] || 1) - 1] += b.seats;
+    }
+    out.legSeats = per;
+    out.legBooked = lb;
+    out.leg2 = Object.keys(legOf).filter((id) => legOf[id] === 2);
+    out.overBy = per ? Math.max(0, lb[0] - per) + Math.max(0, lb[1] - per) : 0;
+    out.left = per ? Math.min(per - lb[0], per - lb[1]) : null;
+  }
+  return out;
+}
+/* Over its seats: a two-leg route when either leg is (w2.232.0). */
+function seatsOver(f) {
+  if (!f || !f.seats) return false;
+  return f.legs === 2 && f.legBooked ? f.overBy > 0 : f.booked > f.seats;
+}
+/* One bus's seats: a two-leg route's seats are two busloads. */
+function busSeatsOf(f) { return f && f.legs === 2 ? (Number(f.legSeats) || 0) : (Number(f && f.seats) || 0); }
+/* Whether a route's bookings fit a bus of n seats: each leg on its own. */
+function fitsBus(f, n) {
+  if (!f) return true;
+  if (f.legs === 2 && f.legBooked) return Math.max(f.legBooked[0], f.legBooked[1]) <= n;
+  return f.booked <= n;
 }
 
 /* ==========================================================================
@@ -14348,12 +14393,25 @@ function fixedLegsPlan(raw, route, line, counts, bus, at) {
   }
   const seats = Number(bus.seats) || 0;
   const arrRow = stopsOnRoute(raw, route).find((s) => s.arrival) || {};
-  if (!b1 || !b2) return { none: "fits", fixed: true, at, seats, booked: b1 + b2 };
+  /* A leg over the bus (w2.232.0): said once to coordinators at 06:01. */
+  const legOver = seats ? [Math.max(0, b1 - seats), Math.max(0, b2 - seats)] : [0, 0];
+  if (!b1 || !b2) return { none: "fits", fixed: true, at, seats, booked: b1 + b2, b1, b2, legOver, reg: bus.reg || "" };
   const brk = legBreakOf(raw, route);
   return { at, seats, booked: b1 + b2, reg: bus.reg || "", t1, t2, b1, b2, fixed: true,
            stopped: null, moves: [], told: at, t2Seen: t2.filter((id) => (Number(counts[id]) || 0) > 0),
            reminded: 0, frozen: 0, times, dep: brk, arr: String(arrRow.time || ""), t1arr: brk,
-           legs: {}, legsAt: 0 };
+           legs: {}, legsAt: 0, legOver };
+}
+/* "South: leg 2 over by 2", once a Sunday, to coordinators (w2.232.0). */
+async function legOverNotice(env, key, route, rec) {
+  const ov = rec && rec.legOver;
+  if (!ov || !(ov[0] || ov[1])) return 0;
+  const which = [0, 1].filter((i) => ov[i]).map((i) => "leg " + (i + 1) + " over by " + ov[i]);
+  await trail(env, { once: "p|legover|" + key + "|" + route, plain: true, kind: "split", go: "sunday/" + key,
+                     title: route + ": " + which.join(", "),
+                     body: "Leg 1 " + (rec.b1 || 0) + " booked, leg 2 " + (rec.b2 || 0) + " booked. " +
+                           (rec.reg ? rec.reg + " " : "") + rec.seats + " seats." });
+  return 1;
 }
 
 const hhmmOf = (ms) => londonHHMM(new Date(Math.round(ms / 60000) * 60000));
@@ -14580,12 +14638,12 @@ async function overseatsAutoFix(env, key, rotaRow) {
   const rows = await liveBookings(env, key);
   const sN = await seatsFor(env, key, "North", stops, buses, rotaRow, rows);
   const sS = await seatsFor(env, key, "South", stops, buses, rotaRow, rows);
-  const overN = sN.seats && sN.booked > sN.seats, overS = sS.seats && sS.booked > sS.seats;
+  const overN = seatsOver(sN), overS = seatsOver(sS);
   if (overN === overS) return null;
   const so = overN ? sN : sS, sx = overN ? sS : sN;
   const over = so.route, other = sx.route;
-  /* 1. Swap buses. */
-  if (so.reg && sx.reg && so.reg !== sx.reg && sx.seats >= so.booked && so.seats >= sx.booked) {
+  /* 1. Swap buses. A two-leg route fits a bus when each leg does (w2.232.0). */
+  if (so.reg && sx.reg && so.reg !== sx.reg && fitsBus(so, busSeatsOf(sx)) && fitsBus(sx, busSeatsOf(so))) {
     const set = over === "North" ? { northBus: sx.reg, southBus: so.reg } : { northBus: so.reg, southBus: sx.reg };
     const r = await coordAct(env, AUTO_ME, { id: "auto-swap-" + key, kind: "rota", sunday: key, set });
     if (r && r.ok) {
@@ -14595,7 +14653,9 @@ async function overseatsAutoFix(env, key, rotaRow) {
       return { fix: "swap", over };
     }
   }
-  /* 2. One whole stop to the other route. */
+  /* 2. One whole stop to the other route. Not to or from a two-leg route
+     (w2.232.0): which leg it would ride is the coordinator's call. */
+  if (so.legs === 2 || sx.legs === 2) return null;
   const counts = bookingCounts(rows);
   const cand = stops.filter((y) => baseRoute(y.route) === over && !y.depart && !y.arrival && !y.movedFrom &&
                                    (Number(counts[y.id]) || 0) > 0)
@@ -14668,6 +14728,7 @@ async function sweepTripSplit(env) {
       rec = await splitPlan(env, key, route, raw, rotaRow);
       await splitPatch(env, key, route, () => rec);
       fresh = true;
+      if (rec.fixed) { try { n += await legOverNotice(env, key, route, rec); } catch (e) {} }
     } else if (rec.fixed) {
       /* A two-leg route (w2.231.0): a leg booked or emptied after 06:01
          changes the day quietly until Trip 1 starts. */
@@ -17493,12 +17554,17 @@ async function reportSeats(env) {
     for (const rt of routeNames(stops)) {
       if (routeCancelled(rotaRow, rt)) { lines.push(rt + ": called off."); continue; }
       const f = await seatsFor(env, key, rt, stops, buses, rotaRow, rows);
+      const legTail = (i) => {
+        const n = f.legBooked[i], per = f.legSeats;
+        return "leg " + (i + 1) + " " + n + " booked" + (n > per ? ", over by " + (n - per) : n === per ? ", full" : "");
+      };
       const tail = !f.seats ? ", seats unknown"
+                 : f.legs === 2 && f.legBooked ? " (" + legTail(0) + "; " + legTail(1) + ")"
                  : f.booked > f.seats ? ", over by " + (f.booked - f.seats)
                  : f.booked === f.seats ? ", full" : ", " + (f.seats - f.booked) + " left";
       let split = null;
       try { split = await splitActive(env, key, rt); } catch (e) {}
-      if (f.seats && f.booked > f.seats && !split) over++;
+      if (seatsOver(f) && (!split || split.fixed)) over++;
       lines.push(rt + ": " + (f.reg || "no bus set") + (f.seats ? ", " + f.seats + " seats" : "") +
                  ", " + f.booked + " booked" + tail + "." +
                  (split ? " Two trips: Trip 1 " + (split.b1 || 0) + ", Trip 2 " + (split.b2 || 0) + "." : ""));
