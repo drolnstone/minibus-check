@@ -24,7 +24,7 @@
    which backend served a page without opening anything.
    ========================================================================== */
 
-const SCRIPT_VERSION = "w2.235.0";
+const SCRIPT_VERSION = "w2.236.0";
 
 /* THE SHEET'S OWN VERSION, so both apps can print all three numbers on one
    line and nobody has to open the spreadsheet to find the third.
@@ -11634,6 +11634,18 @@ async function pushWhat(env, endpoint, opts) {
     const bits = String(sub.last || "").split("|");
     if ((bits[0] === "book" || bits[0] === "booked") && bits[1] && bits[1] !== runDay() && specialRunning()) {
       try { return seatWords(await seatFor(env, sub)); } catch (e) { /* the ordinary answer, below */ }
+    }
+  }
+
+  /* A NUDGE TO BOOK IS ABOUT THE NEXT SUNDAY (w2.236.0, Asim 2 Jan 2027):
+     on a Sunday afternoon a phone whose Trip 2 never started still has a
+     run "not started" today, and the 15:00 nudge read "Your bus today at
+     10:32". Once this morning's bookings have closed, a booking line is
+     about next week's seat. */
+  {
+    const bits = String(sub.last || "").split("|");
+    if (bits[0] === "book" && bookingsClosed(runSunday()) && !specialRunning()) {
+      try { return seatWords(await seatFor(env, sub, true)); } catch (e) { /* the ordinary answer, below */ }
     }
   }
 
