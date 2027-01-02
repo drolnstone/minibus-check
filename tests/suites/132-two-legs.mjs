@@ -217,7 +217,44 @@ export default async function (root) {
     await atTime(T("08:01"), () => W.sweepTripSplit(env));
     const al = (await atTime(T("08:02"), () => W.coordAlertsFor(env, "Bro Asim"))).list.filter((x) => x.title === "South: Two trips");
     a.eq(al.length, 1, JSON.stringify(al));
-    a.ok(/Trip 2: Dewsbury Rd, from Church about 10:16\. Depart 09:45\./.test(al[0].body), al[0].body);
+    a.eq(al[0].body, "Trip 2: Dewsbury Rd.");
+  });
+
+  /* AUDIT PR 1-343 (w2.235.0, Asim "Yes please", 2 Jan 2027). */
+  const spread = async (db) => {
+    for (const [id, lat, lng] of [["S00", 53.424, -2.937], ["S08", 53.424, -2.937], ["S05", 53.414, -2.945]])
+      await db.prepare("UPDATE stops SET lat=?, lng=? WHERE stop_id=?").bind(lat, lng, id).run();
+  };
+  s.test("both trips booked: Trip 1 leaves Church worked back from its first booked stop, never before 09:45", async (a) => {
+    const { env, db } = await fresh([{ route: "South", stopId: "S05", seats: 3 }, { route: "South", stopId: "S01", seats: 2 }]);
+    await spread(db);
+    await atTime(T("06:01"), () => W.sweepTripSplit(env));
+    await atTime(T("06:02"), () => W.sweepDayPlan(env));
+    const p = (await W.dayPlanDay(env, KEY)).South;
+    a.ok(p && p.dep > "09:45" && p.dep < "10:03", JSON.stringify(p));
+    a.ok(p.dep2 >= "10:16", "Trip 2 never before the break: " + p.dep2);
+    const dep = (await atTime(T("06:03"), () => W.getStops(env))).find((x) => x.route === "South" && x.depart);
+    a.eq(dep.time, p.dep, "the Depart row carries Trip 1's planned time");
+    a.eq((await W.splitDay(env, KEY)).South.dep, p.dep2, "Trip 2's leave time on the split");
+  });
+
+  s.test("a leg 1 seat after 07:00: the driver hears Leave Church once with both trips; Trip 2 keeps its told time", async (a) => {
+    const { env, db } = await fresh([{ route: "South", stopId: "S01", seats: 2 }, { route: "South", stopId: "S02", seats: 1 }]);
+    await spread(db);
+    await atTime(T("06:01"), () => W.sweepTripSplit(env));
+    await atTime(T("06:02"), () => W.sweepDayPlan(env));
+    const before = (await W.dayPlanDay(env, KEY)).South;
+    await atTime(T("07:00"), () => W.wakeMorning(env));
+    await atTime(T("07:01"), () => W.sweepDayPlan(env));
+    await seedBookings(db, KEY, [{ route: "South", stopId: "S05", seats: 2 }]);
+    G.calls.splice(0);
+    await atTime(T("08:00"), () => W.sweepTripSplit(env));
+    await atTime(T("08:01"), () => W.sweepDayPlan(env));
+    await atTime(T("08:02"), () => W.sweepDayPlan(env));
+    const p = (await W.dayPlanDay(env, KEY)).South;
+    a.ok(p.dep < before.dep, "Trip 1 leaves earlier than the one-trip plan: " + p.dep + " < " + before.dep);
+    a.eq((p.times || {}).S01 || "10:30", (before.times || {}).S01 || "10:30", "Dewsbury keeps the time it was told");
+    a.eq(p.driverTold.indexOf(p.dep + "/" + p.dep2) === 0, true, p.driverTold);
   });
 
   s.test("the same seat before 07:00 says nothing extra: the 07:00 line carries it", async (a) => {
