@@ -19,7 +19,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="Church Bus">
-<!-- BUILD v1.307.0 · keep in step with CACHE in sw.js and APP_VERSION in the
+<!-- BUILD v1.308.0 · keep in step with CACHE in sw.js and APP_VERSION in the
      driver app. Up here so a raw fetch of this file answers "which copy is
      live?" without running a line of it. -->
 <title>Church Bus · RCCG Dominion Assembly Liverpool</title>
@@ -312,7 +312,6 @@ h1{font-family:"Barlow Condensed",sans-serif;font-size:36px;font-weight:700;
   border-radius:999px;font-size:12px;font-weight:700;letter-spacing:.01em;
   background:var(--warn);color:var(--chip-ink)}
 .tab-room.is-full{background:var(--stop);color:var(--chip-ink)}
-.room-low{color:var(--warn)}
 .room-full{color:var(--stop)}
 .summary-full{margin-top:-6px;color:var(--muted)}
 .tabs{display:flex;gap:8px;margin:0 0 14px}
@@ -629,7 +628,6 @@ html[data-theme="dark"]{--steel:#0B7A3B}
 button,.btn,a{-webkit-tap-highlight-color:transparent}
 @keyframes lk-rise{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
 @keyframes lk-up{from{transform:translateY(40px);opacity:.4}to{transform:none;opacity:1}}
-@keyframes lk-fade{from{opacity:0}to{opacity:1}}
 @keyframes lk-tick{from{stroke-dashoffset:24}to{stroke-dashoffset:0}}
 @keyframes lk-pop{0%{transform:scale(.6);opacity:0}70%{transform:scale(1.08);opacity:1}100%{transform:scale(1)}}
 @keyframes lk-shimmer{from{background-position:-240px 0}to{background-position:240px 0}}
@@ -644,11 +642,10 @@ button,.btn,a{-webkit-tap-highlight-color:transparent}
   button,.btn,[role="button"]{transition:transform .12s ease,background-color .15s ease,border-color .15s ease,color .15s ease}
   button:active:not(:disabled),.btn:active,[role="button"]:active{transform:scale(.97)}
   .screen.is-on{animation:lk-rise .22s ease-out}
-  .is-on>.rota-sheet,.is-on>.sheet,.is-on>.modal-card,.is-on>.ask{animation:lk-up .24s cubic-bezier(.2,.8,.2,1)}
+  .is-on>.sheet,.is-on>.ask{animation:lk-up .24s cubic-bezier(.2,.8,.2,1)}
   .lk-skel{animation:lk-shimmer 1.2s linear infinite}
   .lk-tick{animation:lk-pop .32s ease-out}
   .lk-tick path{animation:lk-tick .3s .12s ease-out both}
-  .lk-in{animation:lk-fade .2s ease-out}
 }
 
 </style>
@@ -830,7 +827,7 @@ button,.btn,a{-webkit-tap-highlight-color:transparent}
    Bump alongside CACHE in sw.js and APP_VERSION in the driver app. All three
    are one number. It is also in a comment in the head of this file, so it can
    be read from the raw source without running anything. */
-var PAGE_VERSION = "v1.307.0";
+var PAGE_VERSION = "v1.308.0";
 
 /* THE OTHER TWO NUMBERS, so all three read at one glance and nobody has to
    open the spreadsheet to find the third.
