@@ -3792,7 +3792,7 @@ function legSeatsHtml(f){
   return [0, 1].map(function(i){
     var n = f.legBooked[i];
     return '<span class="seats'+(f.legSeats && n > f.legSeats ? ' over' : '')+'">Trip '+(i + 1)+' \u00B7 '+n+' of '+f.legSeats+' booked</span>';
-  }).join(' ');
+  }).join('<span class="seats">|</span>');
 }
 function regStop(id){
   var l = (D && D.stopsReg && D.stopsReg.stops) || [];
