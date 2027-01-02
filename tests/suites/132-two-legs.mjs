@@ -257,6 +257,18 @@ export default async function (root) {
     a.eq(p.driverTold.indexOf(p.dep + "/" + p.dep2) === 0, true, p.driverTold);
   });
 
+  s.test("Trip 2 never started: the 15:00 nudge to book reads for next Sunday, not Your bus today", async (a) => {
+    const { env, db } = await fresh();
+    await atTime(T("06:01"), () => W.sweepTripSplit(env));
+    const go = (ev, at) => W.handleTrip(env, { trip: "t1", route: "South", driver: "Bro Tunde", reg: "NH56 FWP",
+      sunday: KEY, events: [{ event: ev, at: Date.parse(T(at)) }] });
+    await atTime(T("09:45"), () => go("start", "09:45"));
+    await atTime(T("10:16"), () => go("end", "10:16"));
+    await db.prepare("UPDATE push_subs SET last=? WHERE endpoint='https://push.test/p2'").bind("book|" + W.keyAddWeeks(KEY, 1)).run();
+    const w = await atTime(T("15:00"), () => W.pushWhat(env, "https://push.test/p2"));
+    a.ok(/^Book your seat\(s\) for Sunday/.test(w.title), JSON.stringify(w));
+  });
+
   s.test("the same seat before 07:00 says nothing extra: the 07:00 line carries it", async (a) => {
     const { env, db } = await fresh([{ route: "South", stopId: "S01", seats: 2 }]);
     await atTime(T("06:01"), () => W.sweepTripSplit(env));
