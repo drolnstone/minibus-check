@@ -8,7 +8,7 @@
 <meta name="apple-mobile-web-app-title" content="Coordinator App">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
-<!-- BUILD v1.305.0 · THE COORDINATOR'S APP.
+<!-- BUILD v1.306.0 · THE COORDINATOR'S APP.
 
      What the coordinator used to open the spreadsheet for, on his phone: the
      rota, rota requests, bookings, defects, each bus's dates and records (from
@@ -470,6 +470,7 @@ body.reopening #s-sign{visibility:hidden}
 
 /* ---- bookings ---- */
 .bk-head{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.bk-sub{flex-basis:100%;display:flex;align-items:center;justify-content:flex-end;gap:8px;flex-wrap:wrap}
 .bk-head b{flex:1;font-family:"Barlow Condensed",sans-serif;font-weight:700;font-size:21px}
 .bs{padding:8px 0;border-top:1px solid var(--hair)}
 .bs-h{display:flex;align-items:baseline;gap:8px}
@@ -930,7 +931,7 @@ button,.btn,a{-webkit-tap-highlight-color:transparent}
 
 /* Bump with APP_VERSION in index.html, CACHE in sw.js and the passenger
    page's two. One number for every page in the release. */
-var PAGE_VERSION = "v1.305.0";
+var PAGE_VERSION = "v1.306.0";
 
 var CFG = window.CONFIG || {};
 var LIVE = String(CFG.liveEndpoint || "").replace(/\/+$/, "");
@@ -2869,7 +2870,7 @@ function paintBookings(key){
     var bus = rt.bus || {};
     var head = rt.off ? '<span class="tag stop">Called off</span>'
       : (bus.reg ? '<span class="plate">'+esc(bus.reg)+'</span> ' : '') +
-        (bus.seats ? (bus.legs === 2 && bus.legBooked ? legSeatsHtml(bus) : '<span class="seats'+(bus.booked > bus.seats && !splitCovers(key, rt.route) ? ' over' : '')+'">'+bus.booked+' of '+bus.seats+' booked</span>') : '') +
+        (bus.seats ? (bus.legs === 2 && bus.legBooked ? legSeatsHtml(bus, true) : '<span class="seats'+(bus.booked > bus.seats && !splitCovers(key, rt.route) ? ' over' : '')+'">'+bus.booked+' of '+bus.seats+' booked</span>') : '') +
         (rt.ended ? ' <span class="tag">Run over</span>' : '') +
         /* Bus home too? (v1.250.0): seats wanting the bus home, a special event only. */
         (typeof rt.home === "number" ? ' <span class="seats">'+rt.home+(b.journey ? ' return' : ' drop-off')+'</span>' : '');
@@ -2881,7 +2882,10 @@ function paintBookings(key){
     if(sp) head += ' <button class="mini" type="button" data-go="sunday/'+esc(key)+'">Trips</button>';
     var t2 = sp ? (sp.trip2 || []).map(function(x){ return x.id; }) : [];
     var onT2 = function(s){ return t2.indexOf(s.id) !== -1; };
-    h += '<div class="card"><div class="bk-head"><b>'+esc(rt.label || rt.route)+'</b>'+head+'</div>';
+    /* Two trips (v1.306.0, Asim, 2 Jan 2027): the bus and both trips' seats
+       on one second line, to the right; a one-trip route keeps one line. */
+    var twoLine = !rt.off && bus.seats && bus.legs === 2 && bus.legBooked;
+    h += '<div class="card"><div class="bk-head"><b>'+esc(rt.label || rt.route)+'</b>'+(twoLine ? '<span class="bk-sub">'+head+'</span>' : head)+'</div>';
     if(b.mayAct && !rt.off && !rt.ended && bus.seats && bus.booked > bus.seats && !splitCovers(key, rt.route)) h += overFixesHtml(key, rt.route);
     if(!booked.length && !every) h += '<p class="bk-none">Nobody booked.</p>';
     var shown = every ? rt.stops : booked;
@@ -3783,10 +3787,12 @@ function overWords(f){
   return f.booked > f.seats ? f.route + " is over by " + (f.booked - f.seats) + "." : "";
 }
 /* "Leg 1 · 6 of 16 booked", each leg its own bus (v1.303.0). */
-function legSeatsHtml(f){
+/* short (v1.306.0): the Bookings card's second line, both trips on one
+   line, so "booked" is left off; the page title says it. */
+function legSeatsHtml(f, short){
   return [0, 1].map(function(i){
     var n = f.legBooked[i];
-    return '<span class="seats'+(f.legSeats && n > f.legSeats ? ' over' : '')+'">Trip '+(i + 1)+' \u00B7 '+n+' of '+f.legSeats+' booked</span>';
+    return '<span class="seats'+(f.legSeats && n > f.legSeats ? ' over' : '')+'">Trip '+(i + 1)+' \u00B7 '+n+' of '+f.legSeats+(short ? '' : ' booked')+'</span>';
   }).join(' ');
 }
 function regStop(id){
