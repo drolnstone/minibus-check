@@ -8,7 +8,7 @@
 <meta name="apple-mobile-web-app-title" content="Coordinator App">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
-<!-- BUILD v1.307.0 · THE COORDINATOR'S APP.
+<!-- BUILD v1.308.0 · THE COORDINATOR'S APP.
 
      What the coordinator used to open the spreadsheet for, on his phone: the
      rota, rota requests, bookings, defects, each bus's dates and records (from
@@ -518,7 +518,6 @@ details.more summary{font-size:14px;font-weight:600;color:var(--muted);padding:8
 .def .def-age{font-size:13px;color:var(--muted);margin-top:3px}
 .def .def-dvsa{margin:4px 0 0}
 .tag.dvsa{background:var(--card);color:var(--ink-2);border-color:var(--hair)}
-#defReps .check small{display:block;margin-top:1px}
 .trail,.earlier{margin-top:6px}
 .trail summary,.earlier summary{font-size:13px;font-weight:600;color:var(--muted);padding:4px 0;cursor:pointer}
 .trail li,.earlier li{font-size:14px}
@@ -703,16 +702,9 @@ html[data-theme="dark"]{--steel:#3A2690}
 button,.btn,a{-webkit-tap-highlight-color:transparent}
 @keyframes lk-rise{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
 @keyframes lk-up{from{transform:translateY(40px);opacity:.4}to{transform:none;opacity:1}}
-@keyframes lk-fade{from{opacity:0}to{opacity:1}}
-@keyframes lk-tick{from{stroke-dashoffset:24}to{stroke-dashoffset:0}}
-@keyframes lk-pop{0%{transform:scale(.6);opacity:0}70%{transform:scale(1.08);opacity:1}100%{transform:scale(1)}}
 @keyframes lk-shimmer{from{background-position:-240px 0}to{background-position:240px 0}}
 .lk-skel{display:block;border-radius:12px;min-height:64px;margin:0 0 10px;
   background:linear-gradient(90deg,var(--hair) 0,var(--card) 50%,var(--hair) 100%) 0 0/480px 100% var(--hair);opacity:.55}
-.lk-tick{display:inline-flex;align-items:center;justify-content:center;width:44px;height:44px;border-radius:50%;
-  background:var(--steel);color:var(--on-accent);flex:none}
-.lk-tick svg{width:24px;height:24px}
-.lk-tick path{fill:none;stroke:currentColor;stroke-width:3;stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:24}
 /* Icons on the first screen's list (v1.238.0). */
 .menu [data-go^="rota"] .t,.menu [data-go^="bookings"] .t,.menu [data-go^="runs"] .t,.menu [data-go^="alerts"] .t,.menu [data-go^="requests"] .t,.menu [data-go^="defects"] .t,.menu [data-go^="buses"] .t,.menu [data-go^="drivers"] .t,.menu [data-go^="stops"] .t,.menu [data-go^="pdf"] .t,.menu [data-go^="look"] .t,.menu [data-go^="activity"] .t,.menu [data-do="recordpick"] .t,.menu [data-do="message"] .t{}
 .menu .t::before{content:"";display:inline-block;width:20px;height:20px;margin-right:10px;vertical-align:-3px;
@@ -737,11 +729,8 @@ button,.btn,a{-webkit-tap-highlight-color:transparent}
   button,.btn,[role="button"]{transition:transform .12s ease,background-color .15s ease,border-color .15s ease,color .15s ease}
   button:active:not(:disabled),.btn:active,[role="button"]:active{transform:scale(.97)}
   .screen.is-on{animation:lk-rise .22s ease-out}
-  .is-on>.rota-sheet,.is-on>.sheet,.is-on>.modal-card,.is-on>.ask{animation:lk-up .24s cubic-bezier(.2,.8,.2,1)}
+  .is-on>.sheet,.is-on>.ask{animation:lk-up .24s cubic-bezier(.2,.8,.2,1)}
   .lk-skel{animation:lk-shimmer 1.2s linear infinite}
-  .lk-tick{animation:lk-pop .32s ease-out}
-  .lk-tick path{animation:lk-tick .3s .12s ease-out both}
-  .lk-in{animation:lk-fade .2s ease-out}
 }
 
 </style>
@@ -931,7 +920,7 @@ button,.btn,a{-webkit-tap-highlight-color:transparent}
 
 /* Bump with APP_VERSION in index.html, CACHE in sw.js and the passenger
    page's two. One number for every page in the release. */
-var PAGE_VERSION = "v1.307.0";
+var PAGE_VERSION = "v1.308.0";
 
 var CFG = window.CONFIG || {};
 var LIVE = String(CFG.liveEndpoint || "").replace(/\/+$/, "");

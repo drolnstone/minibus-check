@@ -24,7 +24,7 @@
    which backend served a page without opening anything.
    ========================================================================== */
 
-const SCRIPT_VERSION = "w2.236.0";
+const SCRIPT_VERSION = "w2.237.0";
 
 /* THE SHEET'S OWN VERSION, so both apps can print all three numbers on one
    line and nobody has to open the spreadsheet to find the third.
@@ -2959,15 +2959,7 @@ const SPECIAL_DEFAULT = [
 let SPECIALS = null;
 async function loadSpecials(env) {
   try {
-    let v = await cacheGet(env, SPECIAL_KEY);
-    /* THE CROSSOVER AT 21:25 (w2.168.0, Asim, 27 Dec 2026: the service is at
-       21:30, buses at Church five minutes before, as on Sundays). A saved
-       Crossover still at 21:55 is moved once; any other time stands. */
-    if (Array.isArray(v) && !(await cacheGet(env, "fix_w2168_crossover"))) {
-      const x = v.find((y) => y && y.id === "sp1" && y.key === "2026-12-31" && y.church === "21:55");
-      if (x) { x.church = "21:25"; await cachePut(env, SPECIAL_KEY, v).run(); }
-      await cachePut(env, "fix_w2168_crossover", { at: Date.now() }).run();
-    }
+    const v = await cacheGet(env, SPECIAL_KEY);
     SPECIALS = Array.isArray(v) ? v : SPECIAL_DEFAULT;
   } catch (e) { SPECIALS = SPECIAL_DEFAULT; }
   return SPECIALS;

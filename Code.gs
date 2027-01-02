@@ -47,7 +47,7 @@
    script the copy I last pasted? Both apps print it beside their own.
 
    Reported by "Is everything working?" and stamped on every reply. */
-var SCRIPT_VERSION = "v1.176.0";
+var SCRIPT_VERSION = "v1.177.0";
 
 var TOKEN = "minibusapp";                   // must match config.js
 
@@ -8232,9 +8232,6 @@ function checkDriversTab() {
   );
 }
 
-/* ---- one-off repair ---------------------------------------------------- */
-
-
 /* ------------------------------------------------------------------------ */
 
 /* SET UP BY ITSELF, from v1.120.0 (Asim, 14 Oct 2026: "if its auto, let it
@@ -13755,19 +13752,7 @@ function sendDigestNow() {
 
    So: the two things reached most often sit at the top. Everything else is
    behind a submenu whose name says what happens if you press something in it.
-   Fewer things visible means fewer things to press by mistake.
-
-   One item is gone from here and the function is left in the file:
-
-   Repair old fuel readings a migration that ran once, long ago. Harmless to
-   run again, since repaired readings are text and get skipped, but it has
-   nothing left to do.
-
-   Still callable from the Apps Script editor if an old sheet ever turns up
-   with date-shaped fuel readings in it.
-
-   "Set the bus link secret" was listed here too. That function has now gone
-   from the file altogether, along with the per-Sunday code it existed for. */
+   Fewer things visible means fewer things to press by mistake. */
 /* ---- have a look ------------------------------------------------------- */
 
 /**

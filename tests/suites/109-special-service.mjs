@@ -274,18 +274,6 @@ export default async function (root) {
     });
   });
 
-  s.test("a saved Crossover still at 21:55 moves to 21:25 once; a time changed by hand stands", async (a) => {
-    await atTime(NOW, async () => {
-      const { env } = await fresh();
-      await W.cachePut(env, "special_services", [{ id: "sp1", name: "Crossover", key: SP, church: "21:55", closeDate: SP, close: "18:00", openAt: 0, stops: [] }]).run();
-      const out = await J(await get(env, "&date=" + SP));
-      a.eq(out.arrivals[0].time, "21:25");
-      await W.cachePut(env, "special_services", [{ id: "sp1", name: "Crossover", key: SP, church: "21:55", closeDate: SP, close: "18:00", openAt: 0, stops: [] }]).run();
-      const again = await J(await get(env, "&date=" + SP));
-      a.eq(again.arrivals[0].time, "21:55", "once only");
-    });
-  });
-
   s.test("the named driver gets that night's list with numbers; nobody else does", async (a) => {
     await atTime(NOW, async () => {
       const { db, env } = await fresh();
