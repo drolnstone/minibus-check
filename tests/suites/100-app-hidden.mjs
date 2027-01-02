@@ -71,6 +71,16 @@ export default async function (root) {
     a.eq(last(db), "", "a fourth time in one run");
   });
 
+  s.test("three a route, not three a trip: a second trip after three wakes is not woken again (audit PR 1-343)", async (a) => {
+    const { db, env } = await fresh();
+    for (const at of ["09:20", "09:30", "09:40"])
+      await db.prepare("INSERT INTO settings (k, v) VALUES (?, '{}')").bind("apphidden:" + KEY + ":North:t0:" + T(at)).run();
+    await atTime(AT("09:52"), () => start(env));
+    await seen(db, "10:10");
+    await atTime(AT("10:13"), () => W.wakeAppHidden(env));
+    a.eq(last(db), "", "woken a fourth time on the route");
+  });
+
   s.test("a send that reached no phone is tried again on the next sweep (audit 30 Nov 2026)", async (a) => {
     const { db, env } = await fresh();
     await atTime(AT("09:52"), () => start(env));

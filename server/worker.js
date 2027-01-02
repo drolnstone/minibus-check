@@ -24,7 +24,7 @@
    which backend served a page without opening anything.
    ========================================================================== */
 
-const SCRIPT_VERSION = "w2.234.0";
+const SCRIPT_VERSION = "w2.235.0";
 
 /* THE SHEET'S OWN VERSION, so both apps can print all three numbers on one
    line and nobody has to open the spreadsheet to find the third.
@@ -2785,9 +2785,12 @@ async function wakeAppHidden(env) {
        audit 30 Nov 2026): a driver who came back and then switched away
        again is told again. The spell is named by when the phone was last
        heard, so one spell is one alert. */
-    const pre = "apphidden:" + key + ":" + route + ":" + t.trip + ":";
+    /* Counted for the route, not each trip (w2.235.0, audit PR 1-343): a
+       two-trip route woke its driver up to six times. */
+    const base = "apphidden:" + key + ":" + baseRoute(route) + ":";
+    const pre = base + t.trip + ":";
     try {
-      const c = await env.DB.prepare("SELECT COUNT(*) AS n FROM settings WHERE k LIKE ?").bind(pre + "%").first();
+      const c = await env.DB.prepare("SELECT COUNT(*) AS n FROM settings WHERE k LIKE ?").bind(base + "%").first();
       if (c && Number(c.n) >= APP_HIDDEN_MAX) continue;
     } catch (e) { continue; }
     const ok = pre + since;
@@ -14425,17 +14428,13 @@ async function fixedLegsLateNotice(env, key, route, rec, raw, rotaRow) {
   const names = stopsOnRoute(raw, route)
     .filter((s) => (rec.t2 || []).indexOf(s.id) !== -1 && (Number(counts[s.id]) || 0) > 0)
     .map((s) => s.stop);
-  const dep = departStopFor(raw, route);
-  /* The title says the route and Two trips; the body only what is new. */
-  const body = ((names.length ? "Trip 2: " + names.join(", ") + (rec.dep ? ", from Church about " + rec.dep : "") + "." : "") +
-               /* The tab's Depart, not the one-trip plan laid over it. */
-               (dep && (dep.ttTime || dep.time) ? " Depart " + (dep.ttTime || dep.time) + "." : "")).trim();
+  /* The coordinators' Alerts only (w2.235.0, audit PR 1-343): the day plan
+     tells the driver the new morning once, "Leave Church" with both trips'
+     times, and Trip 2's passengers keep the times they were told. */
+  const body = names.length ? "Trip 2: " + names.join(", ") + "." : "";
   const driver = await splitDriver(env, key, route, rotaRow);
   await trail(env, { once: "p|legslate|" + key + "|" + route, plain: true, kind: "split", go: "sunday/" + key,
                      title: route + ": Two trips", body, not: driver ? [driver] : [] });
-  if (driver) {
-    try { await tellDriversEach(env, { name: "" }, [{ name: driver, title: route + ": Two trips", body }], "split"); } catch (e) {}
-  }
   return 1;
 }
 async function legOverNotice(env, key, route, rec) {
@@ -15424,11 +15423,12 @@ function dayPlanTimes(key, line, booked, legs, set, floor) {
   const dep = line.find((s) => s.depart) || null;
   if (!called.length) return null;
   const tt = (s) => { const m = londonMoment(key, s.time); return m ? m.getTime() : null; };
+  const hm = (h) => { const m = h ? londonMoment(key, h) : null; return m ? m.getTime() : 0; };
   /* NEVER EARLIER THAN SAID (w2.136.0, audit 19 Dec 2026, Asim said go):
      once a time has gone out, a stop's time and leaving Church only ever
-     move later. floor = { stops: { id: "HH:MM" }, dep: "HH:MM" }. */
-  const fl = (id) => { const h = floor && floor.stops && floor.stops[id]; const m = h ? londonMoment(key, h) : null; return m ? m.getTime() : 0; };
-  const depFl = (() => { const m = floor && floor.dep ? londonMoment(key, floor.dep) : null; return m ? m.getTime() : 0; })();
+     move later. floor = { stops: { id: "HH:MM" }, dep: "HH:MM", dep2 }. */
+  const fl = (id) => hm(floor && floor.stops && floor.stops[id]);
+  const depFl = hm(floor && floor.dep), dep2Fl = hm(floor && floor.dep2);
   /* Seconds from a to b: Google's, else the straight-line estimate, else
      null; with the time in hand (w2.132.0) on top. */
   const drive = (a, b) => {
@@ -15439,39 +15439,55 @@ function dayPlanTimes(key, line, booked, legs, set, floor) {
     }
     return g === null ? null : g * DAY_PLAN_DRIVE_X + DAY_PLAN_LEG_PAD_S;
   };
-  const at = {};
-  const last = called[called.length - 1];
-  if (tt(last) === null) return null;
-  at[last.id] = Math.max(tt(last), fl(last.id));
-  for (let i = called.length - 2; i >= 0; i--) {
-    const a = called[i], b = called[i + 1];
-    const own = tt(a);
-    if (own === null) return null;
-    const g = drive(a, b);
-    const back = g === null ? own : at[b.id] - (g + dwellAt(set, a)) * 1000;
-    /* Rounded down to the minute, then never earlier than the timetable. */
-    at[a.id] = Math.max(own, fl(a.id), Math.floor(back / 60000) * 60000);
-  }
-  let depAt = null;
-  if (dep && tt(dep) !== null) {
-    const first = called[0];
-    const g = church ? drive(church, first) : null;
-    depAt = g === null ? tt(dep) : Math.max(tt(dep), Math.floor((at[first.id] - g * 1000) / 60000) * 60000);
-    if (depFl) depAt = Math.max(depAt, depFl);
-  }
-  const times = {};
-  let prev = depAt;
-  /* A TWO-LEG ROUTE RUN AS ONE TRIP (w2.234.0, audit PR 1-342): the leg
-     nobody booked is not driven, so its stops keep their own times rather
-     than all reading the planned time at Church. */
+  /* Each stop's leg on a two-leg route (w2.231.0). */
   const legOfStop = {}, legsUsed = {};
   let lg = 1;
   for (const s of line) { if (s.depart || s.arrival) continue; if (s.fixedLeg) lg = s.fixedLeg; legOfStop[s.id] = lg; }
   for (const s of called) legsUsed[legOfStop[s.id]] = true;
   const twoLeg = line.some((s) => s.fixedLeg === 2);
+  /* BOTH TRIPS BOOKED (w2.235.0, audit PR 1-343, Asim "Yes please"): each
+     trip is planned on its own booked stops like a one-trip morning. Trip 1
+     leaves Church worked back from its first booked stop, never before the
+     Depart row; Trip 2 from its first booked stop, never before the break
+     (the time Trip 1 is due back). Was the tab's times for both, so a Trip 1
+     with only Ottley booked left at 09:45 and was there ten minutes early. */
+  const two = twoLeg && legsUsed[1] && legsUsed[2];
+  const groups = two ? [called.filter((s) => legOfStop[s.id] === 1), called.filter((s) => legOfStop[s.id] === 2)] : [called];
+  const at = {};
+  for (const grp of groups) {
+    const last = grp[grp.length - 1];
+    if (tt(last) === null) return null;
+    at[last.id] = Math.max(tt(last), fl(last.id));
+    for (let i = grp.length - 2; i >= 0; i--) {
+      const a = grp[i], b = grp[i + 1];
+      const own = tt(a);
+      if (own === null) return null;
+      const g = drive(a, b);
+      const back = g === null ? own : at[b.id] - (g + dwellAt(set, a)) * 1000;
+      /* Rounded down to the minute, then never earlier than the timetable. */
+      at[a.id] = Math.max(own, fl(a.id), Math.floor(back / 60000) * 60000);
+    }
+  }
+  const leaveFor = (first, base, flr) => {
+    if (base === null) return null;
+    const g = church ? drive(church, first) : null;
+    let d = g === null ? base : Math.max(base, Math.floor((at[first.id] - g * 1000) / 60000) * 60000);
+    if (flr) d = Math.max(d, flr);
+    return d;
+  };
+  let depAt = null, dep2At = null;
+  if (dep && tt(dep) !== null) depAt = leaveFor(groups[0][0], tt(dep), depFl);
+  if (two) dep2At = leaveFor(groups[1][0], hm(dep && dep.legBreak) || null, dep2Fl);
+  const times = {};
+  let prev = depAt;
+  /* A TWO-LEG ROUTE RUN AS ONE TRIP (w2.234.0, audit PR 1-342): the leg
+     nobody booked is not driven, so its stops keep their own times rather
+     than all reading the planned time at Church. */
+  let inLeg2 = false;
   for (const s of line) {
     if (s.depart || s.arrival) continue;
     if (twoLeg && !legsUsed[legOfStop[s.id]]) continue;
+    if (two && !inLeg2 && legOfStop[s.id] === 2) { inLeg2 = true; prev = dep2At; }
     if (s.id in at) { prev = at[s.id]; times[s.id] = hhmmOf(at[s.id]); continue; }
     const own = tt(s);
     if (own === null) continue;
@@ -15484,17 +15500,21 @@ function dayPlanTimes(key, line, booked, legs, set, floor) {
     const s = line.find((x) => x.id === id);
     if (s && (s.id in at || times[id] !== s.time)) out[id] = times[id];
   }
-  return { times: out, dep: depAt !== null ? hhmmOf(depAt) : "", called: called.map((s) => s.id) };
+  return { times: out, dep: depAt !== null ? hhmmOf(depAt) : "", dep2: dep2At !== null ? hhmmOf(dep2At) : "",
+           called: called.map((s) => s.id) };
 }
 
 /* The words for the driver: leave Church, then each booked stop and time. */
 function dayPlanDriverBody(line, rec) {
-  const parts = [];
+  const parts = [], p2 = [];
+  const leg = legsOf(line, baseRoute((line.find((x) => x.route) || {}).route || ""));
   for (const id of rec.called || []) {
     const s = line.find((x) => x.id === id);
-    if (s) parts.push(s.stop + " " + ((rec.times || {})[id] || s.time));
+    if (s) (rec.dep2 && leg[id] === 2 ? p2 : parts).push(s.stop + " " + ((rec.times || {})[id] || s.time));
   }
-  return parts.join(", ") + ".";
+  /* Both trips (w2.235.0): Trip 2's stops and when it leaves Church. */
+  return (parts.length ? parts.join(", ") + "." : "") +
+         (p2.length ? (parts.length ? " " : "") + "Trip 2: " + p2.join(", ") + ", from Church about " + rec.dep2 + "." : "");
 }
 
 /* Every minute on a Sunday from 06:01 until each route's run starts. */
@@ -15592,7 +15612,8 @@ async function planRoutes(env, key, raw, rotaRow, told, special) {
     /* A special's route called off keeps its plan (w2.209.0): put back on,
        its phones hear "Bus back on" with the times they had, once. */
     if (special && routeCancelled(rotaRow, route) && !split) continue;
-    if (routeCancelled(rotaRow, route) || split) {
+    /* A two-leg route's trips are planned like any morning (w2.235.0). */
+    if (routeCancelled(rotaRow, route) || (split && !split.fixed)) {
       if (rec) await dayPlanPut(env, key, route, null);
       continue;
     }
@@ -15610,7 +15631,17 @@ async function planRoutes(env, key, raw, rotaRow, told, special) {
         let floor = null;
         if (told && rec) {
           const stops = Object.assign({}, rec.base === "morning" && !rec.toldInit ? rec.times || {} : {}, rec.told || {});
-          floor = { stops, dep: rec.dep || "" };
+          floor = { stops, dep: rec.dep || "", dep2: rec.dep2 || "" };
+          /* TRIP 1 BOOKED AFTER 07:00 (w2.235.0, audit PR 1-343): the
+             morning was one trip, from the second leg; leaving Church now
+             follows Trip 1's first booked stop. Trip 2 keeps what was said
+             to its passengers, and leaves from Church in time for it. */
+          const lg0 = legsOf(line, route);
+          const had1 = (rec.called || []).some((id) => lg0[id] === 1);
+          if (hasLegs(raw, route) && !had1 && chain.called.some((c) => lg0[c.id] === 1)) {
+            floor.dep = "";
+            if (!rec.dep2) floor.dep2 = rec.dep || "";
+          }
           /* A STOP MOVED IN (w2.157.0, Asim, 27 Dec 2026): leaving Church
              may go earlier for it, even after 07:00; the driver is told. */
           try {
@@ -15626,6 +15657,24 @@ async function planRoutes(env, key, raw, rotaRow, told, special) {
           /* A special's route first planned after "Your bus tonight" was
              off then (w2.209.0): its "Bus back on" carries these times. */
           base: rec ? rec.base : (told && !special ? "" : "morning") }));
+      }
+    }
+    /* TRIP 2'S PLAN ON THE SPLIT (w2.235.0): when it leaves Church and its
+       stops' times, where the 07:00 line, the Driver App and Church Bus read
+       Trip 2. Looked at each minute, as 06:01's split is made again each
+       minute and would put the tab's times back. */
+    if (split && split.fixed && rec && rec.dep2) {
+      const want = {};
+      for (const id of split.t2 || []) {
+        const s = line.find((x) => x.id === id);
+        if (s) want[id] = (rec.times || {})[id] || s.time;
+      }
+      const same = split.dep === rec.dep2 && Object.keys(want).every((id) => (split.times || {})[id] === want[id]);
+      if (!same) {
+        try {
+          await splitPatch(env, key, route, (r) => (r && splitOn(r) && r.fixed)
+            ? Object.assign({}, r, { dep: rec.dep2, times: Object.assign({}, r.times || {}, want) }) : r);
+        } catch (e) {}
       }
     }
     if (!told) continue;
@@ -15661,7 +15710,7 @@ async function planRoutes(env, key, raw, rotaRow, told, special) {
         n += await wake(env, subs, "plan|" + key + "|" + id + "|" + now2, { route, stop: s.stop });
       } catch (e) {}
     }
-    const dsig = (rec.dep || "") + "|" + (rec.called || []).map((id) => id + "@" + ((rec.times || {})[id] || "")).join(",");
+    const dsig = (rec.dep || "") + (rec.dep2 ? "/" + rec.dep2 : "") + "|" + (rec.called || []).map((id) => id + "@" + ((rec.times || {})[id] || "")).join(",");
     const depTT = (line.find((s) => s.depart) || {}).time || "";
     const driverDue = rec.called && rec.called.length && rec.driverTold !== dsig &&
                       (rec.base !== "morning" || rec.toldInit) && (changed || rec.driverTold || (rec.dep && rec.dep !== depTT));
